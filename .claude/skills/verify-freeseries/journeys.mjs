@@ -43,13 +43,17 @@ export const journeys = {
     "see section[aria-label=\"Chat channel\"]", "shot chat-added"],
   // Chat used to be offered only after Media. Alone, it is the other side of the balance.
   "chat-first": [...playing, "see button::Add Media channel", "click button::Add Chat channel", "shot chat-first-waiting", "see section[aria-label=\"Chat channel\"]",
-    "see button::Add Media channel", "see input[aria-label=\"Game and Chat balance\"]", "shot chat-first"],
-  // With both, the user picks which one the slider and the ChatMix dial set against Game, in either place.
-  "balance-with": ["go /?media&chat", ...playing.slice(1), "see input[aria-label=\"Game and Chat balance\"]", "shot balance-chat",
-    "click .crossfade button[role=radio]::Media", "see input[aria-label=\"Game and Media balance\"]", "shot balance-media",
-    "click button.nav::Plugins", "click button.row-link", "see .row .segmented button[aria-checked=true]::Media", "shot balance-plugin",
-    "click .row .segmented button::Chat", "click button.nav::Mixer", "see input[aria-label=\"Game and Chat balance\"]",
-    "go /?media&chat", "see input[aria-label=\"Game and Chat balance\"]"],
+    "see button::Add Media channel", "see input[aria-label=\"Game against Chat balance\"]", "shot chat-first"],
+  // Issue #4: the balance is Game and Media against Chat. Towards Chat, Game and Media say "Balance" under their level and Chat doesn't; Reset brings it back.
+  "balance-with": ["go /?media&chat", ...playing.slice(1), "see input[aria-label=\"Game and Media against Chat balance\"]", "see .crossfade-state::Nothing is turned down",
+    "see button[aria-label=\"Reset the balance\"]:disabled", "click .crossfade input", "key ArrowRight", "key ArrowRight", "key ArrowRight", "value .crossfade input >> 0.15",
+    "see section[aria-label=\"Game channel\"] .strip-balance::Balance −", "see section[aria-label=\"Media channel\"] .strip-balance::Balance −", "gone section[aria-label=\"Chat channel\"] .strip-balance::Balance",
+    "see .crossfade-state::Game and Media are 3 dB quieter", "shot balance-chat", "go /?media&chat", "value .crossfade input >> 0.15",
+    "click button[aria-label=\"Reset the balance\"]", "value .crossfade input >> 0", "see button[aria-label=\"Reset the balance\"]:disabled", "see .crossfade input:focus",
+    "click .crossfade input", "key Home", "see .crossfade-state::Chat is silent", "see section[aria-label=\"Chat channel\"] .strip-balance::Balance: off", "shot balance-chat-off",
+    "click button.nav::Plugins", "click button.row-link", "gone .row-title::Balance Game against", "shot balance-plugin"],
+  // Media without Chat: no balance, and a balance saved before doesn't turn anything down.
+  "balance-nochat": ["go /?media", ...playing.slice(1), "see section[aria-label=\"Media channel\"]", "gone .crossfade", "gone .strip-balance::Balance", "shot balance-nochat"],
   // Panel 2026-12-22. Saving over a preset, and deleting one, lost it without a word.
   "preset-safety": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Bass boost", "see .preset-trigger-name::Bass boost",
     "click button.preset-trigger", "click input[aria-label=\"Preset name\"]", "type Mine", "click .row-form button::Save", "see button.preset-row::Mine",

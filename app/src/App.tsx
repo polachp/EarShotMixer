@@ -3,7 +3,7 @@ import type { AgentApi, HeadsetApi, HeadsetFeatures, HeadsetState, AppsApi, Auto
 import { trayMenu, trayPick } from "./tray";
 import { unchanged } from "./api";
 import { iconOf } from "./deviceicons";
-import { adoptRenamed, balanceChannel, deviceOnline, findVirtualDevice, isBroadcast, isCable, isCableInput, isCableUnnamed, pickMic, shortName, virtualChannels } from "./devices";
+import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, isBroadcast, isCable, isCableInput, isCableUnnamed, pickMic, shortName, virtualChannels } from "./devices";
 import { BUILTIN } from "./builtin";
 import { createAgent } from "./agent";
 import { useScreen } from "./screen";
@@ -12,6 +12,9 @@ import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, ed
 import type { NamedPreset, SavedMic, SavedOutput, SettingsStore, UndoStep } from "./store";
 import { levelMatch } from "./eqmath";
 import { BlindTest, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PresetPicker, Settings, Setup, StatusBlock, channelColor } from "./views";
+
+/** Game and Media on the headset display: "GAME + MEDIA" is 96 px in its bold 13 px, beside "CHAT" (35 px) on 124 px it would overlap (measured in Chromium, 2026-12-24). */
+const DISPLAY_LEFT = "Rest";
 
 /** "channel" is the EQ page of the channel in `editingKey`: its sound, its presets, its switches. */
 type View = "mixer" | "channel" | "devices" | "ear" | "mic" | "plugins" | "settings" | "log" | "setup";
@@ -62,7 +65,6 @@ export default function App(p: {
   const [hotkeysOn, setHotkeysOn] = useState(saved.hotkeys);
   const [mixer, setMixer] = useState(saved.channels);
   const [balance, setBalance] = useState(saved.balance);
-  const [balanceWith, setBalanceWith] = useState(saved.balanceWith);
   const [editingKey, setEditingKey] = useState("main");
   /** The channel whose preset menu is open. */
   const [pickerOpen, setPickerOpen] = useState<string | null>(null);
@@ -127,8 +129,8 @@ export default function App(p: {
   }, [engine]);
 
   useEffect(
-    () => settings.save({ source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, channels: mixer, balance, balanceWith, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, agent: agentOn, agentToken, mic }),
-    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, mixer, balance, balanceWith, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, agentOn, agentToken, mic],
+    () => settings.save({ source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, channels: mixer, balance, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, agent: agentOn, agentToken, mic }),
+    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, mixer, balance, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, agentOn, agentToken, mic],
   );
 
   // The mic path follows its settings; the backend keeps it open and reopens it by itself.
@@ -202,14 +204,12 @@ export default function App(p: {
   // One channel per freeseries virtual device. A manually picked cable (no freeseries device) is one channel too.
   const found = virtualChannels(devices);
   const channels = found.length ? found : virtual ? [{ key: "main", label: "Everything", device: devices.find((d) => d.id === virtual) ?? { id: virtual, name: "", channels: 2, sampleRate: 48000 } }] : [];
-  // The other side of the balance from Game.
-  const other = balanceChannel(channels, balanceWith);
+  const channelKeys = channels.map((c) => c.key);
   // Sliders are positions; gains are their square, which is closer to how loudness is heard.
   const gainOf = (key: string) => {
     const c = mixer[key] ?? DEFAULT_CHANNEL;
-    // The balance only ever turns one side down. A channel that is on neither side keeps its own volume.
-    const pull = key === other?.key ? Math.min(0, balance) : key === "main" ? Math.min(0, -balance) : 0;
-    return c.muted ? 0 : (c.volume * (1 + pull)) ** 2;
+    // The balance only ever turns one side down; without a Chat channel a saved balance does nothing.
+    return c.muted ? 0 : (c.volume * (1 - balancePull(channelKeys, balance, key))) ** 2;
   };
   const sounds = [...BUILTIN, ...library];
   // What the tray, the hotkeys and the rules choose from.
@@ -291,8 +291,8 @@ export default function App(p: {
     };
   }, [p.apps, audioOn]);
 
-  // The headset's own dial is the balance, for as long as there is a second channel to balance against.
-  const hasBalance = channels.length > 1;
+  // The headset's own dial is the balance, for as long as there is a Chat channel to balance against.
+  const hasBalance = balanceExists(channelKeys);
   useEffect(() => void p.headset.setDial(dialOn && hasBalance).catch(() => {}), [p.headset, dialOn, hasBalance]);
   useEffect(() => {
     p.headset.state().then(setHeadset, () => {});
@@ -327,7 +327,7 @@ export default function App(p: {
     features,
     state: headset,
     settings: screen,
-    balance: dialOn && displayOn && other ? { value: balance, left: "Game", right: other.label } : null,
+    balance: dialOn && displayOn && hasBalance ? { value: balance, left: balanceLeft(channelKeys) === "Game" ? "Game" : DISPLAY_LEFT, right: "Chat" } : null,
     sound: (mixer.main ?? DEFAULT_CHANNEL).presetName,
   });
 
@@ -885,8 +885,6 @@ export default function App(p: {
             headset={headset?.online && headset.model && nameOf(activeId ?? editing?.id ?? "").includes(headset.model.replace(/ Wireless$/, "")) ? headset : undefined}
             channels={channels.map((c) => ({ key: c.key, label: c.label, deviceId: c.device.id, device: c.device.name.replace(/ \(.*\)$/, ""), ...(mixer[c.key] ?? DEFAULT_CHANNEL) }))} // the name to look for in an app's device list
             balance={balance}
-            balanceWith={other?.key}
-            onBalanceWith={setBalanceWith}
             bypass={bypass}
             onEqOn={() => setBypass(false)}
             setup={p.setup}
@@ -905,8 +903,7 @@ export default function App(p: {
             headset={features}
             state={headset}
             channels={channels}
-            balanceWith={other?.key}
-            onBalanceWith={setBalanceWith}
+            hasChat={hasBalance}
             dial={dialOn}
             onDial={setDialOn}
             display={displayOn}

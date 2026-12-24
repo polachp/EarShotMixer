@@ -299,6 +299,9 @@ Line art on a 16px grid, drawn 18px with a 1.3 stroke in currentColor (`deviceic
 ### Preset picker
 The trigger is a default button reading "Preset" (12px Faint) then the preset name and a chevron. It opens a 380px popover (Popover fill, Line 2 border, 10px radius, 14px padding, the soft shadow): group labels "Built in" and "Yours", 34px rounded rows with the band count right-aligned, Raise on hover, the current row filled Line 2 with weight 600; then a name field with Save, Import file / Copy as text, and a one-line hint linking Devices. The Mixer strips use the same trigger at full strip width.
 
+### Balance (Mixer)
+A full-width panel under the strips. First row: "Balance" (13px/600), then on the right the state in words (Dim) and a 28px "Reset" button, disabled in the middle. Second row: "Game + Media" in Ink (or "Game" in its hue), the slider, "Chat" in its hue. Under the slider a scale: ticks at -24, -12 and -6 dB each side, placed at 1 - 10^(-dB/40), "Off" at the ends, "0" in the middle (12px/600 Ink), labels 11px Dim, kept 8px in from each end like the 16px thumb's centre. A 2x26px Ink mark stands in the middle, longer than the thumb. The fill runs from the middle to the thumb: Chat's hue towards Chat, Ink towards Game + Media (Game's hue without Media). A channel that is turned down says "Balance -6 dB" or "Balance: off" in 12px Dim under its level; the line is always reserved. The same Reset button (`ResetButton`) is the app's one way back to the defaults.
+
 ### Notice
 Something to act on: an amber-tinted box (0.07 amber fill, 0.3 amber border, 8px radius, 10px 14px padding) with pale amber text and an optional link. No icon.
 

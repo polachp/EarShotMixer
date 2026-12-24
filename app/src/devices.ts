@@ -58,9 +58,38 @@ export interface VirtualChannel {
 export type ExtraChannel = "media" | "chat";
 export const EXTRA_CHANNELS: { key: ExtraChannel; label: string }[] = [{ key: "media", label: "Media" }, { key: "chat", label: "Chat" }];
 
-/** The channel on the other side of the balance from Game: the one the user chose, or the only one there is. */
-export const balanceChannel = (channels: VirtualChannel[], wanted: ExtraChannel): VirtualChannel | undefined =>
-  channels.find((c) => c.key === wanted) ?? channels[1];
+/**
+ * The balance answers one question: more of the people, or more of everything else? Chat on one side,
+ * Game (with Media when it exists) on the other, and only while there is a Chat channel. -1 to +1: towards
+ * +1 Game and Media get quieter, towards -1 Chat does; nothing is ever turned up. These are the one place
+ * the volume, the Mixer, the channels' footers and the headset's display take it from.
+ */
+export const hasBalance = (keys: string[]) => keys.includes("chat");
+
+/** What the left side is called: "Game + Media", or "Game" without Media. */
+export const balanceLeft = (keys: string[]) => (keys.includes("media") ? "Game + Media" : "Game");
+
+/** How far the balance pulls a channel's fader down, 0 to 1 (its position is multiplied by 1 minus this). */
+export function balancePull(keys: string[], balance: number, key: string): number {
+  if (!hasBalance(keys)) return 0;
+  if (key === "chat") return Math.max(0, -balance);
+  return key === "main" || key === "media" ? Math.max(0, balance) : 0;
+}
+
+/** The pull in dB, gains being the square of the fader: 40 log10(1 - pull). -Infinity is silent. */
+export const pullDb = (pull: number) => 40 * Math.log10(1 - Math.min(1, pull));
+
+/** The balance in words, rounded to whole dB. */
+export function balanceWords(keys: string[], balance: number): string {
+  if (!hasBalance(keys) || balance === 0) return "Nothing is turned down";
+  const chat = balance < 0;
+  const who = chat ? "Chat is" : keys.includes("media") ? "Game and Media are" : "Game is";
+  const db = pullDb(Math.abs(balance));
+  return db === -Infinity ? `${who} silent` : `${who} ${Math.round(-db)} dB quieter`;
+}
+
+/** Where on the slider (0 to 1) a channel is `db` dB down: the ticks of its scale. */
+export const tickAt = (db: number) => 1 - 10 ** (-db / 40);
 
 /** The channels that exist on this PC: one per freeseries virtual device, Game, Media, Chat, then any other. */
 export function virtualChannels(devices: Device[]): VirtualChannel[] {

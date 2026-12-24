@@ -3,7 +3,7 @@ import type { About, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, totalGainDb } from "./eqmath";
-import { EXTRA_CHANNELS, deviceOnline, isBroadcast, isCable, isCableInput, isVirtualDevice, shortName, straysInto } from "./devices";
+import { EXTRA_CHANNELS, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullDb, tickAt, isBroadcast, isCable, isCableInput, isVirtualDevice, shortName, straysInto } from "./devices";
 import { DEVICE_ICONS, iconOf, iconPath, railItems } from "./deviceicons";
 import type { DeviceIcon, DeviceKind } from "./deviceicons";
 import type { ExtraChannel } from "./devices";
@@ -1833,20 +1833,89 @@ function EqThumb(p: { preset: Preset | undefined }) {
 
 type Strip = { key: string; label: string; deviceId: string; device: string } & SavedChannel;
 
-/** What the balance sets against Game: a choice while both Media and Chat exist, otherwise just the name of the one that does. */
-function BalanceWith(p: { channels: { key: string; label: string }[]; value: string; onChange(channel: ExtraChannel): void }) {
-  const options = EXTRA_CHANNELS.filter(({ key }) => p.channels.some((c) => c.key === key));
-  if (options.length < 2) return <span style={{ color: channelColor(p.value) }}>{p.channels.find((c) => c.key === p.value)?.label}</span>;
+/**
+ * Puts something back the way it ships. Disabled when it already is; it stays in place so nothing moves.
+ * A click that disables it hands the focus to the first field of the panel around it (`data-reset-scope`), so it isn't lost.
+ */
+export function ResetButton(p: { label: string; disabled: boolean; onReset(): void }) {
   return (
-    <div className="segmented" role="radiogroup" aria-label="Balance Game against">
-      {options.map(({ key, label }) => (
-        <button key={key} role="radio" aria-checked={p.value === key} style={p.value === key ? { color: channelColor(key) } : undefined} onClick={() => p.onChange(key)}>
-          {label}
-        </button>
-      ))}
-    </div>
+    <button
+      className="button button-reset"
+      aria-label={p.label}
+      disabled={p.disabled}
+      onClick={(e) => {
+        const scope = e.currentTarget.closest("[data-reset-scope]");
+        p.onReset();
+        scope?.querySelector<HTMLElement>("input")?.focus();
+      }}
+    >
+      Reset
+    </button>
   );
 }
+
+/** Where a value from -1 to 1 sits along a range input whose 16 px thumb travels 8 px in from each end. */
+const along = (v: number) => `calc(8px + ${(v + 1) / 2} * (100% - 16px))`;
+const BALANCE_TICKS = [24, 12, 6].flatMap((db) => [-tickAt(db), tickAt(db)].map((v) => ({ v, label: `−${db}` })));
+
+/** The Mixer's balance: Game (and Media) against Chat, with a scale in dB, the middle marked, and Reset. */
+function Balance(p: { keys: string[]; balance: number; onBalance(balance: number): void }) {
+  const left = balanceLeft(p.keys);
+  const words = balanceWords(p.keys, p.balance);
+  const leftColor = left === "Game" ? channelColor("main") : "var(--ink)";
+  const from = Math.min(0, p.balance);
+  return (
+    <section className="crossfade" aria-label="Balance" data-reset-scope>
+      <div className="crossfade-head">
+        <b>Balance</b>
+        <span className="crossfade-state" aria-live="polite">
+          {words}
+        </span>
+        <ResetButton label="Reset the balance" disabled={p.balance === 0} onReset={() => p.onBalance(0)} />
+      </div>
+      <div className="crossfade-row">
+        <span style={{ color: leftColor }}>{left}</span>
+        <div className="balance-track">
+          <span className="balance-rail" aria-hidden="true" />
+          <span
+            className="balance-fill"
+            aria-hidden="true"
+            style={{ left: along(from), width: `calc(${Math.abs(p.balance) / 2} * (100% - 16px))`, background: p.balance > 0 ? channelColor("chat") : leftColor }}
+          />
+          <span className="balance-mid" aria-hidden="true" />
+          <input
+            type="range"
+            min={-1}
+            max={1}
+            step={0.05} // coarse enough that the middle is easy to hit, so it needs no snapping the arrow keys would stick in
+            value={p.balance}
+            onChange={(e) => p.onBalance(e.target.valueAsNumber)}
+            onDoubleClick={() => p.onBalance(0)}
+            aria-label={`${left.replace(" + ", " and ")} against Chat balance`}
+            aria-valuetext={words}
+            title="Towards one side, the other gets quieter. Double-click to reset."
+          />
+          <div className="balance-scale" aria-hidden="true">
+            <span style={{ left: along(-1) }}>Off</span>
+            {BALANCE_TICKS.map(({ v, label }) => (
+              <span key={v} style={{ left: along(v) }}>
+                {label}
+              </span>
+            ))}
+            <span className="is-mid" style={{ left: along(0) }}>
+              0
+            </span>
+            <span style={{ left: along(1) }}>Off</span>
+          </div>
+        </div>
+        <span style={{ color: channelColor("chat") }}>Chat</span>
+      </div>
+    </section>
+  );
+}
+
+/** What the balance does to a channel, under its level: "Balance −6 dB", "Balance: off", or a blank that keeps the line. */
+const balanceLine = (pull: number) => (pull <= 0 ? "\u00a0" : pull >= 1 ? "Balance: off" : `Balance −${Math.round(-pullDb(pull))} dB`);
 
 /** The mixing console: a strip per channel with its EQ, its apps, a fader and a live meter. */
 export function Mixer(p: {
@@ -1856,10 +1925,8 @@ export function Mixer(p: {
   output: { name: string; correction: NamedPreset | null; playing: boolean } | undefined;
   /** The headset the output belongs to, while it is switched on. */
   headset: HeadsetState | undefined;
+  /** Game and Media against Chat, -1 to 1 (devices.ts). */
   balance: number;
-  /** The channel on the other side of the balance from Game. */
-  balanceWith: string | undefined;
-  onBalanceWith(channel: ExtraChannel): void;
   /** The EQ is off everywhere. */
   bypass: boolean;
   onEqOn(): void;
@@ -1986,7 +2053,7 @@ export function Mixer(p: {
       .then(p.onRefresh, (e) => setError(String(e)))
       .finally(() => setAdding(null));
   };
-  const other = p.channels.find((c) => c.key === p.balanceWith);
+  const keys = p.channels.map((c) => c.key);
   // A column keeps its place whether its channel exists yet or not. The output comes last.
   const slot = (key: string) => ({ main: 0, media: 1, chat: 2 })[key] ?? 3;
   const missing = EXTRA_CHANNELS.filter(({ key }) => !p.channels.some((c) => c.key === key));
@@ -2100,7 +2167,11 @@ export function Mixer(p: {
               </div>
 
               <div className="strip-foot">
-                <output>{c.muted ? "Muted" : faderDb(c.volume)}</output>
+                <div className="strip-level">
+                  <output>{c.muted ? "Muted" : faderDb(c.volume)}</output>
+                  {/* Always there, so the foot doesn't jump while the balance moves. */}
+                  <small className="strip-balance">{balanceLine(c.muted ? 0 : balancePull(keys, p.balance, key))}</small>
+                </div>
                 <button className="mute" aria-pressed={c.muted} onClick={() => p.onChannel(key, { ...c, muted: !c.muted })} aria-label={`Mute ${label}`}>
                   Mute
                 </button>
@@ -2152,24 +2223,10 @@ export function Mixer(p: {
         )}
       </div>
 
-      {other && (
+      {p.channels.length > 1 && (
         <div className="console-foot">
-        <div className="crossfade">
-          <span style={{ color: channelColor("main") }}>Game</span>
-          <input
-            type="range"
-            min={-1}
-            max={1}
-            step={0.05} // coarse enough that the middle is easy to hit, so it needs no snapping the arrow keys would stick in
-            value={p.balance}
-            onChange={(e) => p.onBalance(e.target.valueAsNumber)}
-            onDoubleClick={() => p.onBalance(0)}
-            aria-label={`Game and ${other.label} balance`}
-            title="Towards one side, the other gets quieter. Double-click to centre."
-          />
-          <BalanceWith channels={p.channels} value={other.key} onChange={p.onBalanceWith} />
-        </div>
-        <p className="hint">Drag an app onto another channel, or move it with the arrow keys, to give it that volume and EQ.</p>
+          {hasBalance(keys) && <Balance keys={keys} balance={p.balance} onBalance={p.onBalance} />}
+          <p className="hint">Drag an app onto another channel, or move it with the arrow keys, to give it that volume and EQ.</p>
         </div>
       )}
       {error && <p className="notice">{error}</p>}
@@ -2192,8 +2249,8 @@ export function Plugins(p: {
   state: HeadsetState | undefined;
   channels: { key: string; label: string }[];
   /** The channel the dial sets against Game. None: there is only one channel. */
-  balanceWith: string | undefined;
-  onBalanceWith(channel: ExtraChannel): void;
+  /** The dial sets the balance, which needs a Chat channel. */
+  hasChat: boolean;
   dial: boolean;
   onDial(enabled: boolean): void;
   display: boolean;
@@ -2258,12 +2315,6 @@ export function Plugins(p: {
                 </label>
               </li>
             )}
-            {p.headset.dial && (
-              <li className="row">
-                <span className="row-title">Balance Game against</span>
-                {p.balanceWith ? <BalanceWith channels={p.channels} value={p.balanceWith} onChange={p.onBalanceWith} /> : <span className="row-detail">No second channel yet</span>}
-              </li>
-            )}
             {p.headset.dial && p.headset.display && (
               <li>
                 <label className={`row${p.dial ? "" : " is-unused"}`}>
@@ -2294,7 +2345,7 @@ export function Plugins(p: {
           </ul>
           {p.headset.dial && (
             <p className="hint hint-below">
-              {!p.balanceWith && "The dial needs a second channel: add Media or Chat in the Mixer. "}The slider in the Mixer makes the same balance. SteelSeries GG wants the dial for itself, so close it if the dial
+              {!p.hasChat && "The dial needs a Chat channel: add it in the Mixer. "}The slider in the Mixer makes the same balance. SteelSeries GG wants the dial for itself, so close it if the dial
               doesn't respond.
             </p>
           )}
