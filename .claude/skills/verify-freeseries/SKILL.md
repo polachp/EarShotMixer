@@ -1,9 +1,9 @@
 ---
 name: verify-freeseries
-description: Drive the FreeSeries UI in headless Chrome on its mock backend and screenshot it, to prove a change to app/src works. Use after any UI, settings or preset change, or when a UI bug is reported.
+description: Drive the EarShotMixer UI in headless Chrome on its mock backend and screenshot it, to prove a change to app/src works. Use after any UI, settings or preset change, or when a UI bug is reported.
 ---
 
-# Verify FreeSeries
+# Verify EarShotMixer
 
 Drives the real React UI with real mouse and key events against the mock backends in `app/src/api.ts`. No audio device, no Tauri, no installed app.
 

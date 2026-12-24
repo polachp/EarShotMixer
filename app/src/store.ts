@@ -269,7 +269,7 @@ export interface Hold {
  * The channels after apps with a preset of their own opened or closed. Opening one loads its preset, closing it
  * brings back the sound from before, unless something else was picked meanwhile. With several open on a channel
  * the one opened last wins. `held` lists them per channel in that order, and is saved: a game that closes while
- * FreeSeries is off still gives its channel back. Null: nothing changes.
+ * EarShotMixer is off still gives its channel back. Null: nothing changes.
  */
 export function followApps(
   channels: Record<string, SavedChannel>,

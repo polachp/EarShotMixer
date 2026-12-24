@@ -10,7 +10,7 @@ param([string]$Channels = '1', [string]$Output = '2', [int]$Seconds = 60, [strin
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
 $t = $env:TEMP
-$prodLog = "$env:LOCALAPPDATA\dev.freeseries.app\logs\FreeSeries.log"
+$prodLog = "$env:LOCALAPPDATA\dev.earshotmixer.app\logs\EarShotMixer.log"
 $started = @()
 try {
     $engine = Start-Process $Engine -ArgumentList 'run', $Channels, $Output -RedirectStandardError "$t\fs-repro-engine.log" -RedirectStandardOutput "$t\fs-repro-engine.out" -PassThru -NoNewWindow

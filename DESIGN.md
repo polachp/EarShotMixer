@@ -1,5 +1,5 @@
 ---
-name: FreeSeries
+name: EarShotMixer
 description: A free, open-source Sonar alternative for Windows, drawn as a record sleeve for sound.
 colors:
   ground: "#111214"
@@ -161,7 +161,7 @@ components:
     padding: "1px 8px"
 ---
 
-# Design System: FreeSeries
+# Design System: EarShotMixer
 
 ## Overview
 

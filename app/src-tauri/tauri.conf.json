@@ -1,8 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "FreeSeries",
+  "productName": "EarShotMixer",
+  "mainBinaryName": "EarShotMixer",
   "version": "0.3.0",
-  "identifier": "dev.freeseries.app",
+  "identifier": "dev.earshotmixer.app",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +13,7 @@
   "app": {
     "windows": [
       {
-        "title": "FreeSeries",
+        "title": "EarShotMixer",
         "width": 1040,
         "height": 700,
         "minWidth": 860,

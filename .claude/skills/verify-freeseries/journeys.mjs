@@ -9,7 +9,7 @@ export const app = {
 // A fresh profile lands on Devices. Add the first two outputs and start.
 // With one virtual device the channel is called "Everything"; it becomes "Game" once Media exists.
 const playing = ["go /", "click button.link::Add", "click button.link::Add", "click button.button-primary::Start", "see button.status::Playing on"];
-const micOn = [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in FreeSeries Mic"];
+const micOn = [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic"];
 
 // Settings from before issue #18: PSense Game on the channel and in the first output's rule.
 const psenseSeed = `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.channels = { ...s.channels, main: { volume: 1, muted: false, presetName: "PSense Game", preset: { preampDb: -4.5, bands: [{ kind: "peak", fc: 62, gainDb: 4.5, q: 1.41 }] } } }; s.outputs[0].presets = { main: "PSense Game" }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
@@ -32,9 +32,9 @@ export const journeys = {
     // ?media: the mock forgets the added device on reload; the app's own assignment must survive.
     "go /?media", "see li.app[aria-label^=\"Spotify, in Media\"]"],
   mic: [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]",
-    "see .toolbar-switch::Live in FreeSeries Mic", "shot mic-live"],
+    "see .toolbar-switch::Live in EarShotMixer Mic", "shot mic-live"],
   // Pitch and compressor open their sliders when switched on, and both survive a restart.
-  "mic-effects": [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in FreeSeries Mic", "gone .mic-effect input[type=range]",
+  "mic-effects": [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic", "gone .mic-effect input[type=range]",
     "click section[aria-label=Pitch] input[role=switch]", "see .mic-effect output::−50 cents", "click section[aria-label=\"Even out volume\"] input[role=switch]", "see .mic-effect output::4:1", "see .mic-effect small::turning down by",
     "shot mic-effects", "click section[aria-label=Pitch] input[type=range]", "key ArrowRight", "key ArrowRight", "key ArrowRight", "see .mic-effect output::+", "hover section[aria-label=\"Even out volume\"] li:last-child", "shot mic-effects-end",
     "go /", "click button.nav::Mic", "see .mic-effect output::+", "see .mic-effect output::4:1", "click section[aria-label=Pitch] input[role=switch]", "gone section[aria-label=Pitch] output"],
@@ -44,7 +44,7 @@ export const journeys = {
     "click button.nav::Chat", "see .compressor", "gone .compressor-sliders", "click button.nav::Game", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .compressor-sliders label:nth-child(3) output::+5.5 dB", "shot compressor-bands",
     "go /?media&chat", "click button.nav::Game", "see .compressor-sliders label:nth-child(3) output::+5.5 dB"],
   // Pinning the second mic with switching off used to leave "Only the first one is used." on the page.
-  "mic-pinned": [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in FreeSeries Mic",
+  "mic-pinned": [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic",
     "click .group-below input[role=switch]",
     "see .hint::Only Arctis Nova Pro Wireless is used", "click button.link::Use this", "see .hint::Only Realtek(R) Audio is used", "shot mic-pinned"],
   // The mock never added the Chat device, so this step could not be seen without the real driver.

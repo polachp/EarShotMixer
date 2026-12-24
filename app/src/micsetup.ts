@@ -28,7 +28,7 @@ export const ABOVE_QUIET_DB = 6;
 export const MIN_SAMPLES = 10;
 /** Whisper, talk and raised voice have to be at least this far apart. */
 export const MIN_STEP_DB = 3;
-/** A raised voice this loud at the input is close to clipping before FreeSeries sees it. */
+/** A raised voice this loud at the input is close to clipping before EarShotMixer sees it. */
 export const CLIP_DB = -1;
 /** The check step leaves talk alone between these, dBFS, the meter's "Good". */
 export const GOOD_DB: [number, number] = [-18, -6];

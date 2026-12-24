@@ -1,4 +1,4 @@
-# FreeSeries
+# EarShotMixer
 
 A free, open-source alternative to SteelSeries Sonar for Windows: a parametric EQ, a Game / Media / Chat mixer, headphone correction from AutoEq and a cleaned-up microphone. No account, no ads, no telemetry, and it works with any headset.
 
@@ -11,12 +11,12 @@ The EQ sits after Dolby Atmos for Headphones or DTS Headphone:X, so you keep the
 - **Parametric EQ** on everything you hear, drawn and dragged on a live spectrum: peak and shelf bands, preamp, a peak limiter. One switch bypasses it on every channel. "Loud" plays boosted presets at full level instead of turned down by their preamp. Import and export are Equalizer APO text, so Peace and AutoEq presets load unchanged.
 - **Presets** sit in a menu on the channel's page and in its Mixer strip: built-ins, yours, import, blind comparison. A curve you tuned and never saved is kept under a name of its own when something loads over it.
 - **An EQ per game**: tie a preset to an app. It loads when the app opens, and the channel goes back to the sound it had when the app closes.
-- **Mixer**: Game, Media and Chat channels, each with its own volume and EQ. Drag Discord onto Chat and Spotify onto Media; FreeSeries pins them there and puts them back after a restart. The volume keys, the taskbar slider and mute move everything FreeSeries plays, because they act on FreeSeries Main, the Windows default; a channel's own slider in the Windows mixer moves that channel alone.
+- **Mixer**: Game, Media and Chat channels, each with its own volume and EQ. Drag Discord onto Chat and Spotify onto Media; EarShotMixer pins them there and puts them back after a restart. The volume keys, the taskbar slider and mute move everything EarShotMixer plays, because they act on EarShotMixer Main, the Windows default; a channel's own slider in the Windows mixer moves that channel alone.
 - **Headphone correction** per output from the AutoEq database, downloaded when you pick your model. Your presets sit on top of it.
 - **Outputs that follow you**: an ordered list of headphones and speakers. Headset off, audio moves to the monitor and its EQ; headset back, audio moves back. An output can also load a preset of its own into a channel whenever it starts playing ("On this device" in the preset menu).
 - **Blind A/B**: two presets as 1 and 2 in a random order, the louder one turned down to match, swapped with Space. Louder nearly always sounds better, so this is the fair way to pick.
 - **Ear test** (Devices): noise bands against a 1 kHz reference, matched by ear, compared with how a typical ear hears (ISO 226). It measures your headset on your ears, pads and all, and the result can be saved as a preset.
-- **Microphone**: the same ordered list as the outputs. Pin the one you want, or let it fall to the next when a headset goes off. RNNoise removes background noise, with a strength slider, mic volume from -12 to +12 dB (Windows' slider on FreeSeries Mic stays at 100 %), a pitch shifter (up to 300 cents either way), "Even out volume" (a compressor that can tune itself to a few takes of your voice; both with a Reset), a mic EQ, and "Test mic" to hear yourself as others will. Discord and games read a virtual microphone called FreeSeries Mic.
+- **Microphone**: the same ordered list as the outputs. Pin the one you want, or let it fall to the next when a headset goes off. RNNoise removes background noise, with a strength slider, mic volume from -12 to +12 dB (Windows' slider on EarShotMixer Mic stays at 100 %), a pitch shifter (up to 300 cents either way), "Even out volume" (a compressor that can tune itself to a few takes of your voice; both with a Reset), a mic EQ, and "Test mic" to hear yourself as others will. Discord and games read a virtual microphone called EarShotMixer Mic.
 - **Headset plugins**: the Arctis Nova Pro Wireless base station shows battery, mute and the dial, and its OLED can show the time, the battery and the preset you have on.
 - **Tray, hotkeys, start with Windows.** Switch outputs, presets or microphone from the tray icon without opening the window. In the window, each output and mic has an icon (picked in Devices and Mic) at the foot of the sidebar: one click switches to it from any page.
 - **An AI agent can tune it.** A local MCP endpoint, off by default, lets Claude Code read the spectrum (the whole mix, or one channel before or after its EQ), hear the mic as a spectrum, work out and save curves without applying them, run a blind A/B, read your ear test, and set the EQ with you. `get_state` shows whether spatial sound is on and the headset's settings.
@@ -27,7 +27,7 @@ Game and Media each have their own volume, EQ and apps; Chat is one more device 
 
 ![Devices](docs/screenshots/devices.png)
 
-Outputs in your order of preference: the top one that is online plays. The warning appears when spatial sound is on for the FreeSeries device and for the output as well, which would make the sound spatial twice.
+Outputs in your order of preference: the top one that is online plays. The warning appears when spatial sound is on for the EarShotMixer device and for the output as well, which would make the sound spatial twice.
 
 ![The microphone](docs/screenshots/mic.png)
 
@@ -40,13 +40,13 @@ The names stay hidden until you have picked.
 ## How it works
 
 ```
-games and apps → "FreeSeries" virtual device (Atmos / DTS on, if you use it)
+games and apps → "EarShotMixer" virtual device (Atmos / DTS on, if you use it)
               → WASAPI loopback → Rust engine: per-channel compressor, EQ and volume, mix, correction, limiter
               → your headphones or speakers
-real mic → RNNoise → pitch → compressor → EQ → VB-CABLE → "FreeSeries Mic" in Discord
+real mic → RNNoise → pitch → compressor → EQ → VB-CABLE → "EarShotMixer Mic" in Discord
 ```
 
-The virtual device is FxSound's Microsoft-signed driver, unmodified, so there is no test-signing and no driver of our own. The engine is a user-mode Rust process; the window is Tauri and React, and closing it leaves the audio running in the tray. While audio runs FreeSeries is the Windows default output, and it hands the default back when it stops, quits or crashes.
+The virtual device is FxSound's Microsoft-signed driver, unmodified, so there is no test-signing and no driver of our own. The engine is a user-mode Rust process; the window is Tauri and React, and closing it leaves the audio running in the tray. While audio runs EarShotMixer is the Windows default output, and it hands the default back when it stops, quits or crashes.
 
 Added latency, measured with `examples/latency.rs` in `render` mode: about 35 ms on every route, headset or monitor, on either backend. That mode's reference is the noise itself rather than a loopback, which flatters some routes by about 25 ms. Roughly 25 ms of the 35 is structural: a second pass through shared-mode WASAPI at its 10 ms period, plus the virtual device's own tap. The rest is the 12 ms cushion and the queue. Opening the output in exclusive mode takes about 31 ms off; that is measured and not shipped, because it locks every other app out of the device. The mic path is about 115 ms, most of it in VB-CABLE.
 
@@ -61,7 +61,7 @@ npm install
 npm run tauri build      # installer under app/src-tauri/target/release/bundle/nsis
 ```
 
-Run the installer, open FreeSeries and let Setup install the virtual audio device (one admin prompt). For the microphone, install [VB-CABLE](https://vb-audio.com/Cable/) and reboot; FreeSeries renames its ends so the right one is obvious. Leave spatial sound off on your real headphones and on for the FreeSeries device.
+Run the installer, open EarShotMixer and let Setup install the virtual audio device (one admin prompt). For the microphone, install [VB-CABLE](https://vb-audio.com/Cable/) and reboot; EarShotMixer renames its ends so the right one is obvious. Leave spatial sound off on your real headphones and on for the EarShotMixer device.
 
 `npm run upgrade` builds and installs a new version over the old one, keeping your settings.
 
@@ -71,7 +71,7 @@ Run the installer, open FreeSeries and let Setup install the virtual audio devic
 cargo test                            # 37 tests: EQ math, mixing, routing, headset protocol, mic, compressor and pitch
 cd app && npm run check               # curve math, agent protocol, tray menu, device order, ear test, mic voice setup
 cd app/src-tauri && cargo test --lib  # 5 tests: token auth, elevation, handing the Windows default back
-cd app && npm run tauri:dev           # a "FreeSeries dev" build that runs next to the installed app
+cd app && npm run tauri:dev           # a "EarShotMixer dev" build that runs next to the installed app
 ```
 
 [AGENTS.md](AGENTS.md) is the working brief: how to run a change without disturbing the installed app, which surfaces a behaviour lives on, and what finishing one means. `tools/readme-shots.mjs` re-shoots this README's screenshots from a production build; its header says how.
@@ -83,5 +83,7 @@ The layout: `src/` is the audio engine crate (`cargo run` is a CLI for it), `app
 Used daily on one PC with an Arctis Nova Pro Wireless, a monitor and Realtek speakers. Version 0.3.0. The screenshots show the December 2026 interface. Things that are built but not yet proven on hardware are marked in the roadmap. Other headsets need a plugin table; see [docs/headsets.md](docs/headsets.md) for how to add one.
 
 ## License
+
+EarShotMixer is a modified fork of [FreeSeries](https://github.com/noxire-dev/freeseries) by noxire-dev, renamed and changed since December 2026; the history of both is in this repository's git log.
 
 AGPL-3.0-or-later. Third-party material and its licenses are listed in [THIRD-PARTY.md](THIRD-PARTY.md): the FxSound driver, Inter, AutoEq, and the projects whose protocol notes the headset support follows.

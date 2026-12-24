@@ -1,6 +1,6 @@
 # Headset hardware
 
-The protocol below was read out of other projects' source; what FreeSeries has checked on real
+The protocol below was read out of other projects' source; what EarShotMixer has checked on real
 hardware itself is listed under "What is built". Sources: Arctis Sound Manager
 (loteran/Arctis-Sound-Manager, GPL-3.0-or-later, itself built on elegos/Linux-Arctis-Manager,
 GPL-3.0), HeadsetControl (Sapd/HeadsetControl, GPL-3.0), ggoled (GPL-3.0, Rust, the OLED).
@@ -131,7 +131,7 @@ and a pull request reviewed by a person is the safety net for that. What could b
 safely later is data that can't hurt anything: display skins.
 
 `app/src/screen.ts` decides what the display shows. Three modes: the headset's own screen (ours
-only while the dial turns), a FreeSeries screen (time, battery, the main channel's sound), or dark.
+only while the dial turns), a EarShotMixer screen (time, battery, the main channel's sound), or dark.
 Burn-in protection, for the modes where we are the one drawing: the screen moves along a small
 orbit, one pixel a minute; it goes dark after the user has been away from keyboard and mouse for
 a chosen time (`src/idle.rs`). The device's knobs are ours to show: the dial draws the balance, the
@@ -140,7 +140,7 @@ else the device says by itself that the table can't read (`State::activity`) mea
 its own menu, which is drawn on the same display, so it gets the screen back for ten seconds.
 Battery (`07 b7`) and connection (`07 b5`) events are in the table so they don't count as that. On Quit the watcher releases the display. Identical frames are not sent
 twice. Checked in the browser preview (all transitions) and the frame format on hardware;
-**not yet seen on the real display: the FreeSeries screen, dark mode, and whether a button press
+**not yet seen on the real display: the EarShotMixer screen, dark mode, and whether a button press
 on the base station really produces a message we can see** (the dial and volume do). A crash
 leaves our last frame on the display until the base station is touched or power-cycled: the
 watchdog could release it, not built.

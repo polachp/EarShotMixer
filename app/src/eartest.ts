@@ -30,7 +30,7 @@ function iso(i: number, phon: number) {
 
 /**
  * How much more level than 1 kHz a typical ear needs at `hz` to hear it as loud, at 60 phon: about
- * a quiet conversation, a guess, since FreeSeries can't know the headset's SPL. Log-interpolated.
+ * a quiet conversation, a guess, since EarShotMixer can't know the headset's SPL. Log-interpolated.
  */
 export function typicalDb(hz: number): number {
   const at = (i: number) => iso(i, 60) - iso(F.indexOf(1000), 60);

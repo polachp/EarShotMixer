@@ -369,7 +369,7 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
         streams.push(capture);
     }
     if feeds.is_empty() {
-        return Err("none of the freeseries audio devices can be captured".into());
+        return Err("none of the EarShotMixer audio devices can be captured".into());
     }
 
     let tuning = Tuning { cushion: ms(CUSHION_MS), slack: ms(2), frame: out_ch, per_ms: ms(1) };

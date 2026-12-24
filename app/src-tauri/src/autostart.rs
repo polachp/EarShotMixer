@@ -38,7 +38,7 @@ impl Autostart for TaskScheduler {
             let xml = task_xml(&exe.to_string_lossy(), self.args, &user);
             // schtasks wants the XML as UTF-16 with a byte-order mark.
             let bytes: Vec<u8> = std::iter::once(0xFEFFu16).chain(xml.encode_utf16()).flat_map(u16::to_le_bytes).collect();
-            let file = std::env::temp_dir().join("freeseries-task.xml");
+            let file = std::env::temp_dir().join("earshotmixer-task.xml");
             std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
             let out = schtasks(&["/Create", "/TN", self.task, "/XML", &file.to_string_lossy(), "/F"]);
             let _ = std::fs::remove_file(&file);
@@ -67,7 +67,7 @@ fn task_xml(exe: &str, args: &str, user: &str) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Starts freeseries in the tray so your audio works right after you log on.</Description></RegistrationInfo>
+  <RegistrationInfo><Description>Starts EarShotMixer in the tray so your audio works right after you log on.</Description></RegistrationInfo>
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>

@@ -1,6 +1,7 @@
 mod agent;
 mod autostart;
 mod handback;
+mod legacy;
 mod setup;
 
 use autostart::{Autostart, TaskScheduler};
@@ -167,7 +168,7 @@ fn install_device(setup: State<Box<dyn Setup>>) -> Result<Vec<String>, String> {
     setup.install_device()
 }
 
-/// Names the virtual device's endpoint "FreeSeries". No prompt.
+/// Names the virtual device's endpoint "EarShotMixer". No prompt.
 #[tauri::command(async)]
 fn name_device(setup: State<Box<dyn Setup>>) -> Result<Vec<String>, String> {
     setup.name_device()
@@ -471,6 +472,9 @@ fn open_cable_site(app: tauri::AppHandle) -> Result<(), String> {
 
 /// Passed by the start-with-Windows entry so a boot launch stays in the tray.
 const MINIMIZED: &str = "--minimized";
+/// The logon task behind "Start with Windows" (windows/hooks.nsh deletes it on uninstall). FreeSeries's was "freeseries".
+const TASK: &str = "EarShotMixer";
+const OLD_TASK: &str = "freeseries";
 
 fn show_main(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -527,9 +531,9 @@ fn cables() -> Vec<String> {
     Wasapi.outputs().unwrap_or_default().into_iter().filter(|d| d.name.to_lowercase().contains("vb-audio virtual cable")).map(|d| d.id).collect()
 }
 
-/// The one Windows should play into: setup names it plain "FreeSeries", the channels "FreeSeries Media" and so on.
+/// The one Windows should play into: setup names it plain "EarShotMixer", the channels "EarShotMixer Media" and so on.
 fn main_virtual_device(ours: &[DeviceInfo]) -> Option<String> {
-    ours.iter().find(|d| d.name.to_lowercase().starts_with("freeseries (")).or(ours.first()).map(|d| d.id.clone())
+    ours.iter().find(|d| ["earshotmixer (", "freeseries ("].iter().any(|n| d.name.to_lowercase().starts_with(n))).or(ours.first()).map(|d| d.id.clone())
 }
 
 type WindowsHandback = handback::Handback<freeseries::default_output::WindowsDefaults, handback::FileStore>;
@@ -619,7 +623,7 @@ fn follow_engine(app: tauri::AppHandle, state_file: std::path::PathBuf) {
             for (problem, tell) in [(&output_problem, tell_output), (&mic_problem, tell_mic)] {
                 if let (true, Some(problem)) = (tell, problem) {
                     log::warn!("telling the user: {problem}");
-                    let _ = app.notification().builder().title("FreeSeries").body(problem.as_str()).show();
+                    let _ = app.notification().builder().title("EarShotMixer").body(problem.as_str()).show();
                 }
             }
             let problems: Vec<String> = [output_problem, mic_problem].into_iter().flatten().collect();
@@ -647,7 +651,7 @@ fn watchdog(pid: &str, state_file: &str) {
 /// Quitting takes the engine away, and with it everything that listens to the virtual devices. Apps
 /// the Mixer moved onto a channel are pinned there by Windows, so they would stay silent even after
 /// the user points Windows back at their headphones. They are handed back first; the UI remembers
-/// where they belong and puts them back when FreeSeries runs again. The same goes for Stop, an
+/// where they belong and puts them back when EarShotMixer runs again. The same goes for Stop, an
 /// engine that stays down, and a crash (the watchdog).
 fn release_apps(routing: &dyn AppRouting) {
     let ours: Vec<String> = virtual_devices().into_iter().map(|d| d.id).collect();
@@ -696,8 +700,8 @@ fn tray_items<M: Manager<tauri::Wry>>(app: &M, items: &[TrayItem]) -> tauri::Res
 
 /// Open on top, Quit at the bottom, the UI's items between.
 fn tray_menu<M: Manager<tauri::Wry>>(app: &M, items: &[TrayItem]) -> tauri::Result<Menu<tauri::Wry>> {
-    // "FreeSeries", or "FreeSeries dev" for a development build running next to the installed app.
-    let name = app.config().product_name.clone().unwrap_or_else(|| "FreeSeries".into());
+    // "EarShotMixer", or "EarShotMixer dev" for a development build running next to the installed app.
+    let name = app.config().product_name.clone().unwrap_or_else(|| "EarShotMixer".into());
     let mut all: Vec<MenuEntry> = vec![Box::new(MenuItem::with_id(app, "open", format!("Open {name}"), true, None::<&str>)?)];
     if !items.is_empty() {
         all.push(Box::new(PredefinedMenuItem::separator(app)?));
@@ -715,7 +719,7 @@ fn set_tray_menu(app: tauri::AppHandle, items: Vec<TrayItem>) -> Result<(), Stri
 }
 
 fn tray(app: &tauri::App) -> tauri::Result<()> {
-    let name = app.config().product_name.clone().unwrap_or_else(|| "FreeSeries".into());
+    let name = app.config().product_name.clone().unwrap_or_else(|| "EarShotMixer".into());
     let mut tray = TrayIconBuilder::with_id(TRAY)
         .tooltip(&name)
         .menu(&tray_menu(app, &[])?)
@@ -764,6 +768,13 @@ pub fn run() {
     // are switched on), so its events wait for the handle.
     let events: std::sync::Arc<std::sync::OnceLock<tauri::AppHandle>> = Default::default();
     let to_ui = events.clone();
+    let context = tauri::generate_context!();
+    // Before the window exists: the webview reads the settings when it starts.
+    let new_id = context.config().identifier.clone();
+    let taken_over = match (std::env::var_os("LOCALAPPDATA"), std::env::var_os("APPDATA")) {
+        (Some(local), Some(roaming)) => legacy::take_over(local.as_ref(), roaming.as_ref(), &legacy::old_identifier(&new_id), &new_id, HANDBACK_FILE),
+        _ => Vec::new(),
+    };
     let headset = Headset::start(Usb, &freeseries::headsets::ALL, move |state| {
         if let Some(app) = to_ui.get() {
             let _ = app.emit("headset", state);
@@ -804,7 +815,7 @@ pub fn run() {
                 .rotation_strategy(RotationStrategy::KeepSome(3))
                 .build(),
         )
-        .manage(App { engine: Engine::start(Native, headset.clone()), autostart: Box::new(TaskScheduler { task: "freeseries", args: MINIMIZED }), agent: Default::default() })
+        .manage(App { engine: Engine::start(Native, headset.clone()), autostart: Box::new(TaskScheduler { task: TASK, args: MINIMIZED }), agent: Default::default() })
         .manage(headset)
         .manage(Mic::default())
         .invoke_handler(tauri::generate_handler![
@@ -861,6 +872,17 @@ pub fn run() {
         ])
         .setup(move |app| {
             let _ = events.set(app.handle().clone());
+            for line in &taken_over {
+                log::info!("from FreeSeries: {line}");
+            }
+            // "Start with Windows" was the "freeseries" task; it becomes ours, pointing at this exe.
+            if !cfg!(debug_assertions) {
+                let old = TaskScheduler { task: OLD_TASK, args: MINIMIZED };
+                if old.is_enabled().unwrap_or(false) && app.state::<App>().autostart.set_enabled(true).is_ok() {
+                    let _ = old.set_enabled(false);
+                    log::info!("from FreeSeries: Start with Windows");
+                }
+            }
             let data = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data)?;
             follow_engine(app.handle().clone(), data.join(HANDBACK_FILE));
@@ -887,7 +909,7 @@ pub fn run() {
                 hide_main(window.app_handle());
             }
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }
 

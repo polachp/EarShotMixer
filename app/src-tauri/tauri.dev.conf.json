@@ -1,10 +1,10 @@
 {
-  "identifier": "dev.freeseries.app.dev",
-  "productName": "FreeSeries dev",
+  "identifier": "dev.earshotmixer.app.dev",
+  "productName": "EarShotMixer dev",
   "app": {
     "windows": [
       {
-        "title": "FreeSeries (dev)",
+        "title": "EarShotMixer (dev)",
         "width": 1040,
         "height": 700,
         "minWidth": 860,
