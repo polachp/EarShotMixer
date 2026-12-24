@@ -6,8 +6,8 @@
 //   WIDTH=390 HEIGHT=844  viewport (default: app.size, else 1440x900)     OUT=<dir>  where PNGs go
 //
 // Steps (a selector may end in ::text to pick the element containing that text):
-//   go <path> | click <sel> | rclick <sel> | hover <sel> | drag <sel> >> <sel>
-//   type <text> | key <Name or Ctrl+Name> | shot <name>
+//   go <path> | click <sel> | dblclick <sel> | rclick <sel> | hover <sel> | drag <sel> >> <sel>
+//   type <text> | key <Name or Ctrl+Name> | shot <name> | wheel <sel> >> <deltaY>  (a real wheel notch, which can scroll the page)
 //   wait <ms> | value <sel> >> <text>  (what a field holds)
 //   pick <sel> >> <option>  (in a select) | call <js>  (a hook the mock puts on window)
 //   see <sel> | gone <sel> | inview <sel>   (each waits up to 4 s, then fails)
@@ -118,6 +118,12 @@ const steps = {
   },
   click: async (sel) => press(await find(sel), "left"),
   rclick: async (sel) => press(await find(sel), "right"),
+  async dblclick(sel) {
+    const p = await find(sel);
+    await press(p, "left");
+    await mouse("mousePressed", p, { button: "left", buttons: 1, clickCount: 2 });
+    await mouse("mouseReleased", p, { button: "left", clickCount: 2 });
+  },
   hover: async (sel) => { const p = await find(sel); await mouse("mouseMoved", { x: p.x - 3, y: p.y }); await mouse("mouseMoved", p); },
   async drag(arg) {
     const [from, to] = arg.split(">>").map((s) => s.trim());
@@ -130,6 +136,12 @@ const steps = {
       await sleep(16);
     }
     await mouse("mouseReleased", b, { button: "left", clickCount: 1 });
+  },
+  async wheel(arg) {
+    const [sel, dy] = arg.split(">>").map((s) => s.trim());
+    const p = await find(sel);
+    await mouse("mouseMoved", p);
+    await mouse("mouseWheel", p, { deltaX: 0, deltaY: Number(dy) });
   },
   type: (text) => send("Input.insertText", { text }),
   async key(combo) {
