@@ -46,8 +46,6 @@ export interface SavedMic {
   pitch: MicPitch;
   compressor: Compressor;
   eq: Preset;
-  /** Play the voice back on the output in use. */
-  monitor: boolean;
 }
 
 /** A channel: its mixer settings and its sound, the curve the editor edits. Volume is the slider position, 0 to 1. */
@@ -133,7 +131,7 @@ export interface SettingsStore {
   save(saved: Saved): void;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, channels: {}, balance: 0, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT, monitor: false } };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, channels: {}, balance: 0, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT } };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {
@@ -341,7 +339,8 @@ export function openNow(seen: Record<string, number>, listed: string[]): Record<
 
 /** Mic settings from older versions. 0.3.x had a switch for the noise, and until 2026-12-19 there was one mic, not a list. */
 export function migrateMic(raw: Record<string, any>): Partial<SavedMic> {
-  const { suppress, device, deviceName, ...mic } = raw;
+  // `monitor` ("Hear yourself") was saved until issue #11; "Test mic" now always starts off.
+  const { suppress, device, deviceName, monitor: _, ...mic } = raw;
   if (suppress !== undefined) mic.strength = suppress ? 1 : 0;
   if (mic.list) return mic;
   if (isBroadcast(deviceName) && mic.strength === 0) mic.strength = 1; // set by us for that mic, not by the person

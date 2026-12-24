@@ -549,3 +549,10 @@ import { clampCompressors } from "./store.ts";
   if (JSON.stringify(loaded.channels.main.compressor) !== JSON.stringify(tamed) || "compressor" in loaded.channels.chat) throw new Error(`the channels: ${JSON.stringify(loaded.channels)}`);
 }
 console.log("compressor ranges ok");
+
+// "Test mic" always starts off (issue #11): a saved `monitor` is dropped, the rest of the mic stays.
+{
+  const was = migrateMic({ list: [{ id: "a", name: "Mic" }], on: true, strength: 0.4, monitor: true });
+  if ("monitor" in was || !was.on || was.strength !== 0.4 || was.list?.length !== 1) throw new Error(`monitor dropped: ${JSON.stringify(was)}`);
+}
+console.log("mic test ok");

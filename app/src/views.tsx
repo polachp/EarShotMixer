@@ -2743,8 +2743,10 @@ export function Mic(p: {
   spectrum(): Promise<number[] | null>;
   onAnalysing(on: boolean): void;
   onUndoEq: (() => void) | null;
-  /** Where "Hear yourself" would play. Null: there is no output yet. */
+  /** Where "Test mic" plays the voice. Null: there is no output yet. */
   listenOn: string | null;
+  testing: boolean;
+  onTesting(on: boolean): void;
 }) {
   const [checked, setChecked] = useState(false);
   const mics = p.mics.filter((d) => !isCable(d)); // the cable's own output is what apps listen to, not a mic to clean
@@ -2789,8 +2791,10 @@ export function Mic(p: {
     );
   }
   const broadcast = isBroadcast(mics.find((d) => d.id === p.inUse)?.name);
+  const canTest = running && !!p.listenOn;
+  const testLine = !p.mic.on ? "Switch the mic on first" : p.status.error ? "Mic failed" : !p.status.running ? "Starting" : !p.listenOn ? "Add your headphones in Devices first" : p.testing ? `On ${p.listenOn}` : "With all effects and EQ";
   return (
-    <div className="page">
+    <div className="page page-mic">
       <h2>You talk into</h2>
       {p.mic.list.length > 0 && (
         <DeviceOrder
@@ -2841,12 +2845,15 @@ export function Mic(p: {
         </ul>
       )}
 
-      <h2>Your voice</h2>
-      <ul className="group" aria-label="Your voice">
-        <li className="row">
-          <span className="row-title">
-            Level
-            <small>Talk normally: the loudest parts should reach “Good”</small>
+      {/* Stays in view under the toolbar while the page scrolls, so the level and the test are there while tuning below. */}
+      <div className="mic-test-dock">
+        <section className={`mic-test${p.testing ? " is-testing" : ""}`} aria-label="Mic test">
+          <button className={`button mic-test-button${p.testing ? " is-on" : " button-primary"}`} disabled={!canTest} onClick={() => p.onTesting(!p.testing)} title={p.testing ? "About 0.1 s late" : undefined}>
+            {p.testing ? "Stop testing" : "Test mic"}
+          </button>
+          <span className="mic-test-text">
+            <b>{p.testing ? "You hear yourself" : "Hear how you sound"}</b>
+            <small title={testLine}>{testLine}</small>
           </span>
           <span className="level-meter">
             <span className="meter meter-wide" role="meter" aria-label="Mic level" aria-valuemin={METER_FLOOR_DB} aria-valuemax={0} aria-valuenow={Math.round(db)}>
@@ -2858,7 +2865,11 @@ export function Mic(p: {
             </span>
           </span>
           <output>{running ? (db <= METER_FLOOR_DB ? "Silent" : `${Math.round(db)} dBFS`.replace("-", "−")) : "Off"}</output>
-        </li>
+        </section>
+      </div>
+
+      <h2>Your voice</h2>
+      <ul className="group" aria-label="Your voice">
         <li>
           <label className="row">
             <span className="row-title">
@@ -2898,21 +2909,12 @@ export function Mic(p: {
             <output>{formatDb(p.mic.volumeDb)}</output>
           </label>
         </li>
-        <li>
-          <label className="row">
-            <span className="row-title">
-              Hear yourself
-              <small>{p.listenOn ? `On ${p.listenOn}, about 0.1 s late` : "Add your headphones in Devices first"}</small>
-            </span>
-            <input type="checkbox" role="switch" className="switch" checked={p.mic.monitor && !!p.listenOn} disabled={!p.listenOn} onChange={(e) => p.onMic({ ...p.mic, monitor: e.target.checked })} />
-          </label>
-        </li>
       </ul>
       {p.mic.on && p.status.error && <p className="notice notice-below">{p.status.error}</p>}
       <p className="hint hint-below mic-hint">
         {running ? (
           <>
-            In Discord, Teams and your games, pick <strong>FreeSeries Mic</strong> as the microphone. “FreeSeries Mic Feed” is the cable's other end, not a microphone.
+            Talk normally: the loudest parts should reach “Good”. In Discord, Teams and your games, pick <strong>FreeSeries Mic</strong> as the microphone. “FreeSeries Mic Feed” is the cable's other end, not a microphone.
           </>
         ) : p.inUse ? (
           "While this is off, apps that use FreeSeries Mic hear silence. Switch it on at the top, or pick your real microphone in the app."
