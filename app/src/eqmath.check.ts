@@ -225,7 +225,7 @@ if (!mic.compressor.on || mic.compressor.thresholdDb !== -30 || mic.compressor.r
 if ((await tool("get_mic", {})).compressor.threshold_db !== -30) throw new Error("get_mic shows the compressor");
 // A channel's compressor is its own: found by label, the rest at its defaults, and the mic's stays as it was.
 const squeezed = await tool("set_compressor", { channel: "Game", ratio: 5000, makeup_db: 9 });
-if (squeezed.error || JSON.stringify(compressed) !== JSON.stringify([["main", { ...DEFAULT_COMPRESSOR, on: true, ratio: 1000, makeupDb: 9 }]])) throw new Error(`set_compressor: ${JSON.stringify([squeezed, compressed])}`);
+if (squeezed.error || JSON.stringify(compressed) !== JSON.stringify([["main", { ...DEFAULT_COMPRESSOR, on: true, ratio: 10, makeupDb: 9 }]])) throw new Error(`set_compressor: ${JSON.stringify([squeezed, compressed])}`);
 if (!(await tool("set_compressor", { channel: "Game" })).error || !(await tool("set_compressor", { channel: "nope", ratio: 2 })).error || mic.compressor.ratio !== DEFAULT_COMPRESSOR.ratio) throw new Error("set_compressor refuses nothing and an unknown channel");
 if ((await tool("get_state", {})).channels[0].compressor.on !== false) throw new Error("get_state shows an untouched compressor as off");
 await tool("set_mic", { pitch: { on: false } });
@@ -417,17 +417,18 @@ const fix = earPreset([{ hz: 63, deviationDb: 6, limited: false }, { hz: 4000, d
 if (fix.bands.length !== 2 || fix.bands[0].gainDb !== 6 || fix.bands[1].gainDb !== -6 || fix.preampDb > -5) throw new Error(`a dip is filled, a tiny one ignored, a big one capped, headroom kept: ${JSON.stringify(fix)}`);
 console.log("ear ok");
 
-// Setting the mic's compressor from the voice: the worked examples in issue #2 (0.5 dB), then levels
-// out of order, a noisy room and the limits.
+// Setting the mic's compressor from the voice: the worked examples in issue #6, which replace issue #2's
+// now that makeup stops at 10 dB (0.5 dB), then levels out of order, both reasons a whisper stays quiet, and the limits.
 import { correct, curve as micCurve, outOfOrder, percentile, quietLevel, tune, voiceLevel } from "./micsetup.ts";
 const close = (actual: number, expected: number, what: string) => {
   if (Math.abs(actual - expected) > 0.5) throw new Error(`${what}: got ${actual.toFixed(2)}, expected ${expected}`);
 };
 for (const [quiet, whisper, talk, loud, ratio, threshold, makeup, volume, outW, outN, outL] of [
-  [-80, -45, -25, -12, 3.7, -48, 24, 4.5, -18.5, -13.0, -9.5],
-  [-85, -38, -20, -8, 3.3, -41, 21.5, 0, -18.4, -13.0, -9.4],
-  [-80, -30, -22, -14, 1.8, -33, 14, 0, -17.5, -13.0, -8.5],
-  [-60, -45, -25, -10, 3.9, -25, 10, 0, -35.0, -15.6, -11.1],
+  [-80, -45, -25, -12, 3.7, -39, 10, 12, -23.0, -13.2, -9.7],
+  [-85, -38, -20, -8, 3.3, -40, 10, 11, -18.5, -12.9, -9.3],
+  [-80, -30, -22, -14, 1.8, -33, 10, 4, -17.3, -12.9, -8.4],
+  [-60, -45, -25, -10, 3.9, -25, 10, 0, -35.0, -15.6, -11.2],
+  [-85, -55, -42, -30, 2.8, -40, 10, 12, -33.0, -20.1, -14.4],
 ]) {
   const t = tune({ quiet, whisper, talk, loud });
   const row = `${quiet}/${whisper}/${talk}/${loud}`;
@@ -440,7 +441,9 @@ for (const [quiet, whisper, talk, loud, ratio, threshold, makeup, volume, outW, 
   close(t.out.talk, outN, `${row} talk out`);
   close(t.out.loud, outL, `${row} raised out`);
   if (!t.compressor.on || t.compressor.attackMs !== 5 || t.compressor.releaseMs !== 120) throw new Error(`${row}: on, attack and release at their defaults: ${JSON.stringify(t.compressor)}`);
-  if (t.noisy !== (quiet === -60)) throw new Error(`${row}: only the noisy room says so`);
+  // Rows 1 and 5 run out of makeup and volume in a quiet room; row 4's room is noisy; 2 and 3 get the whole lift.
+  const why = quiet === -60 ? "noise" : row === "-80/-45/-25/-12" || row === "-85/-55/-42/-30" ? "range" : null;
+  if (t.limited !== why) throw new Error(`${row}: limited by ${t.limited}, expected ${why}`);
 }
 near(micCurve(-40, -24, 4), -40, "under the knee passes");
 near(micCurve(-8, -24, 4), -20, "16 dB over becomes 4");
@@ -449,15 +452,15 @@ near(micCurve(-24, -24, 4), -24 - 0.75 * 9 / 12, "in the middle of the knee");
 if (outOfOrder({ quiet: -80, whisper: -27, talk: -25, loud: -12 }) !== "whisper") throw new Error("a whisper as loud as talk is repeated");
 if (outOfOrder({ quiet: -80, whisper: -45, talk: -25, loud: -23 }) !== "loud") throw new Error("a raised voice no louder than talk is repeated");
 if (outOfOrder({ quiet: -80, whisper: -45, talk: -25, loud: -12 }) !== null) throw new Error("levels in order pass");
-// Limits: a whisper as loud as a shout still gets 1.5:1, a huge spread at most 8:1; the noise caps the
-// gain at 36 dB, a room louder than -50 dBFS gets none, and the threshold stays between -60 and -6.
+// Limits: a whisper as loud as a shout still gets 1.5:1, a huge spread at most 8:1; makeup and volume cap the
+// gain at 22 dB (10 + 12), a room louder than -50 dBFS gets none, and the threshold stays between -40 and -6.
 const narrow = tune({ quiet: -90, whisper: -20, talk: -16, loud: -12 });
 if (narrow.compressor.ratio !== 1.5) throw new Error(`ratio floor: ${narrow.compressor.ratio}`);
 const wide = tune({ quiet: -100, whisper: -90, talk: -50, loud: -2 });
-if (wide.compressor.ratio !== 8 || wide.gainMaxDb !== 36 || wide.compressor.thresholdDb < -60) throw new Error(`ratio ceiling, gain ceiling, threshold floor: ${JSON.stringify(wide)}`);
-if (wide.compressor.makeupDb > 24 || wide.volumeDb > 12) throw new Error(`makeup and volume inside their sliders: ${JSON.stringify(wide)}`);
+if (wide.compressor.ratio !== 8 || wide.gainMaxDb !== 22 || wide.compressor.thresholdDb !== -40) throw new Error(`ratio ceiling, gain ceiling, threshold floor: ${JSON.stringify(wide)}`);
+if (wide.compressor.makeupDb !== 10 || wide.volumeDb !== 12 || wide.limited !== "range") throw new Error(`makeup and volume at the ends of their sliders, and it says why: ${JSON.stringify(wide)}`);
 const loudRoom = tune({ quiet: -45, whisper: -30, talk: -15, loud: -3 });
-if (loudRoom.gainMaxDb !== 0 || loudRoom.compressor.makeupDb !== 0 || loudRoom.volumeDb !== 0 || !loudRoom.noisy) throw new Error(`no lift in a loud room: ${JSON.stringify(loudRoom)}`);
+if (loudRoom.gainMaxDb !== 0 || loudRoom.compressor.makeupDb !== 0 || loudRoom.volumeDb !== 0 || loudRoom.limited !== "noise") throw new Error(`no lift in a loud room: ${JSON.stringify(loudRoom)}`);
 if (loudRoom.compressor.thresholdDb > -6) throw new Error(`threshold ceiling: ${loudRoom.compressor.thresholdDb}`);
 // Noise lifted never passes -50 dBFS.
 for (const quiet of [-90, -70, -60, -55]) {
@@ -469,13 +472,16 @@ near(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.9), 9, "nearest-rank percenti
 near(quietLevel([-80, -79, -81, -60, -80, -80, -80, -80, -80, -80]), -79, "one click doesn't make the room loud");
 near(voiceLevel([...Array(20).fill(-80), ...Array.from({ length: 10 }, (_, i) => -30 + i)], -80)!, -23, "voice only: the 8th of 10");
 if (voiceLevel([...Array(30).fill(-80), ...Array(9).fill(-40)], -80) !== null) throw new Error("nine samples of voice are not enough");
-// The check step: inside -18 to -6 nothing moves; too quiet moves up by at most 6 dB and never past the gain the noise allows.
-if (correct({ makeupDb: 20, volumeDb: 0, gainMaxDb: 30 }, -12) !== null) throw new Error("talk in range is left alone");
-const up = correct({ makeupDb: 20, volumeDb: 0, gainMaxDb: 30 }, -25)!;
-if (up.makeupDb !== 24 || up.volumeDb !== 2) throw new Error(`6 dB up, makeup first: ${JSON.stringify(up)}`);
-const capped = correct({ makeupDb: 20, volumeDb: 0, gainMaxDb: 22 }, -25)!;
-if (capped.makeupDb + capped.volumeDb !== 22) throw new Error(`not past the noise's limit: ${JSON.stringify(capped)}`);
-const down = correct({ makeupDb: 3, volumeDb: 0, gainMaxDb: 30 }, -2)!;
+// The check step: inside -18 to -6 nothing moves; too quiet moves up by at most 6 dB, makeup first up to 10,
+// never past the gain allowed, never past 10 dB of makeup and 12 of volume.
+if (correct({ makeupDb: 8, volumeDb: 0, gainMaxDb: 22 }, -12) !== null) throw new Error("talk in range is left alone");
+const up = correct({ makeupDb: 8, volumeDb: 0, gainMaxDb: 22 }, -25)!;
+if (up.makeupDb !== 10 || up.volumeDb !== 4) throw new Error(`6 dB up, makeup first: ${JSON.stringify(up)}`);
+const capped = correct({ makeupDb: 10, volumeDb: 8, gainMaxDb: 20 }, -25)!;
+if (capped.makeupDb + capped.volumeDb !== 20) throw new Error(`not past the noise's limit: ${JSON.stringify(capped)}`);
+const full = correct({ makeupDb: 10, volumeDb: 12, gainMaxDb: 22 }, -30)!;
+if (full.makeupDb !== 10 || full.volumeDb !== 12) throw new Error(`no more than 10 dB of makeup and 12 of volume: ${JSON.stringify(full)}`);
+const down = correct({ makeupDb: 3, volumeDb: 0, gainMaxDb: 22 }, -2)!;
 if (down.makeupDb !== 0 || down.volumeDb !== -3) throw new Error(`too loud comes down 6 dB, into the volume once makeup is 0: ${JSON.stringify(down)}`);
 console.log("mic setup ok");
 
@@ -531,3 +537,15 @@ import { dropBalanceWith } from "./store.ts";
   if (none.balance !== -0.3) throw new Error(`no field: ${JSON.stringify(none)}`);
 }
 console.log("balance ok");
+
+// Settings saved while the compressor's ranges were wider come in clamped, the mic's and a channel's; a channel without one stays without.
+import { clampCompressors } from "./store.ts";
+{
+  const wild = { ...DEFAULT_COMPRESSOR, on: true, thresholdDb: -48, ratio: 1000, makeupDb: 24 };
+  const tamed = { ...wild, thresholdDb: -40, ratio: 10, makeupDb: 10 };
+  const before = { mic: { compressor: wild, strength: 0.5 }, channels: { main: { volume: 1, compressor: wild }, chat: { volume: 0.5 } } as Record<string, { volume: number; compressor?: typeof wild }> };
+  const loaded = clampCompressors(before);
+  if (JSON.stringify(loaded.mic.compressor) !== JSON.stringify(tamed) || loaded.mic.strength !== 0.5) throw new Error(`the mic's compressor: ${JSON.stringify(loaded.mic)}`);
+  if (JSON.stringify(loaded.channels.main.compressor) !== JSON.stringify(tamed) || "compressor" in loaded.channels.chat) throw new Error(`the channels: ${JSON.stringify(loaded.channels)}`);
+}
+console.log("compressor ranges ok");

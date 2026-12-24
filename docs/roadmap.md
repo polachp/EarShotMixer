@@ -346,3 +346,11 @@ The Mixer's balance answers one question now: more of the people, or more of eve
 - The headset display labels the left "Rest": "GAME + MEDIA" in its bold 13 px is 96 px, which beside "CHAT" doesn't fit 128 (measured in Chromium).
 
 Checked: the channels turned down for every set of channels, dB at the middle, -6 and the end, the words, the migration, in `npm run check`; the panel, Reset, the channel lines, Chat without Media and Media without Chat as journeys at 1040x700 and 860x600. Not heard: the balance on real audio, and the dial and display on a real Arctis Nova Pro.
+
+## Smaller compressor ranges, and the voice setup within them (2026-12-24, issue #6)
+
+Sensitivity 0 to 40 dB (threshold -40 to 0 dBFS), Ratio 1:1 to 10:1, Makeup 0 to +10 dB, on the mic and every channel. Attack, release, steps and defaults are as they were. The ranges live in one place, `COMPRESSOR_LIMITS` in `store.ts`, which the sliders, the agent's `set_mic` / `set_compressor` and the voice setup read; `effects.rs` clamps to the same numbers. Settings saved with values outside them come in clamped on load (`clampCompressors`), so someone who had more makeup now hears less.
+
+The voice setup: makeup stops at 10 dB and the rest goes on the mic volume as before, so the lift is at most 22 dB (10 + 12, derived). The threshold is clamped to -40 to -6 before it is compared with the allowed lift. When talk gets less lift than it needs, the result now says why: the room's noise (as before), or the range itself, when the voice is simply quiet ("Turn the microphone up in Windows"). The issue's five worked examples are the checks now; normal talk lands about where it did, a very quiet whisper lower (-23 instead of -18.5 dBFS in the first).
+
+Checked: the examples, both reasons, the limits, the correction within 10 and 12 dB, the clamping of old settings, in `npm run check`; the compressor at 10:1 in `cargo test` (-8 dBFS in, -22.4 out at a -24 threshold); the journeys at 1040x700 and 860x600. Not heard: any of it on a real voice.

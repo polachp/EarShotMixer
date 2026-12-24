@@ -3,7 +3,7 @@
 // stays a little quieter than talk and a raised voice a little louder. Everything in dB.
 
 import type { Compressor } from "./api";
-import { DEFAULT_COMPRESSOR } from "./store.ts";
+import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR } from "./store.ts";
 
 // The three targets are a first guess, not yet checked against real voices (issue #2).
 /** Whisper to raised voice, after the compressor. */
@@ -15,10 +15,13 @@ export const NOISE_DB = -50;
 
 /** Mirrors KNEE_DB in effects.rs. */
 const KNEE_DB = 6;
-const MAX_GAIN_DB = 36; // makeup and mic volume together
-const MAX_MAKEUP_DB = 24;
-const MIN_VOLUME_DB = -12;
-const MAX_VOLUME_DB = 12;
+const [MIN_THRESHOLD_DB, MAX_MAKEUP_DB] = [COMPRESSOR_LIMITS.thresholdDb[0], COMPRESSOR_LIMITS.makeupDb[1]];
+/** The mic volume slider's range. */
+const [MIN_VOLUME_DB, MAX_VOLUME_DB] = [-12, 12];
+/** Makeup and mic volume together. */
+const MAX_GAIN_DB = MAX_MAKEUP_DB + MAX_VOLUME_DB;
+/** The threshold the setup goes up to: above it, talk itself would barely be compressed. */
+const MAX_THRESHOLD_DB = -6;
 /** A sample counts as voice this far above the silence. */
 export const ABOVE_QUIET_DB = 6;
 /** Half a second of voice, at one sample per 50 ms. */
@@ -46,8 +49,8 @@ export interface Tuned {
   volumeDb: number;
   /** The most makeup and mic volume may add together before the room's noise passes NOISE_DB. */
   gainMaxDb: number;
-  /** The noise held the gain back: a whisper stays quiet. */
-  noisy: boolean;
+  /** Talk needed more lift than it got, so a whisper stays quiet: because the room's noise would come up too, or because makeup and mic volume can't give more (MAX_GAIN_DB). Null: it got all it needed. */
+  limited: "noise" | "range" | null;
   /** Where the three voices land, dBFS, with the settings as rounded. */
   out: { whisper: number; talk: number; loud: number };
 }
@@ -94,11 +97,12 @@ export function tune(l: Levels): Tuned {
   const ratio = clamp((l.loud - l.whisper) / SPREAD_DB, 1.5, 8);
   const slope = 1 - 1 / ratio;
   const gainMaxDb = clamp(NOISE_DB - l.quiet, 0, MAX_GAIN_DB);
-  let threshold = Math.max(l.whisper - 3, l.quiet + ABOVE_QUIET_DB);
-  const noisy = TALK_DB - curve(l.talk, threshold, ratio) > gainMaxDb;
-  // Too much noise for the whole lift: compress down to where the gain that is allowed reaches TALK_DB.
-  if (noisy) threshold = l.talk - Math.max(0, (l.talk + gainMaxDb - TALK_DB) / slope);
-  threshold = clamp(threshold, -60, -6);
+  // Clamped before it is compared, or the comparison counts a lift the real threshold doesn't need.
+  let threshold = clamp(Math.max(l.whisper - 3, l.quiet + ABOVE_QUIET_DB), MIN_THRESHOLD_DB, MAX_THRESHOLD_DB);
+  const short = TALK_DB - curve(l.talk, threshold, ratio) > gainMaxDb;
+  // Not the whole lift: compress down to where the gain that is allowed reaches TALK_DB.
+  if (short) threshold = l.talk - Math.max(0, (l.talk + gainMaxDb - TALK_DB) / slope);
+  threshold = clamp(threshold, MIN_THRESHOLD_DB, MAX_THRESHOLD_DB);
   const gain = clamp(TALK_DB - curve(l.talk, threshold, ratio), 0, gainMaxDb);
   const makeup = half(Math.min(MAX_MAKEUP_DB, gain));
   const volumeDb = half(Math.min(MAX_VOLUME_DB, gain - makeup));
@@ -108,7 +112,7 @@ export function tune(l: Levels): Tuned {
     compressor: { ...DEFAULT_COMPRESSOR, on: true, thresholdDb, ratio: rounded, makeupDb: makeup },
     volumeDb,
     gainMaxDb,
-    noisy,
+    limited: !short ? null : NOISE_DB - l.quiet < MAX_GAIN_DB ? "noise" : "range",
     out: { whisper: at(l.whisper), talk: at(l.talk), loud: at(l.loud) },
   };
 }

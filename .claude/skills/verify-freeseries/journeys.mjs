@@ -31,9 +31,9 @@ export const journeys = {
     "go /", "click button.nav::Mic", "see .mic-effects output::+", "see .mic-effects output::4:1", "click .mic-effects section:nth-child(1) input[role=switch]", "gone .mic-effects section:nth-child(1) output"],
   // One per channel: set on Game, it must not show up on Chat, and it survives a preset and a restart.
   compressor: ["go /?media&chat", ...playing.slice(1), "click button.nav::Game", "gone .compressor-sliders", "shot compressor-off", "click .compressor input[role=switch]", "see .compressor-sliders output::4:1", "see .compressor small::Turning down by",
-    "click .compressor-sliders label:nth-child(5) input", "key ArrowRight", "see .compressor-sliders label:nth-child(5) output::+12.5 dB", "inview .compressor", "shot compressor-on",
-    "click button.nav::Chat", "see .compressor", "gone .compressor-sliders", "click button.nav::Game", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .compressor-sliders label:nth-child(5) output::+12.5 dB", "shot compressor-bands",
-    "go /?media&chat", "click button.nav::Game", "see .compressor-sliders label:nth-child(5) output::+12.5 dB"],
+    "click .compressor-sliders label:nth-child(5) input", "key ArrowRight", "see .compressor-sliders label:nth-child(5) output::+5.5 dB", "inview .compressor", "shot compressor-on",
+    "click button.nav::Chat", "see .compressor", "gone .compressor-sliders", "click button.nav::Game", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .compressor-sliders label:nth-child(5) output::+5.5 dB", "shot compressor-bands",
+    "go /?media&chat", "click button.nav::Game", "see .compressor-sliders label:nth-child(5) output::+5.5 dB"],
   // Pinning the second mic with switching off used to leave "Only the first one is used." on the page.
   "mic-pinned": [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in FreeSeries Mic",
     "click .group-below input[role=switch]",
@@ -99,16 +99,16 @@ export const journeys = {
   "mic-alone": ["go /", "click button.nav::Mic", "click button.link::Add", "see input[role=switch]:disabled", "click input[aria-label=\"Mic on\"]", "see button.status::Mic live", "see button.status::Playback stopped", "shot mic-alone",
     "click input[aria-label=\"Mic on\"]", "see .mic-level .hint::hear silence", "gone button.status::Mic live"],
   // The voice setup on the mock: window.mockVoice holds the voice at a level per take. 3 + 6 + 6 + 6 + 4 s of listening.
-  // -80 / -45 / -25 / -12 is the first worked example in issue #2: 48 dB, 3.7:1, +24 dB makeup, +4.5 dB mic volume.
+  // -80 / -45 / -25 / -12 is the first worked example in issue #6: 39 dB, 3.7:1, +10 dB makeup, +12 dB mic volume, and too quiet a voice for more.
   "mic-setup": [...micOn, "click button::Set it up for my voice", "see .voice-setup::Stay silent", "inview .voice-setup button::Start", "shot mic-setup-start",
     "call window.mockVoice(-80)", "click .voice-setup button::Start", "see .voice-setup [role=timer]", "wait 3300",
     "see .voice-setup::Whisper", "call window.mockVoice(-45)", "click .voice-setup button::Go", "wait 1500", "shot mic-setup-listening", "wait 4800",
     "see .voice-setup::Talk as you normally do", "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 6300",
     "see .voice-setup::Raise your voice", "call window.mockVoice(-12)", "click .voice-setup button::Go", "wait 6300",
-    "see .voice-setup::Talk normally again", "see .mic-top output::+4.5 dB", "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 4300",
-    "see .voice-setup output::48 dB", "see .voice-setup output::3.7:1", "see .voice-setup output::+24.0 dB", "inview .voice-setup button::Keep", "shot mic-setup-result",
-    "click .voice-setup button::Keep", "gone .voice-setup", "see .mic-effects output::3.7:1", "see .mic-effects output::+24.0 dB",
-    "go /", "click button.nav::Mic", "see .mic-effects output::3.7:1", "see .mic-top output::+4.5 dB"],
+    "see .voice-setup::Talk normally again", "see .mic-top output::+12.0 dB", "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 4300",
+    "see .voice-setup output::39 dB", "see .voice-setup output::3.7:1", "see .voice-setup output::+10.0 dB", "see .voice-setup output::+12.0 dB", "see .voice-setup .notice::Your voice is quiet", "inview .voice-setup button::Keep", "shot mic-setup-result",
+    "click .voice-setup button::Keep", "gone .voice-setup", "see .mic-effects output::3.7:1", "see .mic-effects output::+10.0 dB",
+    "go /", "click button.nav::Mic", "see .mic-effects output::3.7:1", "see .mic-top output::+12.0 dB"],
   // Nobody heard in the whisper take is said and repeated; Escape after the new settings went on puts back the old ones.
   "mic-setup-cancel": [...micOn, "click button::Set it up for my voice",
     "call window.mockVoice(-80)", "click .voice-setup button::Start", "wait 3300",
@@ -116,7 +116,7 @@ export const journeys = {
     "call window.mockVoice(-45)", "click .voice-setup button::Try again", "wait 6300",
     "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 6300",
     "call window.mockVoice(-12)", "click .voice-setup button::Go", "wait 6300",
-    "see .voice-setup::Talk normally again", "see .mic-top output::+4.5 dB", "key Escape", "gone .voice-setup",
+    "see .voice-setup::Talk normally again", "see .mic-top output::+12.0 dB", "key Escape", "gone .voice-setup",
     "see .mic-top output::0.0 dB", "gone .mic-effects section:nth-child(2) output", "see button::Set it up for my voice"],
   // Issue #3: a device's icon in the sidebar switches to it in one click; the page stays and the order of the icons doesn't change.
   "rail-output": [...playing, "see h2.toolbar-title::Mixer", "see [aria-label=Outputs] button:first-child[aria-label=\"Odyssey G65B\"][aria-pressed=true]",

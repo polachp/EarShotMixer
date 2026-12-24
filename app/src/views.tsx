@@ -9,7 +9,7 @@ import type { DeviceIcon, DeviceKind } from "./deviceicons";
 import type { ExtraChannel } from "./devices";
 import { EAR_BANDS, REFERENCE_DB, answer, earPreset, startEar } from "./eartest";
 import type { EarAnswer, EarPoint } from "./eartest";
-import { DEFAULT_COMPRESSOR, DEFAULT_PITCH, freeName, reservedName } from "./store";
+import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, DEFAULT_PITCH, freeName, reservedName } from "./store";
 import { CLIP_DB, STEPS, correct, outOfOrder, quietLevel, toDb, tune, voiceLevel } from "./micsetup";
 import type { Levels, Tuned } from "./micsetup";
 import type { Correction, NamedPreset, SavedChannel, SavedMic, SavedOutput } from "./store";
@@ -2403,11 +2403,11 @@ type Slider = { title: string; detail?: string; value: number; min: number; max:
 /** The compressor's five sliders, the same on the Mic page and on a channel's. */
 const COMPRESSOR_SLIDERS: (Omit<Slider, "value" | "reset" | "onChange"> & { key: CompressorNumber })[] = [
   // The threshold without its minus: further right, quieter sounds are turned down too.
-  { key: "thresholdDb", title: "Sensitivity", detail: "Higher also turns down quieter sounds", min: 0, max: 60, step: 1, negate: true, format: (v) => `${v} dB` },
-  { key: "ratio", title: "Ratio", detail: "How firmly", min: 1, max: 1000, log: true, format: (v) => `${v}:1` },
-  { key: "attackMs", title: "Attack", min: 0.1, max: 100, log: true, format: (v) => `${v} ms` },
-  { key: "releaseMs", title: "Release", min: 10, max: 1000, log: true, format: (v) => `${v} ms` },
-  { key: "makeupDb", title: "Makeup", detail: "Lifts everything, quiet sounds most", min: 0, max: 24, step: 0.5, format: formatDb },
+  { key: "thresholdDb", title: "Sensitivity", detail: "Higher also turns down quieter sounds", min: -COMPRESSOR_LIMITS.thresholdDb[1], max: -COMPRESSOR_LIMITS.thresholdDb[0], step: 1, negate: true, format: (v) => `${v} dB` },
+  { key: "ratio", title: "Ratio", detail: "How firmly", min: COMPRESSOR_LIMITS.ratio[0], max: COMPRESSOR_LIMITS.ratio[1], log: true, format: (v) => `${v}:1` },
+  { key: "attackMs", title: "Attack", min: COMPRESSOR_LIMITS.attackMs[0], max: COMPRESSOR_LIMITS.attackMs[1], log: true, format: (v) => `${v} ms` },
+  { key: "releaseMs", title: "Release", min: COMPRESSOR_LIMITS.releaseMs[0], max: COMPRESSOR_LIMITS.releaseMs[1], log: true, format: (v) => `${v} ms` },
+  { key: "makeupDb", title: "Makeup", detail: "Lifts everything, quiet sounds most", min: COMPRESSOR_LIMITS.makeupDb[0], max: COMPRESSOR_LIMITS.makeupDb[1], step: 0.5, format: formatDb },
 ];
 
 /** `log`: equal steps multiply the value, which is rounded to two digits. `negate`: shown and moved without the value's minus. */
@@ -2631,7 +2631,8 @@ function VoiceSetup(p: {
           ))}
         </ul>
         <p className="hint">Your normal voice now peaks around {Math.round(result.talkOut)} dBFS. A whisper comes out a little quieter, a raised voice a little louder.</p>
-        {t.noisy && <p className="notice">Your room is noisy enough that lifting a whisper would lift the noise with it, so whispers stay quiet.</p>}
+        {t.limited === "noise" && <p className="notice">Your room is noisy enough that lifting a whisper would lift the noise with it, so whispers stay quiet.</p>}
+        {t.limited === "range" && <p className="notice">Your voice is quiet, so whispers stay quieter than they could. Turn the microphone up in Windows (Sound settings, your microphone, Input volume), then run this again.</p>}
         {result.clipped && <p className="notice">Your raised voice nearly clipped before FreeSeries got it. Turn the microphone down in Windows (Sound settings, your microphone, Input volume), then run this again.</p>}
         <div className="actions actions-tight">
           <button

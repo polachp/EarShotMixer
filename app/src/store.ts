@@ -66,6 +66,24 @@ export const FLAT: Preset = { preampDb: 0, bands: [] };
 /** Off, but set to something you can hear when it is switched on. */
 export const DEFAULT_PITCH: MicPitch = { on: false, cents: -50 };
 export const DEFAULT_COMPRESSOR: Compressor = { on: false, thresholdDb: -24, ratio: 4, attackMs: 5, releaseMs: 120, makeupDb: 6 };
+/** The compressor's ranges, the same for the mic and every channel: the sliders, the agent and the voice setup take them from here; effects.rs holds the same numbers. */
+export const COMPRESSOR_LIMITS: Record<Exclude<keyof Compressor, "on">, readonly [number, number]> = {
+  thresholdDb: [-40, 0],
+  ratio: [1, 10],
+  attackMs: [0.1, 100],
+  releaseMs: [10, 1000],
+  makeupDb: [0, 10],
+};
+
+/** A compressor with every number inside COMPRESSOR_LIMITS. */
+export const clampCompressor = (c: Compressor): Compressor =>
+  ({ ...c, ...Object.fromEntries(Object.entries(COMPRESSOR_LIMITS).map(([key, [lo, hi]]) => [key, Math.min(hi, Math.max(lo, c[key as keyof typeof COMPRESSOR_LIMITS]))])) });
+
+/** Settings saved while the ranges were wider (issue #6) come in clamped: the mic's compressor and each channel's that has one. */
+export function clampCompressors<T extends { mic: { compressor: Compressor }; channels: Record<string, { compressor?: Compressor }> }>(saved: T): T {
+  const channels = Object.fromEntries(Object.entries(saved.channels).map(([key, c]) => [key, c.compressor ? { ...c, compressor: clampCompressor(c.compressor) } : c]));
+  return { ...saved, mic: { ...saved.mic, compressor: clampCompressor(saved.mic.compressor) }, channels };
+}
 export const DEFAULT_CHANNEL: SavedChannel = { volume: 1, muted: false, presetName: "Flat", preset: FLAT };
 
 export interface Saved {
@@ -346,7 +364,7 @@ export function localSettings(key = "freeseries"): SettingsStore {
       try {
         const raw = dropBalanceWith(migrate(JSON.parse(localStorage.getItem(key) ?? "{}")));
         const mic = { ...EMPTY.mic, ...migrateMic(raw.mic ?? {}) };
-        return { ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: ownNames(raw.library ?? []) };
+        return clampCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: ownNames(raw.library ?? []) });
       } catch {
         return EMPTY; // unreadable settings start fresh rather than block the app
       }

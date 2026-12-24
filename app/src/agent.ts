@@ -4,7 +4,7 @@
 
 import type { Band, Kind, Compressor, MicPitch, Preset } from "./api";
 import { isBroadcast } from "./devices.ts";
-import { DEFAULT_COMPRESSOR, reservedName } from "./store.ts";
+import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, reservedName } from "./store.ts";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, frequencies, totalGainDb } from "./eqmath.ts";
 
 /** What the tools need from the app. */
@@ -97,12 +97,13 @@ type EffectArgs = Record<string, { key: string; min: number; max: number; descri
 const PITCH_ARGS: EffectArgs = {
   cents: { key: "cents", min: -300, max: 300, description: "Hundredths of a semitone, negative is deeper. -50 is a little deeper, 0 does nothing." },
 };
+const limit = (key: keyof typeof COMPRESSOR_LIMITS, description: string) => ({ key, min: COMPRESSOR_LIMITS[key][0], max: COMPRESSOR_LIMITS[key][1], description });
 const COMPRESSOR_ARGS: EffectArgs = {
-  threshold_db: { key: "thresholdDb", min: -60, max: 0, description: "dBFS of the peaks above which the sound is turned down. The app shows it as Sensitivity, without the minus." },
-  ratio: { key: "ratio", min: 1, max: 1000, description: "3 to 4 for speech, 1000 is a wall." },
-  attack_ms: { key: "attackMs", min: 0.1, max: 100, description: "" },
-  release_ms: { key: "releaseMs", min: 10, max: 1000, description: "" },
-  makeup_db: { key: "makeupDb", min: 0, max: 24, description: "Added after compressing." },
+  threshold_db: limit("thresholdDb", "dBFS of the peaks above which the sound is turned down. The app shows it as Sensitivity, without the minus."),
+  ratio: limit("ratio", "3 to 4 for speech, 10 the firmest there is."),
+  attack_ms: limit("attackMs", ""),
+  release_ms: limit("releaseMs", ""),
+  makeup_db: limit("makeupDb", "Added after compressing."),
 };
 const effectArg = (args: EffectArgs) => ({
   type: "object",
