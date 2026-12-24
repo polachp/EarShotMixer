@@ -7,7 +7,8 @@
 
 #![allow(unsafe_op_in_unsafe_fn)] // whole functions are unsafe here, block by block would say nothing more
 
-use crate::engine::{AudioBackend, ChannelDsp, DeviceInfo, Dsp, Mix};
+use crate::denoise::{self, ChannelDenoise};
+use crate::engine::{AudioBackend, ChannelDsp, DeviceInfo, Dsp, Mix, CHAT};
 use crate::effects::Compressor;
 use crate::eq::{Eq, Limiter};
 use crate::wasapi::{join_pro_audio, Cushion, Feed, Tuning, CUSHION_MS, SETTLED_AFTER_MS, SILENT_AFTER_MS};
@@ -151,6 +152,8 @@ struct Capture {
     in_ch: usize,
     eq: Eq,
     compressor: Compressor,
+    /// Chat's noise removal; `None` on the other channels and when the device is not at 48 kHz.
+    denoise: Option<Box<ChannelDenoise>>,
     dsp: Arc<ChannelDsp>,
     feed: Feed,
     scratch: Vec<f32>,
@@ -256,6 +259,7 @@ unsafe fn start(mix: &Mix, dsp: &Arc<Dsp>) -> Result<Running, String> {
             channel: source.channel.clone(),
             eq: Eq::new(&channel.eq.get(), rate as f64, out_ch),
             compressor: Compressor::new(&channel.compressor.get(), rate as f32, out_ch),
+            denoise: (source.channel == CHAT && rate == denoise::RATE).then(Box::default),
             feed: Feed::new(queue, last_packet_ms.clone()),
             last_packet_ms,
             woke_ms: 0,
@@ -330,6 +334,10 @@ unsafe fn drain(c: &mut Capture, dsp: &Dsp, out_ch: usize, now_ms: u64, wake_gap
         let analysing = dsp.analysing();
         if analysing {
             c.dsp.tap(false, &c.scratch, out_ch, rate);
+        }
+        // Before the compressor, or its boost would lift the noise before it is taken out.
+        if let Some(d) = c.denoise.as_mut() {
+            d.process(&mut c.scratch, out_ch, c.dsp.noise_removal(), waking);
         }
         c.dsp.reduction.feed(&[c.compressor.process(&mut c.scratch)]); // before the EQ, so a bass boost doesn't set it off
         if !dsp.bypassed() {

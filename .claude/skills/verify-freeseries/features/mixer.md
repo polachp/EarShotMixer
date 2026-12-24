@@ -9,6 +9,7 @@ Channels with their own volume and EQ, and apps sorted onto them.
 - `advanced-channel` (on a channel's page): the same for the strip.
 - `reset-channel` (on a channel's page): the compressor's Reset puts its numbers back, leaves it on, and leaves Chat's alone.
 - `loudness-channel` (on a channel's page): "Loudness equalization (compressor)". Soften loud sounds moves Sensitivity and Ratio together, a hand-set Ratio reads "Custom" with "Advanced (changed)", Reset puts it back; the "i" opens on hover, on a click (the switch stays) and from the keyboard, and its numbers follow Boost.
+- `chat-noise` (on Chat's page): "Remove background noise" sits between the EQ and the compressor, Off by default, survives a reload, a preset, Flat and EQ off, reaches the plan as `noiseRemoval` on Chat only, is not on Game or Media, reads Off and is disabled at `?chat44` (the Chat device at 44.1 kHz), and a double-click puts it back to Off.
 - `mixer-move` moves an app to another channel.
 - `mixer-keep` remembers where the app was.
 
@@ -25,4 +26,5 @@ Preconditions: audio started.
 
 ## Gotchas
 
-- The mock forgets an added device on reload, so reload with `?media`, `?chat` or `?media&chat`.
+- The mock forgets an added device on reload, so reload with `?media`, `?chat` or `?media&chat`. `?chat44` is Chat at 44.1 kHz.
+- The mock keeps the last plan in `window.plan`; read it with `call` into a `data-` attribute and `see` that.

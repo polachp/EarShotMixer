@@ -3,7 +3,7 @@ import { bandGainDb, combine, formatPreset, levelMatch, loudnessDb, totalGainDb,
 import { FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
 import { trayMenu, trayPick } from "./tray.ts";
 import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, tickAt, sameDevice, shortName, straysInto, virtualChannels } from "./devices.ts";
-import { DEFAULT_COMPRESSOR, DEFAULT_PITCH, migrateMic } from "./store.ts";
+import { DEFAULT_COMPRESSOR, DEFAULT_PITCH, migrateMic, plannedNoiseRemoval } from "./store.ts";
 
 const near = (actual: number, expected: number, what: string) => {
   if (Math.abs(actual - expected) >= 0.1) throw new Error(`${what}: got ${actual.toFixed(2)}, expected ${expected}`);
@@ -83,6 +83,17 @@ if (followed.library.length !== 2 || followed.library[0].preset !== band || foll
 if (followed.channels.media.presetName !== "Footsteps (edited)" || followed.channels.chat.presetName !== "Flat") throw new Error("a channel already on it, and a deleted preset, are left alone");
 if (followOutput({ main: ch("Flat") }, undefined, find, []) !== null || followOutput({ main: ch("Footsteps") }, { main: "Footsteps" }, find, []) !== null) throw new Error("nothing to do is null");
 if (followOutput({}, { main: "Footsteps" }, find, [])?.channels.main.presetName !== "Footsteps") throw new Error("a channel never touched still follows");
+// Chat's noise removal (issue #20) and a channel's compressor belong to the channel: a preset loaded by a rule leaves them.
+{
+  const own = { ...ch("Flat"), noiseRemoval: 0.6, compressor: { ...DEFAULT_COMPRESSOR, on: true } };
+  const byOutput = followOutput({ chat: own }, { chat: "Footsteps" }, find, [])!.channels.chat;
+  const byApp = followApps({ chat: own }, {}, ["Discord"], { Discord: "Footsteps" }, () => "chat", find, [])!.channels.chat;
+  for (const [how, c] of [["output", byOutput], ["app", byApp]] as const)
+    if (c.presetName !== "Footsteps" || c.noiseRemoval !== 0.6 || !c.compressor?.on) throw new Error(`a preset loaded by an ${how} rule keeps the channel's own: ${JSON.stringify(c)}`);
+  // Settings from before issue #20 have no value: off. Only Chat's plan carries one.
+  if (plannedNoiseRemoval("chat", ch("Flat")) !== 0 || plannedNoiseRemoval("chat", undefined) !== 0) throw new Error("no saved noise removal is off");
+  if (plannedNoiseRemoval("chat", own) !== 0.6 || plannedNoiseRemoval("main", own) !== 0 || plannedNoiseRemoval("media", own) !== 0) throw new Error("only Chat's plan carries noise removal");
+}
 
 // Presets that follow an app: opening it loads its preset, closing it brings back the sound from before.
 {
@@ -164,13 +175,16 @@ const compressed: [string, typeof DEFAULT_COMPRESSOR][] = [];
 let comparing: [string, string, string] | null = null;
 let ended: unknown;
 let earOpened = false;
+let chat: Record<string, unknown> | null = null; // the Chat channel, once a check adds it
+const chatSet: number[] = [];
 let mic = { strength: 1, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: { preampDb: 0, bands: [] } as ReturnType<typeof toPreset> };
 const host = {
-  state: () => ({ running: true, bypass: false, channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, volume: 1, muted: false }], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] } }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" } }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null }),
+  state: () => ({ running: true, bypass: false, channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }, ...(chat ? [chat] : [])], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] } }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" } }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null }),
   preset: (name: string) => (name === "Footsteps" ? { preampDb: -3, bands: [{ kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }] } : null),
   saveCurve: (name: string, preset: ReturnType<typeof toPreset>) => void saved.push({ name, preset }),
   setSound: (channel: string, name: string, preset: ReturnType<typeof toPreset>) => void applied.push({ channel, name, preset }),
   setCompressor: (channel: string, compressor: typeof DEFAULT_COMPRESSOR) => void compressed.push([channel, compressor]),
+  setChatNoiseRemoval: (strength: number) => void (chatSet.push(strength), chat && (chat = { ...chat, noiseRemoval: strength })),
   usePreset: () => false,
   openEarTest: () => void (earOpened = true),
   startComparison: (channel: string, a: { name: string }, b: { name: string }) => void (comparing = [channel, a.name, b.name]),
@@ -189,7 +203,7 @@ const hello = await rpc("initialize", { protocolVersion: "2025-06-18", capabilit
 if (hello.result.protocolVersion !== "2025-06-18" || !hello.result.capabilities.tools) throw new Error(`initialize: ${JSON.stringify(hello)}`);
 if ((await rpc("initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion !== "2025-11-25") throw new Error("an unknown version gets our latest");
 if ((await rpc("notifications/initialized", undefined, true)) !== null) throw new Error("notifications get no answer");
-if ((await rpc("tools/list")).result.tools.length !== 18) throw new Error("eighteen tools");
+if ((await rpc("tools/list")).result.tools.length !== 19) throw new Error("nineteen tools");
 if ((await rpc("nope")).error.code !== -32601) throw new Error("unknown method");
 if ((await rpc("tools/call", { name: "nope" })).error.code !== -32602) throw new Error("unknown tool");
 
@@ -228,6 +242,21 @@ const squeezed = await tool("set_compressor", { channel: "Game", ratio: 5000, ma
 if (squeezed.error || JSON.stringify(compressed) !== JSON.stringify([["main", { ...DEFAULT_COMPRESSOR, on: true, ratio: 10, makeupDb: 9 }]])) throw new Error(`set_compressor: ${JSON.stringify([squeezed, compressed])}`);
 if (!(await tool("set_compressor", { channel: "Game" })).error || !(await tool("set_compressor", { channel: "nope", ratio: 2 })).error || mic.compressor.ratio !== DEFAULT_COMPRESSOR.ratio) throw new Error("set_compressor refuses nothing and an unknown channel");
 if ((await tool("get_state", {})).channels[0].compressor.on !== false) throw new Error("get_state shows an untouched compressor as off");
+// Chat's noise removal: its own tool, nothing without a Chat channel, clamped; get_state shows it on Chat only, as 0 when the device is not at 48 kHz.
+if (!(await tool("set_chat_noise_removal", { strength: 0.5 })).error || chatSet.length) throw new Error("set_chat_noise_removal without a Chat channel is refused");
+chat = { key: "chat", label: "Chat", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }; // settings from before: no noiseRemoval
+if ((await tool("get_state", {})).channels[1].noise_removal_strength !== 0) throw new Error("get_state shows Chat's untouched noise removal as off");
+if ("noise_removal_strength" in (await tool("get_state", {})).channels[0]) throw new Error("only Chat has noise removal");
+const cleaned = await tool("set_chat_noise_removal", { strength: 7 });
+if (cleaned.error || cleaned.noise_removal_strength !== 1 || chatSet.join() !== "1" || mic.strength !== 0.6) throw new Error(`set_chat_noise_removal clamps and leaves the mic alone: ${JSON.stringify([cleaned, chatSet, mic.strength])}`);
+if (!(await tool("set_chat_noise_removal", {})).error || !(await tool("set_chat_noise_removal", { strength: "high" })).error || chatSet.length !== 1) throw new Error("set_chat_noise_removal refuses nothing and nonsense");
+await tool("set_chat_noise_removal", { strength: 0.35 });
+if ((await tool("get_state", {})).channels[1].noise_removal_strength !== 0.35) throw new Error("get_state shows Chat's noise removal");
+chat = { ...chat, sampleRate: 44100 };
+const slow = (await tool("get_state", {})).channels[1];
+if (slow.noise_removal_strength !== 0 || !slow.note.includes("48 kHz") || !slow.note.includes("0.35")) throw new Error(`at 44.1 kHz it does nothing and says so: ${JSON.stringify(slow)}`);
+const listedTools = (await rpc("tools/list")).result.tools;
+if (!listedTools.find((t: { name: string }) => t.name === "set_mic").description.includes("set_chat_noise_removal") || !listedTools.find((t: { name: string }) => t.name === "set_chat_noise_removal").description.includes("set_mic")) throw new Error("the two noise removals point at each other");
 await tool("set_mic", { pitch: { on: false } });
 if (mic.pitch.on || mic.pitch.cents !== -300) throw new Error("switching the pitch off keeps its setting");
 for (const bad of [{ pitch: -3 }, { pitch: { semitones: -3 } }, { compressor: { ratio: "hard" } }, { compressor: { on: 1 } }]) if (!(await tool("set_mic", bad)).error) throw new Error(`set_mic should refuse ${JSON.stringify(bad)}`);

@@ -12,7 +12,8 @@ export interface AgentHost {
   state(): {
     running: boolean;
     bypass: boolean;
-    channels: { key: string; label: string; presetName: string; preset: Preset; compressor?: Compressor; volume: number; muted: boolean }[];
+    /** `noiseRemoval`: Chat's, 0 to 1, missing is off. `sampleRate`: its device's; noise removal only runs at 48000. */
+    channels: { key: string; label: string; presetName: string; preset: Preset; compressor?: Compressor; noiseRemoval?: number; sampleRate: number; volume: number; muted: boolean }[];
     /** `presets`: the preset each channel loads whenever this output starts playing, by channel key. */
     output: {
       name: string;
@@ -48,6 +49,8 @@ export interface AgentHost {
   /** Replaces a channel's sound. */
   setSound(channel: string, name: string, preset: Preset): void;
   setCompressor(channel: string, compressor: Compressor): void;
+  /** The Chat channel's noise removal, 0 to 1. */
+  setChatNoiseRemoval(strength: number): void;
   /** Loads a saved or built-in preset. False: there is none by that name. */
   usePreset(channel: string, name: string): boolean;
   /** Keeps the channel's current sound in the library under that name. */
@@ -74,7 +77,8 @@ const LISTEN_BANDS = 30; // about third-octave
 const INSTRUCTIONS = `EarShotMixer is a system-wide equalizer for Windows. Audio is split into channels (Game, and optionally Media and Chat); each channel has its own sound: a parametric EQ that runs after Windows spatial sound (Dolby Atmos, DTS). The output device carries a separate headphone correction (AutoEq measurements).
 You cannot hear. Ask what the person listens on and what bothers them, call get_state first, and use listen while their game or music is playing to see where the energy actually is. If they name their headphones and no correction is set, offer search_headphones and use_headphone_correction before shaping the sound: a sound curve on uncorrected headphones is guesswork.
 Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and EarShotMixer keeps the loudest point at 0 dB so nothing clips. Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is kept in the presets as "(before agent)" when you replace it. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes.
-The microphone is separate: a real mic, RNNoise noise removal (strength 0 to 1), a pitch shifter, a compressor, a mic EQ, then a virtual microphone ("EarShotMixer Mic") that Discord and games record from. get_mic shows it; listen_mic measures the voice as it leaves, so ask the person to speak normally while you listen, and to stay silent for a second measurement if you want to see what noise removal leaves. For a voice, cut below 80 Hz, tame 200 to 400 Hz if it is boomy, and add 2 to 3 dB around 3 kHz for clarity; never boost above 8 kHz on a cheap mic, that is hiss. For a deeper voice, shift the pitch by -50 to -200 cents before boosting bass, and put 2 to 3 dB back around 3 kHz if words get hard to make out. The compressor raises whatever noise is left by its makeup, so set the noise removal first.`;
+The microphone is separate: a real mic, RNNoise noise removal (strength 0 to 1), a pitch shifter, a compressor, a mic EQ, then a virtual microphone ("EarShotMixer Mic") that Discord and games record from. get_mic shows it; listen_mic measures the voice as it leaves, so ask the person to speak normally while you listen, and to stay silent for a second measurement if you want to see what noise removal leaves. For a voice, cut below 80 Hz, tame 200 to 400 Hz if it is boomy, and add 2 to 3 dB around 3 kHz for clarity; never boost above 8 kHz on a cheap mic, that is hiss. For a deeper voice, shift the pitch by -50 to -200 cents before boosting bass, and put 2 to 3 dB back around 3 kHz if words get hard to make out. The compressor raises whatever noise is left by its makeup, so set the noise removal first.
+The Chat channel has its own noise removal, for the other people's voices coming in (set_chat_noise_removal, off by default). It is not the mic's: that one cleans the person's own voice on the way out (set_mic).`;
 
 const channelArg = { type: "string", description: 'Channel key or label from get_state, e.g. "main" or "Game".' };
 const bandsArg = {
@@ -139,7 +143,7 @@ export const TOOLS = [
   {
     name: "get_state",
     title: "Read the current setup",
-    description: "Channels with their sound (bands, preamp, loudest point), compressor and volume; the output device, its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarShotMixer device; the connected headset and what EarShotMixer set on it; the names of all presets.",
+    description: "Channels with their sound (bands, preamp, loudest point), compressor, Chat's noise removal and volume; the output device, its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarShotMixer device; the connected headset and what EarShotMixer set on it; the names of all presets.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -243,6 +247,13 @@ export const TOOLS = [
     inputSchema: { type: "object", required: ["channel"], properties: { channel: channelArg, ...effectArg(COMPRESSOR_ARGS).properties } },
   },
   {
+    name: "set_chat_noise_removal",
+    title: "Set the Chat channel's noise removal",
+    description:
+      `RNNoise on what comes in on the Chat channel: fans, keys and hum from the other people in a call, before Chat's compressor and EQ. Called "Remove background noise" on the Chat page. 0 is off (the default, the sound untouched), 1 removes all it can. It can also dull music, stream sound and anything else on Chat, and adds 10 ms there while it is on. Someone with Krisp on is already clean. Only works when the EarShotMixer Chat device runs at 48 kHz. Not the mic's noise removal, which is in set_mic.`,
+    inputSchema: { type: "object", required: ["strength"], properties: { strength: { type: "number", minimum: 0, maximum: 1 } } },
+  },
+  {
     name: "get_mic",
     title: "Read the microphone setup",
     description: "Whether the virtual microphone exists (VB-CABLE) and runs, which microphone feeds it, the noise removal strength, the pitch shifter, the compressor and the mic EQ.",
@@ -257,7 +268,7 @@ export const TOOLS = [
   {
     name: "set_mic",
     title: "Set noise removal, pitch, compressor and the mic EQ",
-    description: `Changes the noise removal strength (0 none, 1 all RNNoise can), the pitch shifter and the compressor (\"Loudness equalization (compressor)\" in the app; give only the values to change; that switches it on, on: false switches it off), and/or replaces the mic EQ (at most ${MAX_BANDS} bands, clamped like set_eq; an empty list removes it). Applies at once. Leave out what should stay.`,
+    description: `Changes the person's own microphone: the noise removal strength on their voice (0 none, 1 all RNNoise can; for the others' voices on the Chat channel use set_chat_noise_removal), the pitch shifter and the compressor (\"Loudness equalization (compressor)\" in the app; give only the values to change; that switches it on, on: false switches it off), and/or replaces the mic EQ (at most ${MAX_BANDS} bands, clamped like set_eq; an empty list removes it). Applies at once. Leave out what should stay.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -326,6 +337,12 @@ const describe = (preset: Preset) => ({
   bands: preset.bands.map((b) => ({ type: KIND_NAMES[b.kind], fc: b.fc, gain_db: b.gainDb, q: b.q })),
 });
 
+/** What get_state and set_chat_noise_removal say about Chat's noise removal: at another rate than 48 kHz it does nothing, whatever is saved. */
+const chatNoiseRemoval = (c: { noiseRemoval?: number; sampleRate: number }) =>
+  c.sampleRate === 48000
+    ? { noise_removal_strength: c.noiseRemoval ?? 0 }
+    : { noise_removal_strength: 0, note: `Noise removal needs the EarShotMixer Chat device at 48 kHz in Windows; it runs at ${c.sampleRate} Hz. ${c.noiseRemoval ? `${c.noiseRemoval} is saved for when it does.` : ""}`.trim() };
+
 async function call(host: AgentHost, name: string, args: Record<string, unknown>): Promise<unknown> {
   const state = host.state();
   const channel = () => {
@@ -373,6 +390,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
           ...describe(c.preset),
           loudest_point_db: headroom(c.preset),
           compressor: effect(c.compressor ?? DEFAULT_COMPRESSOR, COMPRESSOR_ARGS),
+          ...(c.key === "chat" && chatNoiseRemoval(c)),
           volume_db: c.muted || c.volume <= 0 ? "muted" : tidy(round(40 * Math.log10(c.volume))),
         })),
         output: state.output ? { device: state.output.name, headphone_correction: state.output.correction?.name ?? null, spatial_sound: spatial(state.output.spatial), presets: state.output.presets } : null,
@@ -395,6 +413,14 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
         ? `dBFS of ${one.label} alone, ${one.afterEq ? "after its EQ" : "before its EQ"}, before its volume, the headphone correction and the limiter.`
         : "dBFS of the whole mix after EQ. Shows the content, not the headphones.";
       return { seconds: seconds(args), ...(one && { channel: one.key, stage: one.afterEq ? "after_eq" : "before_eq" }), note, bands: averaged.bands };
+    }
+    case "set_chat_noise_removal": {
+      const chat = state.channels.find((c) => c.key === "chat");
+      if (!chat) throw new ToolError("there is no Chat channel. The Mixer page can add one.");
+      if (typeof args.strength !== "number" || !Number.isFinite(args.strength)) throw new ToolError("strength must be a number from 0 to 1");
+      const strength = tidy(clamp(args.strength, 0, 1));
+      host.setChatNoiseRemoval(strength);
+      return { channel: "chat", ...chatNoiseRemoval({ ...chat, noiseRemoval: strength }) };
     }
     case "set_compressor": {
       const { channel: _, ...values } = args;
