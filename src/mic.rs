@@ -9,7 +9,7 @@ use crate::engine::{DeviceInfo, PeakMeter, PresetCell};
 use crate::eq::{self, Eq};
 use crate::native::{at_rate, device, enumerator, format_of, CAPTURE_BUFFER_HNS, ID_PREFIX};
 use crate::spectrum::Tap;
-use crate::voice::{Compressor, CompressorSettings, Pitch, PitchSettings};
+use crate::effects::{Compressor, CompressorSettings, Pitch, PitchSettings};
 use crate::wasapi::{join_pro_audio, Feed, Tuning};
 use nnnoiseless::DenoiseState;
 use std::collections::VecDeque;
@@ -315,7 +315,7 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
     let mut scaled = [0f32; FRAME];
     let mut dry: VecDeque<f32> = std::iter::repeat_n(0.0, RNNOISE_DELAY).collect(); // the raw voice, lined up with RNNoise's output
     let mut pitch = Pitch::new(&settings.pitch.get());
-    let mut compressor = Compressor::new(&settings.compressor.get(), s.rate as f32);
+    let mut compressor = Compressor::new(&settings.compressor.get(), s.rate as f32, 1);
     let mut eq = Eq::new(&settings.eq.get(), s.rate as f64, 1);
     let mut monitor_q: Vec<f32> = Vec::new(); // mono, waiting for the monitor
     // Evidence for a voice that sounds wrong, once a second: packets the mic reported losing, and

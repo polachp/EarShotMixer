@@ -1,21 +1,13 @@
-//! Effects on the voice, between the noise removal and the mic EQ: a pitch shifter and a
-//! compressor. Pure arithmetic on mono samples, no Windows in here, so it can be tested anywhere.
+//! Effects that sit before an EQ: a compressor, on the mic and on every channel, and a pitch shifter
+//! for the mic. Pure arithmetic on samples, no Windows in here, so it can be tested anywhere.
 
-/// What the UI and an agent set. `semitones` 0 is off, whatever `on` says.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+/// What the UI and an agent set. 0 cents is off, whatever `on` says.
+#[derive(Debug, Clone, Copy, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PitchSettings {
     pub on: bool,
-    /// -12 to +12. Fractions are fine.
-    pub semitones: f32,
-    /// How much of the shifted voice is used: 1 only that, less mixes your own voice back in.
-    pub mix: f32,
-}
-
-impl Default for PitchSettings {
-    fn default() -> Self {
-        PitchSettings { on: false, semitones: 0.0, mix: 1.0 }
-    }
+    /// Hundredths of a semitone. The app offers -300 to +300; the shifter is good for an octave each way.
+    pub cents: f32,
 }
 
 const MIN_LAG: usize = 120; // 400 Hz: no voice's period is shorter than it needs to be
@@ -55,11 +47,11 @@ impl Pitch {
     }
 
     pub fn retune(&mut self, s: &PitchSettings) {
-        let semitones = s.semitones.clamp(-12.0, 12.0);
-        let on = s.on && semitones != 0.0;
-        self.target = if on { s.mix.clamp(0.0, 1.0) } else { 0.0 };
+        let cents = s.cents.clamp(-1200.0, 1200.0);
+        let on = s.on && cents != 0.0;
+        self.target = if on { 1.0 } else { 0.0 };
         if on {
-            self.ratio = 2f64.powf(semitones as f64 / 12.0);
+            self.ratio = 2f64.powf(cents as f64 / 1200.0);
         } // switched off, the old shift fades out as it was
     }
 
@@ -145,7 +137,7 @@ impl Pitch {
 #[serde(rename_all = "camelCase")]
 pub struct CompressorSettings {
     pub on: bool,
-    /// Above this the voice is turned down, -60 to 0 dBFS.
+    /// Above this the sound is turned down, -60 to 0 dBFS.
     pub threshold_db: f32,
     /// 1 does nothing, 1000 is a wall.
     pub ratio: f32,
@@ -164,9 +156,10 @@ impl Default for CompressorSettings {
 }
 
 const KNEE_DB: f32 = 6.0;
-const DETECT_FROM_HZ: f32 = 80.0; // rumble and breath pops below this don't pump the voice
+const DETECT_FROM_HZ: f32 = 80.0; // rumble and breath pops below this don't pump the sound
 
-/// A peak compressor with a soft knee. No look-ahead: it adds no delay.
+/// A peak compressor with a soft knee. The loudest of a frame's channels sets the gain of all of them, so
+/// the stereo image stays where it is. No look-ahead: it adds no delay.
 pub struct Compressor {
     s: CompressorSettings,
     rate: f32,
@@ -176,7 +169,9 @@ pub struct Compressor {
     held: f32,
     reduction: f32,
     makeup: f32,
-    rumble: f32,
+    /// What lies below DETECT_FROM_HZ, per channel.
+    rumble: Vec<f32>,
+    channels: usize,
     wet: f32,
 }
 
@@ -186,8 +181,8 @@ fn per_sample(ms: f32, rate: f32) -> f32 {
 }
 
 impl Compressor {
-    pub fn new(settings: &CompressorSettings, rate: f32) -> Compressor {
-        let mut c = Compressor { s: *settings, rate, attack: 0.0, release: 0.0, held: 0.0, reduction: 0.0, makeup: 0.0, rumble: 0.0, wet: 0.0 };
+    pub fn new(settings: &CompressorSettings, rate: f32, channels: usize) -> Compressor {
+        let mut c = Compressor { s: *settings, rate, attack: 0.0, release: 0.0, held: 0.0, reduction: 0.0, makeup: 0.0, rumble: vec![0.0; channels], channels, wet: 0.0 };
         c.retune(settings);
         (c.wet, c.makeup) = (c.target(), c.s.makeup_db);
         c
@@ -223,26 +218,31 @@ impl Compressor {
         }
     }
 
-    /// Returns the most the voice was turned down in this stretch, in dB.
-    pub fn process(&mut self, voice: &mut [f32]) -> f32 {
+    /// Returns the most the sound was turned down in this stretch, in dB.
+    pub fn process(&mut self, interleaved: &mut [f32]) -> f32 {
         let (target, detect) = (self.target(), 1.0 - (-2.0 * std::f32::consts::PI * DETECT_FROM_HZ / self.rate).exp());
         if target == 0.0 && self.wet == 0.0 {
             (self.held, self.reduction) = (0.0, 0.0);
+            self.rumble.fill(0.0);
             return 0.0;
         }
         let mut most = 0f32;
-        for x in voice.iter_mut() {
+        for frame in interleaved.chunks_exact_mut(self.channels) {
             self.wet += (target - self.wet).clamp(-SMOOTH, SMOOTH);
             self.makeup += (self.s.makeup_db - self.makeup) * SMOOTH;
-            self.rumble += (*x - self.rumble) * detect;
-            let wanted = self.wanted(20.0 * (*x - self.rumble).abs().max(1e-6).log10());
+            let mut peak = 1e-6f32;
+            for (x, low) in frame.iter().zip(&mut self.rumble) {
+                *low += (*x - *low) * detect;
+                peak = peak.max((*x - *low).abs());
+            }
+            let wanted = self.wanted(20.0 * peak.log10());
             // The release first, then the attack over it, so a wave's zero crossings don't let go.
             self.held = if wanted > self.held { wanted } else { self.held + (wanted - self.held) * self.release };
             let speed = if self.held > self.reduction { self.attack } else { 1.0 }; // `held` already eases down
             self.reduction += (self.held - self.reduction) * speed;
             most = most.max(self.reduction);
-            let y = *x * 10f32.powf((self.makeup - self.reduction) / 20.0);
-            *x += self.wet * (y - *x);
+            let gain = 1.0 + self.wet * (10f32.powf((self.makeup - self.reduction) / 20.0) - 1.0);
+            frame.iter_mut().for_each(|x| *x *= gain);
         }
         most * self.wet
     }
@@ -280,8 +280,8 @@ mod tests {
         (s.iter().map(|x| x * x).sum::<f32>() / s.len() as f32).sqrt()
     }
 
-    fn shift(voice: &[f32], semitones: f32, mix: f32) -> Vec<f32> {
-        let mut p = Pitch::new(&PitchSettings { on: true, semitones, mix });
+    fn shift(voice: &[f32], semitones: f32) -> Vec<f32> {
+        let mut p = Pitch::new(&PitchSettings { on: true, cents: semitones * 100.0 });
         let mut out = voice.to_vec();
         in_frames(&mut out, |f| p.process(f));
         out
@@ -290,13 +290,13 @@ mod tests {
     #[test]
     fn the_pitch_lands_where_it_was_asked_to() {
         for hz in [85.0, 120.0, 210.0] {
-            for semitones in [-12.0, -7.0, -4.0, -1.5, 3.0, 12.0] {
-                let out = shift(&vowel(hz, RATE), semitones, 1.0);
+            for semitones in [-12.0, -4.0, -1.5, -0.5, 3.0, 12.0] {
+                let out = shift(&vowel(hz, RATE), semitones);
                 let tail = &out[RATE / 2..];
                 let want = hz * 2f32.powf(semitones / 12.0);
                 // 40 places from 2 semitones below to 2 above, a tenth of a semitone apart.
                 let best = (-20..=20).map(|i| want * 2f32.powf(i as f32 / 120.0)).map(|f| (f, at(&tail[..9600], f))).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0;
-                assert!((best / want).log2().abs() * 12.0 < 0.25, "{hz} Hz by {semitones}: {best} Hz, not {want}");
+                assert!((best / want).log2().abs() * 12.0 < 0.11, "{hz} Hz by {semitones}: {best} Hz, not {want}");
                 let level = 20.0 * (rms(tail) / rms(&vowel(hz, RATE))).log10();
                 assert!(level.abs() < 1.0, "{hz} Hz by {semitones}: level changed {level} dB");
             }
@@ -306,9 +306,9 @@ mod tests {
     /// A splice off the wave's own period would show as a jump between two samples or as energy between the harmonics.
     #[test]
     fn splices_do_not_click() {
-        for semitones in [-5.0, -2.0, 4.0] {
+        for semitones in [-5.0, -0.5, 4.0] {
             let tone: Vec<f32> = (0..RATE).map(|i| 0.5 * (2.0 * PI * 130.0 * i as f32 / RATE as f32).sin()).collect();
-            let out = shift(&tone, semitones, 1.0);
+            let out = shift(&tone, semitones);
             let steepest = |s: &[f32]| s.windows(2).fold(0f32, |m, w| m.max((w[1] - w[0]).abs()));
             let ratio = 2f32.powf(semitones / 12.0);
             assert!(steepest(&out[4800..]) < steepest(&tone) * ratio * 1.1, "{semitones}: {} against {}", steepest(&out[4800..]), steepest(&tone) * ratio);
@@ -317,8 +317,8 @@ mod tests {
 
     #[test]
     fn the_shift_stays_inside_its_delay() {
-        for semitones in [-12.0, -4.0, -0.1, 0.1, 5.0, 12.0] {
-            let mut p = Pitch::new(&PitchSettings { on: true, semitones, mix: 1.0 });
+        for semitones in [-12.0, -3.0, -0.5, 0.5, 3.0, 12.0] {
+            let mut p = Pitch::new(&PitchSettings { on: true, cents: semitones * 100.0 });
             let mut noise = 1u32;
             let (mut most, mut sum) = (0f64, 0f64);
             for i in 0..RATE * 2 {
@@ -341,12 +341,12 @@ mod tests {
     #[test]
     fn off_is_bit_for_bit_the_same_voice() {
         let voice = vowel(110.0, 9600);
-        for s in [PitchSettings { on: false, semitones: -5.0, mix: 1.0 }, PitchSettings { on: true, semitones: 0.0, mix: 1.0 }] {
+        for s in [PitchSettings { on: false, cents: -50.0 }, PitchSettings { on: true, cents: 0.0 }] {
             let (mut out, mut p) = (voice.clone(), Pitch::new(&s));
             p.process(&mut out);
             assert_eq!(out, voice);
         }
-        let (mut out, mut c) = (voice.clone(), Compressor::new(&CompressorSettings::default(), RATE as f32));
+        let (mut out, mut c) = (voice.clone(), Compressor::new(&CompressorSettings::default(), RATE as f32, 1));
         assert_eq!(c.process(&mut out), 0.0);
         assert_eq!(out, voice);
     }
@@ -355,7 +355,7 @@ mod tests {
     fn switching_either_one_while_talking_does_not_click() {
         let voice: Vec<f32> = (0..RATE).map(|i| 0.4 * (2.0 * PI * 110.0 * i as f32 / RATE as f32).sin()).collect();
         let steepest = |s: &[f32]| s.windows(2).fold(0f32, |m, w| m.max((w[1] - w[0]).abs()));
-        let mut on = PitchSettings { on: true, semitones: -4.0, mix: 1.0 };
+        let mut on = PitchSettings { on: true, cents: -400.0 };
         let (mut p, mut out, mut n) = (Pitch::new(&PitchSettings::default()), voice.clone(), 0);
         in_frames(&mut out, |f| {
             n += 1;
@@ -367,7 +367,7 @@ mod tests {
         });
         assert!(steepest(&out) < steepest(&voice) * 1.25, "pitch: {} against {}", steepest(&out), steepest(&voice));
         let mut on = CompressorSettings { on: true, makeup_db: 0.0, ..Default::default() };
-        let (mut c, mut out, mut n) = (Compressor::new(&CompressorSettings::default(), RATE as f32), voice.clone(), 0);
+        let (mut c, mut out, mut n) = (Compressor::new(&CompressorSettings::default(), RATE as f32, 1), voice.clone(), 0);
         in_frames(&mut out, |f| {
             n += 1;
             if n % 13 == 0 {
@@ -383,7 +383,7 @@ mod tests {
     fn settled(s: CompressorSettings, hz: f32, level_db: f32) -> f32 {
         let amp = 10f32.powf(level_db / 20.0);
         let mut out: Vec<f32> = (0..RATE).map(|i| amp * (2.0 * PI * hz * i as f32 / RATE as f32).sin()).collect();
-        Compressor::new(&s, RATE as f32).process(&mut out);
+        Compressor::new(&s, RATE as f32, 1).process(&mut out);
         20.0 * out[RATE / 2..].iter().fold(0f32, |m, x| m.max(x.abs())).log10()
     }
 
@@ -398,9 +398,19 @@ mod tests {
     }
 
     #[test]
+    fn both_sides_are_turned_down_together() {
+        let s = CompressorSettings { on: true, makeup_db: 0.0, ..Default::default() };
+        let mut out: Vec<f32> = (0..RATE).flat_map(|i| { let x = (2.0 * PI * 500.0 * i as f32 / RATE as f32).sin(); [0.8 * x, 0.02 * x] }).collect();
+        Compressor::new(&s, RATE as f32, 2).process(&mut out);
+        let peak = |side: usize| out[RATE..].iter().skip(side).step_by(2).fold(0f32, |m, x| m.max(x.abs()));
+        assert!(peak(0) < 0.2, "the loud side is turned down: {}", peak(0));
+        assert!((peak(0) / peak(1) - 40.0).abs() < 1.0, "and the quiet side with it: {}", peak(0) / peak(1));
+    }
+
+    #[test]
     fn attack_and_release_take_their_time() {
         let s = CompressorSettings { on: true, threshold_db: -30.0, ratio: 1000.0, attack_ms: 20.0, release_ms: 200.0, makeup_db: 0.0, ..Default::default() };
-        let mut c = Compressor::new(&s, RATE as f32);
+        let mut c = Compressor::new(&s, RATE as f32, 1);
         let mut tone = |ms: usize, amp: f32| {
             let mut x: Vec<f32> = (0..48 * ms).map(|i| amp * (2.0 * PI * 1000.0 * i as f32 / RATE as f32).sin()).collect();
             c.process(&mut x);

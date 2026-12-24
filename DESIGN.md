@@ -246,7 +246,7 @@ The rail, top to bottom: the wordmark (14px/650) with an amber "dev" tag when ap
 
 Presets are not a page. They live in the channel page's toolbar preset picker; each Mixer strip's preset button opens the same picker in place, floating over the strips and clamped to the window.
 
-The work area: pages pad 24px 28px 40px and cap content at 720px; the channel EQ, Mic top section and wide pages cap at 1040px. The channel page is the graph panel filling the height, then the band-table panel. The Mixer is one panel per channel (170-250px wide, 16px padding, 12px gaps) plus a 200px Output panel, with the Game/Media crossfade panel beneath. The Mic page puts its settings panel and the outgoing-level panel side by side (3fr / 2fr), its EQ below. Settings rows are 50px min with 16px gaps inside a panel padded 0 16px; table rows 38px.
+The work area: pages pad 24px 28px 40px and cap content at 720px; the channel EQ, Mic top section and wide pages cap at 1040px. The channel page is the graph panel filling the height, then the band-table panel, then the compressor strip (its five sliders side by side, shown while it is on). The Mixer is one panel per channel (170-250px wide, 16px padding, 12px gaps) plus a 200px Output panel, with the Game/Media crossfade panel beneath. The Mic page puts its settings panel and the outgoing-level panel side by side (3fr / 2fr), its EQ below. Settings rows are 50px min with 16px gaps inside a panel padded 0 16px; table rows 38px.
 
 Spacing rhythm is 4/8/12/16/20/28px, with 2, 10 and 14px used inside dense components (nav gaps, segmented tray, popover padding).
 

@@ -1,4 +1,4 @@
-import type { MicCompressor, MicPitch, Preset } from "./api";
+import type { Compressor, MicPitch, Preset } from "./api";
 import { BUILTIN } from "./builtin.ts";
 import { isBroadcast, sameDevice } from "./devices.ts";
 import type { ExtraChannel } from "./devices.ts";
@@ -42,7 +42,7 @@ export interface SavedMic {
   /** The mic's volume in dB, -12 to +12. Windows' slider on the virtual mic is held at 100 %. */
   volumeDb: number;
   pitch: MicPitch;
-  compressor: MicCompressor;
+  compressor: Compressor;
   eq: Preset;
   /** Play the voice back on the output in use. */
   monitor: boolean;
@@ -54,14 +54,16 @@ export interface SavedChannel {
   muted: boolean;
   presetName: string;
   preset: Preset;
+  /** Missing: never touched, so off. Belongs to the channel: loading a preset leaves it alone. */
+  compressor?: Compressor;
   /** An agent set this curve and nobody has saved it. */
   agent?: true;
 }
 
 export const FLAT: Preset = { preampDb: 0, bands: [] };
 /** Off, but set to something you can hear when it is switched on. */
-export const DEFAULT_PITCH: MicPitch = { on: false, semitones: -3, mix: 1 };
-export const DEFAULT_COMPRESSOR: MicCompressor = { on: false, thresholdDb: -24, ratio: 4, attackMs: 5, releaseMs: 120, makeupDb: 6 };
+export const DEFAULT_PITCH: MicPitch = { on: false, cents: -50 };
+export const DEFAULT_COMPRESSOR: Compressor = { on: false, thresholdDb: -24, ratio: 4, attackMs: 5, releaseMs: 120, makeupDb: 6 };
 export const DEFAULT_CHANNEL: SavedChannel = { volume: 1, muted: false, presetName: "Flat", preset: FLAT };
 
 export interface Saved {

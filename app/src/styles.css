@@ -1053,6 +1053,61 @@ select.cell {
   display: none;
 }
 
+/* A channel's compressor, one strip under the bands. The page scrolls before the graph gets too small to use. */
+.main > .eq {
+  overflow-y: auto;
+}
+
+.main > .eq > .eq-stage {
+  flex-shrink: 0;
+  min-height: 200px;
+}
+
+.compressor {
+  flex: none;
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+
+.compressor-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+}
+
+.compressor-head small {
+  flex: 1;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.compressor-sliders {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.compressor-sliders label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
+}
+
+.compressor-sliders output {
+  white-space: nowrap;
+}
+
+.compressor-sliders input {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+}
+
 .eq-help {
   margin-top: 10px;
   font-size: 12px;
@@ -2147,6 +2202,7 @@ select.cell {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
+  margin-top: 18px;
 }
 
 .mic-top .row-title,

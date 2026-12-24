@@ -4,12 +4,12 @@
 //!
 //! cargo run --release --example micfile -- in.wav out.wav [strength 0..1] [noise dBFS]
 //!
-//! PITCH=-3 shifts it by that many semitones and COMPRESS=1 runs it through the compressor at its
+//! PITCH=-50 shifts it by that many cents and COMPRESS=1 runs it through the compressor at its
 //! default settings, both the way the mic path does. Then the band table is about more than the noise.
 //!
 //! `noise` adds white noise at that level first, so a clean recording stands in for a real room.
 
-use freeseries::voice::{Compressor, CompressorSettings, Pitch, PitchSettings};
+use freeseries::effects::{Compressor, CompressorSettings, Pitch, PitchSettings};
 use nnnoiseless::DenoiseState;
 
 const FRAME: usize = DenoiseState::FRAME_SIZE;
@@ -34,9 +34,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let gated = std::env::var("GATE").map_or(true, |v| v != "0"); // GATE=0: RNNoise alone, to compare
     let mut gate = freeseries::mic::Gate::new();
-    let semitones: f32 = std::env::var("PITCH").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
-    let mut pitch = Pitch::new(&PitchSettings { on: semitones != 0.0, semitones, mix: 1.0 });
-    let mut compressor = Compressor::new(&CompressorSettings { on: std::env::var("COMPRESS").is_ok_and(|v| v == "1"), ..Default::default() }, RATE as f32);
+    let cents: f32 = std::env::var("PITCH").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    let mut pitch = Pitch::new(&PitchSettings { on: cents != 0.0, cents });
+    let mut compressor = Compressor::new(&CompressorSettings { on: std::env::var("COMPRESS").is_ok_and(|v| v == "1"), ..Default::default() }, RATE as f32, 1);
     let mut most = 0f32;
     let mut state = DenoiseState::new();
     let mut out = Vec::with_capacity(raw.len());

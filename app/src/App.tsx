@@ -7,7 +7,7 @@ import { BUILTIN } from "./builtin";
 import { createAgent } from "./agent";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
-import { DEFAULT_CHANNEL, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepUnsaved, pushUndo } from "./store";
+import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepUnsaved, pushUndo } from "./store";
 import type { NamedPreset, SavedMic, SavedOutput, SettingsStore, UndoStep } from "./store";
 import { levelMatch } from "./eqmath";
 import { BlindTest, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PresetPicker, Settings, Setup, channelColor } from "./views";
@@ -221,6 +221,7 @@ export default function App(p: {
       from: c.device.id,
       volume: gainOf(c.key) * (testing && matchDb ? 10 ** (matchDb[testing.playing] / 20) : 1),
       preset: testing ? testing.presets[testing.playing].preset : (mixer[c.key] ?? DEFAULT_CHANNEL).preset,
+      compressor: mixer[c.key]?.compressor ?? DEFAULT_COMPRESSOR,
     };
   });
 
@@ -518,6 +519,7 @@ export default function App(p: {
     setAppPreset: setAppRule,
     saveCurve: (name, preset) => setLibrary((old) => [...old.filter((n) => n.name !== name), { name, preset }]),
     setSound: (key, name, preset) => loadPreset(key, { name, preset }, "before agent", true),
+    setCompressor: (key, compressor) => setMixer((old) => ({ ...old, [key]: { ...(old[key] ?? DEFAULT_CHANNEL), compressor } })),
     usePreset: (key, name) => {
       const named = loadable.find((n) => n.name === name);
       if (named) loadPreset(key, named, "before agent");
@@ -831,6 +833,12 @@ export default function App(p: {
                 engine.setLoud(true);
               }}
               onEqOn={() => setBypass(false)}
+              compressor={{
+                settings: sound.compressor ?? DEFAULT_COMPRESSOR,
+                playing: activeId !== undefined,
+                reduction: () => engine.channelReduction(editingChannel.key),
+                onChange: (compressor) => setMixer({ ...mixer, [editingChannel.key]: { ...sound, compressor } }),
+              }}
             />
           ) : (
             <div className="page">

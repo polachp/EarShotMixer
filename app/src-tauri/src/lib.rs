@@ -238,6 +238,12 @@ fn levels(app: State<App>) -> std::collections::HashMap<String, f32> {
     app.engine.dsp.levels()
 }
 
+/// The most a channel's compressor turned it down by since the last call, in dB.
+#[tauri::command]
+fn channel_reduction(app: State<App>, channel: String) -> f32 {
+    app.engine.dsp.channel(&channel).reduction.take()
+}
+
 /// Pins an app to a device, or with no device lets it follow the Windows default again.
 #[tauri::command(async)]
 fn assign_app(routing: State<Box<dyn AppRouting>>, pid: u32, device: Option<String>) -> Result<(), String> {
@@ -412,12 +418,12 @@ fn set_mic_eq(mic: State<Mic>, preset: Preset) {
 }
 
 #[tauri::command]
-fn set_mic_pitch(mic: State<Mic>, pitch: freeseries::voice::PitchSettings) {
+fn set_mic_pitch(mic: State<Mic>, pitch: freeseries::effects::PitchSettings) {
     mic.0.settings.pitch.set(pitch);
 }
 
 #[tauri::command]
-fn set_mic_compressor(mic: State<Mic>, compressor: freeseries::voice::CompressorSettings) {
+fn set_mic_compressor(mic: State<Mic>, compressor: freeseries::effects::CompressorSettings) {
     mic.0.settings.compressor.set(compressor);
 }
 
@@ -803,6 +809,7 @@ pub fn run() {
             set_analysing,
             spectrum,
             channel_spectrum,
+            channel_reduction,
             set_probe,
             parse_preset,
             open_log_folder,

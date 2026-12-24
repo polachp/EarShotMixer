@@ -8,6 +8,7 @@
 #![allow(unsafe_op_in_unsafe_fn)] // whole functions are unsafe here, block by block would say nothing more
 
 use crate::engine::{AudioBackend, ChannelDsp, DeviceInfo, Dsp, Mix};
+use crate::effects::Compressor;
 use crate::eq::{Eq, Limiter};
 use crate::wasapi::{join_pro_audio, Cushion, Feed, Tuning, CUSHION_MS, SETTLED_AFTER_MS, SILENT_AFTER_MS};
 use std::collections::VecDeque;
@@ -149,6 +150,7 @@ struct Capture {
     reader: IAudioCaptureClient,
     in_ch: usize,
     eq: Eq,
+    compressor: Compressor,
     dsp: Arc<ChannelDsp>,
     feed: Feed,
     scratch: Vec<f32>,
@@ -253,6 +255,7 @@ unsafe fn start(mix: &Mix, dsp: &Arc<Dsp>) -> Result<Running, String> {
             awake,
             channel: source.channel.clone(),
             eq: Eq::new(&channel.eq.get(), rate as f64, out_ch),
+            compressor: Compressor::new(&channel.compressor.get(), rate as f32, out_ch),
             feed: Feed::new(queue, last_packet_ms.clone()),
             last_packet_ms,
             woke_ms: 0,
@@ -316,6 +319,9 @@ unsafe fn drain(c: &mut Capture, dsp: &Dsp, out_ch: usize, now_ms: u64, wake_gap
         if let Some(preset) = c.dsp.eq.take_changed() {
             c.eq.retune(&preset);
         }
+        if let Some(changed) = c.dsp.compressor.take_changed() {
+            c.compressor.retune(&changed);
+        }
         c.scratch.clear();
         for frame in samples.chunks_exact(c.in_ch) {
             // Channel mismatch keeps front L/R; a spatial endpoint always hands us stereo.
@@ -325,6 +331,7 @@ unsafe fn drain(c: &mut Capture, dsp: &Dsp, out_ch: usize, now_ms: u64, wake_gap
         if analysing {
             c.dsp.tap(false, &c.scratch, out_ch, rate);
         }
+        c.dsp.reduction.feed(&[c.compressor.process(&mut c.scratch)]); // before the EQ, so a bass boost doesn't set it off
         if !dsp.bypassed() {
             if c.eq.is_loud() != dsp.loud() {
                 c.eq.set_loud(dsp.loud());
