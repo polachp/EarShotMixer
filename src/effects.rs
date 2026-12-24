@@ -137,15 +137,15 @@ impl Pitch {
 #[serde(rename_all = "camelCase")]
 pub struct CompressorSettings {
     pub on: bool,
-    /// Above this the sound is turned down, -60 to 0 dBFS.
+    /// Above this the sound is turned down, -40 to 0 dBFS. The ranges are COMPRESSOR_LIMITS in store.ts too.
     pub threshold_db: f32,
-    /// 1 does nothing, 1000 is a wall.
+    /// 1 does nothing, 10 is the firmest.
     pub ratio: f32,
     /// 0.1 to 100 ms.
     pub attack_ms: f32,
     /// 10 to 1000 ms.
     pub release_ms: f32,
-    /// Added afterwards, 0 to 24 dB.
+    /// Added afterwards, 0 to 10 dB.
     pub makeup_db: f32,
 }
 
@@ -193,11 +193,11 @@ impl Compressor {
     pub fn retune(&mut self, s: &CompressorSettings) {
         self.s = CompressorSettings {
             on: s.on,
-            threshold_db: s.threshold_db.clamp(-60.0, 0.0),
-            ratio: s.ratio.clamp(1.0, 1000.0),
+            threshold_db: s.threshold_db.clamp(-40.0, 0.0),
+            ratio: s.ratio.clamp(1.0, 10.0),
             attack_ms: s.attack_ms.clamp(0.1, 100.0),
             release_ms: s.release_ms.clamp(10.0, 1000.0),
-            makeup_db: s.makeup_db.clamp(0.0, 24.0),
+            makeup_db: s.makeup_db.clamp(0.0, 10.0),
         };
         self.attack = per_sample(self.s.attack_ms, self.rate);
         self.release = per_sample(self.s.release_ms, self.rate);
@@ -403,7 +403,8 @@ mod tests {
         let s = CompressorSettings { on: true, threshold_db: -24.0, ratio: 4.0, makeup_db: 0.0, ..Default::default() };
         assert!((settled(s, 1000.0, -40.0) + 40.0).abs() < 0.1, "quiet passes");
         assert!((settled(s, 1000.0, -8.0) + 20.0).abs() < 0.7, "16 dB over becomes 4: {}", settled(s, 1000.0, -8.0));
-        assert!((settled(CompressorSettings { ratio: 1000.0, ..s }, 1000.0, -8.0) + 24.0).abs() < 0.7, "a wall");
+        assert!((settled(CompressorSettings { ratio: 10.0, ..s }, 1000.0, -8.0) + 22.4).abs() < 0.7, "the firmest: 16 dB over becomes 1.6");
+        assert_eq!(settled(CompressorSettings { ratio: 1000.0, ..s }, 1000.0, -8.0), settled(CompressorSettings { ratio: 10.0, ..s }, 1000.0, -8.0), "no firmer than 10:1");
         assert!((settled(CompressorSettings { ratio: 1.0, ..s }, 1000.0, -8.0) + 8.0).abs() < 0.1, "1:1 does nothing");
         assert!((settled(CompressorSettings { makeup_db: 6.0, ..s }, 1000.0, -40.0) + 34.0).abs() < 0.1, "makeup lifts the quiet parts");
     }
@@ -456,7 +457,8 @@ mod tests {
 
     #[test]
     fn attack_and_release_take_their_time() {
-        let s = CompressorSettings { on: true, threshold_db: -30.0, ratio: 1000.0, attack_ms: 20.0, release_ms: 200.0, makeup_db: 0.0, ..Default::default() };
+        // 30 dB over at 10:1 is turned down by 27 dB once settled.
+        let s = CompressorSettings { on: true, threshold_db: -30.0, ratio: 10.0, attack_ms: 20.0, release_ms: 200.0, makeup_db: 0.0, ..Default::default() };
         let mut c = Compressor::new(&s, RATE as f32, 1);
         let mut tone = |ms: usize, amp: f32| {
             let mut x: Vec<f32> = (0..48 * ms).map(|i| amp * (2.0 * PI * 1000.0 * i as f32 / RATE as f32).sin()).collect();
@@ -464,9 +466,9 @@ mod tests {
             c.reduction
         };
         let after = tone(20, 1.0);
-        assert!((after / 30.0 - 0.63).abs() < 0.06, "63 % after the attack time: {after} of 30 dB");
+        assert!((after / 27.0 - 0.63).abs() < 0.06, "63 % after the attack time: {after} of 27 dB");
         tone(500, 1.0);
         let after = tone(200, 0.0);
-        assert!((after / 30.0 - 0.37).abs() < 0.06, "37 % left after the release time: {after} of 30 dB");
+        assert!((after / 27.0 - 0.37).abs() < 0.06, "37 % left after the release time: {after} of 27 dB");
     }
 }
