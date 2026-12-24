@@ -301,3 +301,17 @@ Open: no rename or paste for presets; Tab goes across the bands, not down one; t
 - "Open" means the app has an audio session, looked at every 5 s while audio runs. One missed look is forgiven, so closing shows after 5 to 10 s. A game loads its preset when it first opens its audio, not when its process starts.
 
 Checked: the rules in `eqmath.check.ts`, both flows as journeys on the mock backend at 1040x700 and 860x600. Unproven: a real game. In particular whether some games drop their audio session for more than 5 s while running (loading, alt-tab), which would take the preset away and load it again.
+
+## A compressor on the mic and every channel, pitch on the mic (2026-12-24)
+
+Asked for by the user, with Rough Rider 3 and PitchProof as the examples. `src/effects.rs`. Both are off by default, and off is bit for bit the sound as it came in.
+
+- **Compressor**: Sensitivity (the threshold without its minus), Ratio, Attack, Release, Makeup. The user wanted it no bigger than that: no mix, sidechain, input or output level. It listens above 80 Hz, so rumble doesn't pump the sound, and both sides of a stereo channel are turned down together.
+- The mic, Game, Media and Chat each have their own. On a channel it is a strip under the EQ. It belongs to the channel, not to the preset: loading a preset leaves it alone.
+- It sits before the EQ, so a bass boost doesn't set it off. "EQ off" doesn't switch it off. The mic volume moved behind the mic EQ; with the compressor off that changes nothing.
+- **Pitch**, on the mic only: one slider, -300 to +300 cents, -50 when first switched on, because that is about what the user sets. A delay line read slower or faster, which jumps by a stretch in which the voice repeats itself, crossfaded. Formants move with the pitch. No blend, harmonies or keys. The shifter itself is tested an octave each way.
+- An agent sets the mic's through `set_mic` and a channel's through `set_compressor`; `get_mic` and `get_state` show them. Not in the tray and not on a hotkey.
+
+Measured offline, not on hardware: at -50 cents the pitch shifter reads 8.5 ms behind on average and 14.3 ms at most (`the_shift_stays_inside_its_delay` prints it), on top of the mic path's own delay. The compressor adds none. On synthetic Czech speech (espeak-ng, 93 Hz) shifts of -3 and -5 semitones landed within 0.03 of a semitone, and the compressor at its defaults brought the gap between the loudest and the quiet parts from 19 to 13 dB. Both together took about 40 microseconds per 10 ms frame in a release build on a cloud machine.
+
+Unproven: how either sounds on a real voice or in a game, and the delay through the real cable with the pitch on.

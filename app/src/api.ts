@@ -12,7 +12,7 @@ export interface Device { id: string; name: string; channels: number; sampleRate
 /** The virtual device apps play into, and the real outputs in order of preference, each with its own EQ. */
 export interface Plan {
   /** One per virtual device apps play into, each with its own volume (0 to 1, linear) and EQ. Mixed together. */
-  channels: { id: string; from: string; volume: number; preset: Preset }[];
+  channels: { id: string; from: string; volume: number; preset: Preset; compressor: Compressor }[];
   outputs: { id: string; preset: Preset }[];
 }
 export type Status = { state: "stopped" } | { state: "running"; output: string } | { state: "reconnecting"; error: string };
@@ -44,6 +44,8 @@ export interface EngineApi {
   channelSpectrum(channel: string, afterEq: boolean, bands: number): Promise<number[] | null>;
   /** Plays the ear test's signal in place of everything else; null puts the audio back. Levels are RMS dBFS. */
   setProbe(tone: { hz: number; db: number; referenceDb: number } | null): Promise<void>;
+  /** The most a channel's compressor turned it down by since the last call, in dB. */
+  channelReduction(channel: string): Promise<number>;
   /** Peak level per channel key, and "out" for the mix, since the last call. Linear: 1 is full scale. */
   levels(): Promise<Record<string, number>>;
   parsePreset(text: string): Promise<Preset>;
@@ -178,6 +180,10 @@ export interface AutoEqApi {
   fetchPreset(entry: AutoEqEntry): Promise<string>;
 }
 
+/** Shifts the voice up or down, -300 to +300 cents (hundredths of a semitone). */
+export interface MicPitch { on: boolean; cents: number }
+/** Evens a sound out, on the mic and on each channel: above `thresholdDb` it is turned down by `ratio`, then everything is lifted by `makeupDb`. Ranges are held in effects.rs. */
+export interface Compressor { on: boolean; thresholdDb: number; ratio: number; attackMs: number; releaseMs: number; makeupDb: number }
 export interface MicSnapshot { running: boolean; error: string | null }
 
 /** The microphone path: a real mic, background noise removed, played into VB-CABLE, which apps see as a microphone. */
@@ -189,6 +195,8 @@ export interface MicApi {
   setStrength(strength: number): Promise<void>;
   /** The mic's volume, -12 to +12 dB. */
   setVolume(db: number): Promise<void>;
+  setPitch(pitch: MicPitch): Promise<void>;
+  setCompressor(compressor: Compressor): Promise<void>;
   setEq(preset: Preset): Promise<void>;
   /** The analyser behind `spectrum` only runs while on. */
   setAnalysing(on: boolean): Promise<void>;
@@ -197,6 +205,8 @@ export interface MicApi {
   snapshot(): Promise<MicSnapshot>;
   /** Peak of the cleaned-up voice since the last call, linear: 1 is full scale. */
   level(): Promise<number>;
+  /** The most the compressor turned the voice down by since the last call, in dB. */
+  reduction(): Promise<number>;
   openCableSite(): Promise<void>;
 }
 
@@ -243,6 +253,7 @@ export async function tauriEngine(): Promise<EngineApi> {
     setAnalysing: (on) => invoke("set_analysing", { on }),
     spectrum: (bands) => invoke("spectrum", { bands }),
     channelSpectrum: (channel, afterEq, bands) => invoke("channel_spectrum", { channel, afterEq, bands }),
+    channelReduction: (channel) => invoke("channel_reduction", { channel }),
     setProbe: (tone) => invoke("set_probe", { tone }),
     levels: () => invoke("levels"),
     parsePreset: (text) => invoke("parse_preset", { text }),
@@ -393,6 +404,7 @@ export function mockEngine(): EngineApi {
         return -34 - octave * 3.2 + bass + presence + 4 * Math.sin(i * 1.7 + t * 9);
       });
     },
+    channelReduction: async () => (state.status.state === "running" ? 6 * Math.abs(Math.sin(performance.now() / 700)) : 0),
     setProbe: async () => {},
     channelSpectrum: async (channel, afterEq, bands) => {
       if (state.status.state !== "running" || !["main", "media", "chat"].includes(channel)) return null;
@@ -508,11 +520,14 @@ export async function tauriMic(): Promise<MicApi> {
     setMic: (route) => invoke("set_mic", { from: route?.from ?? null, into: route?.into ?? null, monitor: route?.monitor ?? null }),
     setStrength: (strength) => invoke("set_mic_strength", { strength }),
     setVolume: (db) => invoke("set_mic_volume", { db }),
+    setPitch: (pitch) => invoke("set_mic_pitch", { pitch }),
+    setCompressor: (compressor) => invoke("set_mic_compressor", { compressor }),
     setEq: (preset) => invoke("set_mic_eq", { preset }),
     setAnalysing: (on) => invoke("set_mic_analysing", { on }),
     spectrum: (bands) => invoke("mic_spectrum", { bands }),
     snapshot: () => invoke("mic_snapshot"),
     level: () => invoke("mic_level"),
+    reduction: () => invoke("mic_reduction"),
     openCableSite: () => invoke("open_cable_site"),
   };
 }
@@ -529,12 +544,15 @@ export function mockMic(): MicApi {
     setMic: async (route) => void (running = route !== null),
     setStrength: async () => {},
     setVolume: async () => {},
+    setPitch: async () => {},
+    setCompressor: async () => {},
     setEq: async () => {},
     setAnalysing: async () => {},
     // A voice: energy from 100 Hz to 4 kHz, a room below and hiss above.
     spectrum: async (bands) => (running ? Array.from({ length: bands }, (_, i) => -70 + 30 * Math.exp(-(((i / bands) * 10 - 4) ** 2) / 4) + 6 * Math.sin(i * 1.3 + performance.now() / 150)) : null),
     snapshot: async () => ({ running, error: null }),
     level: async () => (running ? 0.03 + 0.6 * Math.abs(Math.sin(performance.now() / 300)) * Math.abs(Math.sin(performance.now() / 1700)) : 0),
+    reduction: async () => (running ? 8 * Math.abs(Math.sin(performance.now() / 500)) : 0),
     openCableSite: async () => void window.open("https://vb-audio.com/Cable/", "_blank"),
   };
 }

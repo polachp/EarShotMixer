@@ -238,6 +238,12 @@ fn levels(app: State<App>) -> std::collections::HashMap<String, f32> {
     app.engine.dsp.levels()
 }
 
+/// The most a channel's compressor turned it down by since the last call, in dB.
+#[tauri::command]
+fn channel_reduction(app: State<App>, channel: String) -> f32 {
+    app.engine.dsp.channel(&channel).reduction.take()
+}
+
 /// Pins an app to a device, or with no device lets it follow the Windows default again.
 #[tauri::command(async)]
 fn assign_app(routing: State<Box<dyn AppRouting>>, pid: u32, device: Option<String>) -> Result<(), String> {
@@ -409,6 +415,22 @@ fn set_loud(app: State<App>, loud: bool) {
 #[tauri::command]
 fn set_mic_eq(mic: State<Mic>, preset: Preset) {
     mic.0.settings.eq.set(preset);
+}
+
+#[tauri::command]
+fn set_mic_pitch(mic: State<Mic>, pitch: freeseries::effects::PitchSettings) {
+    mic.0.settings.pitch.set(pitch);
+}
+
+#[tauri::command]
+fn set_mic_compressor(mic: State<Mic>, compressor: freeseries::effects::CompressorSettings) {
+    mic.0.settings.compressor.set(compressor);
+}
+
+/// The most the compressor turned the voice down by since the last call, in dB.
+#[tauri::command]
+fn mic_reduction(mic: State<Mic>) -> f32 {
+    mic.0.settings.reduction.take()
 }
 
 /// Turns the mic's analyser on while an agent listens.
@@ -787,6 +809,7 @@ pub fn run() {
             set_analysing,
             spectrum,
             channel_spectrum,
+            channel_reduction,
             set_probe,
             parse_preset,
             open_log_folder,
@@ -819,6 +842,9 @@ pub fn run() {
             set_mic_volume,
             set_loud,
             set_mic_eq,
+            set_mic_pitch,
+            set_mic_compressor,
+            mic_reduction,
             set_mic_analysing,
             mic_spectrum,
             mic_snapshot,

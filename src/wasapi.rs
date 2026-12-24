@@ -3,6 +3,7 @@
 //! the result on the target endpoint.
 
 use crate::engine::{AudioBackend, ChannelDsp, DeviceInfo, Dsp, Mix};
+use crate::effects::Compressor;
 use crate::eq::{limit, Eq};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::collections::VecDeque;
@@ -317,6 +318,7 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
 
         let channel: Arc<ChannelDsp> = dsp.channel(&source.channel);
         let mut eq = Eq::new(&channel.eq.get(), rate as f64, out_ch);
+        let mut compressor = Compressor::new(&channel.compressor.get(), rate as f32, out_ch);
         let mut scratch: Vec<f32> = Vec::new();
         let shared = dsp.clone();
         let capture = from.build_input_stream(
@@ -331,6 +333,9 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
                 if let Some(preset) = channel.eq.take_changed() {
                     eq.retune(&preset);
                 }
+                if let Some(changed) = channel.compressor.take_changed() {
+                    compressor.retune(&changed);
+                }
                 scratch.clear();
                 for frame in data.chunks_exact(in_ch) {
                     // ponytail: channel mismatch keeps front L/R only; fine while the source is a
@@ -341,6 +346,7 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
                 if analysing {
                     channel.tap(false, &scratch, out_ch, rate as f32);
                 }
+                channel.reduction.feed(&[compressor.process(&mut scratch)]);
                 if !shared.bypassed() {
                     eq.process(&mut scratch);
                 }

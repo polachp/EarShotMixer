@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { About, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, InfoApi, Kind, LogEntry, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
+import type { About, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, InfoApi, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, totalGainDb } from "./eqmath";
@@ -7,7 +7,7 @@ import { EXTRA_CHANNELS, isBroadcast, isCable, isCableInput, isVirtualDevice, sh
 import type { ExtraChannel } from "./devices";
 import { EAR_BANDS, REFERENCE_DB, answer, earPreset, startEar } from "./eartest";
 import type { EarAnswer, EarPoint } from "./eartest";
-import { freeName, reservedName } from "./store";
+import { DEFAULT_COMPRESSOR, DEFAULT_PITCH, freeName, reservedName } from "./store";
 import type { Correction, NamedPreset, SavedChannel, SavedMic, SavedOutput } from "./store";
 import type { ScreenMode, ScreenSettings } from "./screen";
 
@@ -410,6 +410,8 @@ export function Equalizer(p: {
   loud?: boolean;
   onLoud?(): void;
   onEqOn?(): void;
+  /** The channel's own, which runs before this EQ. The mic has its controls elsewhere on its page. */
+  compressor?: Parameters<typeof CompressorStrip>[0];
 }) {
   const { preset, onPreset } = p;
   // The engine only taps the audio for the analyser while this page is up.
@@ -601,6 +603,7 @@ export function Equalizer(p: {
           </div>
         </div>
       </div>
+      {p.compressor && <CompressorStrip {...p.compressor} />}
       {!empty && <p className="hint eq-help">Drag a point to move a band, scroll over it to change its width, double-click it to remove it. Double-click empty space to add one there. Arrow keys move the point you picked, Delete removes it, Ctrl+Z undoes.</p>}
     </div>
   );
@@ -2167,6 +2170,94 @@ export function Plugins(p: {
   );
 }
 
+const formatCents = (v: number) => (v === 0 ? "Off" : `${v > 0 ? "+" : "−"}${Math.abs(v)} cents`);
+
+type CompressorNumber = Exclude<keyof Compressor, "on">;
+type Slider = { title: string; detail?: string; value: number; min: number; max: number; step?: number; log?: boolean; negate?: boolean; reset: number; format(v: number): string; onChange(v: number): void };
+/** The compressor's five sliders, the same on the Mic page and on a channel's. */
+const COMPRESSOR_SLIDERS: (Omit<Slider, "value" | "reset" | "onChange"> & { key: CompressorNumber })[] = [
+  // The threshold without its minus: further right, quieter sounds are turned down too.
+  { key: "thresholdDb", title: "Sensitivity", detail: "Higher also turns down quieter sounds", min: 0, max: 60, step: 1, negate: true, format: (v) => `${v} dB` },
+  { key: "ratio", title: "Ratio", detail: "How firmly", min: 1, max: 1000, log: true, format: (v) => `${v}:1` },
+  { key: "attackMs", title: "Attack", min: 0.1, max: 100, log: true, format: (v) => `${v} ms` },
+  { key: "releaseMs", title: "Release", min: 10, max: 1000, log: true, format: (v) => `${v} ms` },
+  { key: "makeupDb", title: "Makeup", detail: "Lifts everything, quiet sounds most", min: 0, max: 24, step: 0.5, format: formatDb },
+];
+
+/** `log`: equal steps multiply the value, which is rounded to two digits. `negate`: shown and moved without the value's minus. */
+function EffectSlider(p: Slider) {
+  const sign = (v: number) => (p.negate ? 0 - v : v);
+  const to = (v: number) => (p.log ? Math.log(v / p.min) / Math.log(p.max / p.min) : v);
+  const from = (v: number) => (p.log ? Number((p.min * (p.max / p.min) ** v).toPrecision(2)) : v);
+  return (
+    <input
+      type="range"
+      min={to(p.min)}
+      max={to(p.max)}
+      step={p.log ? 0.01 : p.step}
+      value={to(sign(p.value))}
+      aria-valuetext={p.format(sign(p.value))}
+      onChange={(e) => p.onChange(sign(from(e.target.valueAsNumber)))}
+      onDoubleClick={() => p.onChange(p.reset)}
+      title={`${p.detail ? `${p.detail}. ` : ""}Double-click for ${p.format(sign(p.reset))}`}
+    />
+  );
+}
+
+function EffectRow(p: Slider) {
+  return (
+    <li>
+      <label className="row">
+        <span className="row-title">
+          {p.title}
+          {p.detail && <small>{p.detail}</small>}
+        </span>
+        <EffectSlider {...p} />
+        <output>{p.format(p.negate ? 0 - p.value : p.value)}</output>
+      </label>
+    </li>
+  );
+}
+
+/** How far a compressor turns the sound down, in dB, held for a moment so it can be read. */
+function useReduction(read: () => Promise<number>, active: boolean) {
+  const latest = useRef(read);
+  latest.current = read;
+  const [reduction, setReduction] = useState(0);
+  useEffect(() => {
+    if (!active) return void setReduction(0);
+    const poll = setInterval(() => latest.current().then((v) => setReduction((held) => Math.max(v, held * 0.8)), () => {}), 100);
+    return () => clearInterval(poll);
+  }, [active]);
+  return reduction;
+}
+
+/** A channel's compressor: one strip under its EQ, so the curve keeps the page. */
+function CompressorStrip(p: { settings: Compressor; playing: boolean; reduction(): Promise<number>; onChange(settings: Compressor): void }) {
+  const { settings } = p;
+  const reduction = useReduction(p.reduction, p.playing && settings.on);
+  return (
+    <section className="compressor" aria-label="Compressor">
+      <label className="compressor-head">
+        <b>Compressor</b>
+        <small>{!settings.on ? "Quiet sounds come up, loud ones stay down" : p.playing ? `Turning down by ${Math.round(reduction)} dB` : "Works while something plays"}</small>
+        <input type="checkbox" role="switch" className="switch" checked={settings.on} onChange={(e) => p.onChange({ ...settings, on: e.target.checked })} />
+      </label>
+      {settings.on && (
+        <div className="compressor-sliders">
+          {COMPRESSOR_SLIDERS.map(({ key, ...slider }) => (
+            <label key={key}>
+              <span className="cap">{slider.title}</span>
+              <output>{slider.format(slider.negate ? 0 - settings[key] : settings[key])}</output>
+              <EffectSlider {...slider} value={settings[key]} reset={DEFAULT_COMPRESSOR[key]} onChange={(v) => p.onChange({ ...settings, [key]: v })} />
+            </label>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** Where the voice goes: a real microphone, background noise removed, into VB-CABLE, which apps see as a microphone. */
 export function Mic(p: {
   mics: Device[];
@@ -2179,6 +2270,8 @@ export function Mic(p: {
   headsetAway: string | null;
   status: MicSnapshot;
   level(): Promise<number>;
+  /** How far the compressor turned the voice down since the last call, in dB. */
+  reduction(): Promise<number>;
   onMic(mic: SavedMic): void;
   onRefresh(): void;
   onCableSite(): void;
@@ -2202,6 +2295,10 @@ export function Mic(p: {
     return () => clearInterval(poll);
   }, [p.level, running]);
   const db = Math.max(METER_FLOOR_DB, 20 * Math.log10(Math.max(peak, 1e-6)));
+  const { pitch, compressor } = p.mic;
+  const setPitch = (change: Partial<MicPitch>) => p.onMic({ ...p.mic, pitch: { ...pitch, ...change } });
+  const setCompressor = (change: Partial<Compressor>) => p.onMic({ ...p.mic, compressor: { ...compressor, ...change } });
+  const reduction = useReduction(p.reduction, running && compressor.on);
 
   if (!p.cable) {
     return (
@@ -2352,6 +2449,47 @@ export function Mic(p: {
             )}
           </p>
           {p.mic.on && p.status.error && <p className="notice">{p.status.error}</p>}
+        </section>
+      </div>
+
+      <div className="mic-effects">
+        <section>
+          <h2>Pitch</h2>
+          <ul className="group">
+            <li>
+              <label className="row">
+                <span className="row-title">
+                  Change your pitch
+                  <small>Lower also sounds bigger. Adds about 10 ms</small>
+                </span>
+                <input type="checkbox" role="switch" className="switch" checked={pitch.on} onChange={(e) => setPitch({ on: e.target.checked })} />
+              </label>
+            </li>
+            {pitch.on && (
+              <EffectRow title="Shift" value={pitch.cents} min={-300} max={300} step={5} reset={DEFAULT_PITCH.cents} format={formatCents} onChange={(v) => setPitch({ cents: v })} />
+            )}
+          </ul>
+        </section>
+        <section>
+          <h2>Compressor</h2>
+          <ul className="group">
+            <li>
+              <label className="row">
+                <span className="row-title">
+                  Even out loud and quiet
+                  <small>{!compressor.on ? "Quiet words come up, shouts stay down" : running ? `Turning down by ${Math.round(reduction)} dB` : "Works while the mic is on"}</small>
+                </span>
+                <input type="checkbox" role="switch" className="switch" checked={compressor.on} onChange={(e) => setCompressor({ on: e.target.checked })} />
+              </label>
+            </li>
+            {compressor.on && (
+              <>
+                {COMPRESSOR_SLIDERS.map(({ key, ...slider }) => (
+                  <EffectRow key={key} {...slider} value={compressor[key]} reset={DEFAULT_COMPRESSOR[key]} onChange={(v) => setCompressor({ [key]: v })} />
+                ))}
+              </>
+            )}
+          </ul>
         </section>
       </div>
 

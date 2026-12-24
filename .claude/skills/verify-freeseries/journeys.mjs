@@ -23,6 +23,16 @@ export const journeys = {
     "go /?media", "see li.app[aria-label^=\"Spotify, in Media\"]"],
   mic: [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]",
     "see .toolbar-switch::Live in FreeSeries Mic", "shot mic-live"],
+  // Pitch and compressor open their sliders when switched on, and both survive a restart.
+  "mic-effects": [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in FreeSeries Mic", "gone .mic-effects input[type=range]",
+    "click .mic-effects section:nth-child(1) input[role=switch]", "see .mic-effects output::−50 cents", "click .mic-effects section:nth-child(2) input[role=switch]", "see .mic-effects output::4:1", "see .mic-effects small::Turning down by",
+    "shot mic-effects", "click .mic-effects section:nth-child(1) input[type=range]", "key ArrowRight", "key ArrowRight", "key ArrowRight", "see .mic-effects output::+", "hover .mic-effects section:nth-child(2) li:last-child", "shot mic-effects-end",
+    "go /", "click button.nav::Mic", "see .mic-effects output::+", "see .mic-effects output::4:1", "click .mic-effects section:nth-child(1) input[role=switch]", "gone .mic-effects section:nth-child(1) output"],
+  // One per channel: set on Game, it must not show up on Chat, and it survives a preset and a restart.
+  compressor: ["go /?media&chat", ...playing.slice(1), "click button.nav::Game", "gone .compressor-sliders", "shot compressor-off", "click .compressor input[role=switch]", "see .compressor-sliders output::4:1", "see .compressor small::Turning down by",
+    "click .compressor-sliders label:nth-child(5) input", "key ArrowRight", "see .compressor-sliders label:nth-child(5) output::+12.5 dB", "inview .compressor", "shot compressor-on",
+    "click button.nav::Chat", "see .compressor", "gone .compressor-sliders", "click button.nav::Game", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .compressor-sliders label:nth-child(5) output::+12.5 dB", "shot compressor-bands",
+    "go /?media&chat", "click button.nav::Game", "see .compressor-sliders label:nth-child(5) output::+12.5 dB"],
   // Pinning the second mic with switching off used to leave "Only the first one is used." on the page.
   "mic-pinned": [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in FreeSeries Mic",
     "click .group-below input[role=switch]",

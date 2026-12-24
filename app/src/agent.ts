@@ -2,9 +2,9 @@
 // only the HTTP door; every message lands here, next to the state the tools change, so an agent's
 // edit goes down the same path as a click in the UI.
 
-import type { Band, Kind, Preset } from "./api";
+import type { Band, Kind, Compressor, MicPitch, Preset } from "./api";
 import { isBroadcast } from "./devices.ts";
-import { reservedName } from "./store.ts";
+import { DEFAULT_COMPRESSOR, reservedName } from "./store.ts";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, frequencies, totalGainDb } from "./eqmath.ts";
 
 /** What the tools need from the app. */
@@ -12,7 +12,7 @@ export interface AgentHost {
   state(): {
     running: boolean;
     bypass: boolean;
-    channels: { key: string; label: string; presetName: string; preset: Preset; volume: number; muted: boolean }[];
+    channels: { key: string; label: string; presetName: string; preset: Preset; compressor?: Compressor; volume: number; muted: boolean }[];
     /** `presets`: the preset each channel loads whenever this output starts playing, by channel key. */
     output: {
       name: string;
@@ -47,6 +47,7 @@ export interface AgentHost {
   setAppPreset(app: string, name: string | null): void;
   /** Replaces a channel's sound. */
   setSound(channel: string, name: string, preset: Preset): void;
+  setCompressor(channel: string, compressor: Compressor): void;
   /** Loads a saved or built-in preset. False: there is none by that name. */
   usePreset(channel: string, name: string): boolean;
   /** Keeps the channel's current sound in the library under that name. */
@@ -57,9 +58,9 @@ export interface AgentHost {
   /** Null removes the correction. False: no measurement by that name. */
   useCorrection(name: string | null): Promise<boolean>;
   /** The microphone path. `cable`: VB-CABLE is installed, so there is one. */
-  mic(): Promise<{ cable: boolean; on: boolean; running: boolean; error: string | null; device: string | null; devices: string[]; strength: number; eq: Preset }>;
-  setMic(change: { strength?: number; eq?: Preset }): void;
-  /** dBFS per log-spaced band of the voice as it leaves (noise removed, EQ applied). Null while the mic is off. */
+  mic(): Promise<{ cable: boolean; on: boolean; running: boolean; error: string | null; device: string | null; devices: string[]; strength: number; pitch: MicPitch; compressor: Compressor; eq: Preset }>;
+  setMic(change: MicChange): void;
+  /** dBFS per log-spaced band of the voice as it leaves (noise removed, effects and EQ applied). Null while the mic is off. */
   micSpectrum(bands: number): Promise<number[] | null>;
 }
 
@@ -73,7 +74,7 @@ const LISTEN_BANDS = 30; // about third-octave
 const INSTRUCTIONS = `freeseries is a system-wide equalizer for Windows. Audio is split into channels (Game, and optionally Media and Chat); each channel has its own sound: a parametric EQ that runs after Windows spatial sound (Dolby Atmos, DTS). The output device carries a separate headphone correction (AutoEq measurements).
 You cannot hear. Ask what the person listens on and what bothers them, call get_state first, and use listen while their game or music is playing to see where the energy actually is. If they name their headphones and no correction is set, offer search_headphones and use_headphone_correction before shaping the sound: a sound curve on uncorrected headphones is guesswork.
 Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and FreeSeries keeps the loudest point at 0 dB so nothing clips. Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is kept in the presets as "(before agent)" when you replace it. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes.
-The microphone is separate: a real mic, RNNoise noise removal (strength 0 to 1), a mic EQ, then a virtual microphone ("FreeSeries Mic") that Discord and games record from. get_mic shows it; listen_mic measures the voice as it leaves, so ask the person to speak normally while you listen, and to stay silent for a second measurement if you want to see what noise removal leaves. For a voice, cut below 80 Hz, tame 200 to 400 Hz if it is boomy, and add 2 to 3 dB around 3 kHz for clarity; never boost above 8 kHz on a cheap mic, that is hiss.`;
+The microphone is separate: a real mic, RNNoise noise removal (strength 0 to 1), a pitch shifter, a compressor, a mic EQ, then a virtual microphone ("FreeSeries Mic") that Discord and games record from. get_mic shows it; listen_mic measures the voice as it leaves, so ask the person to speak normally while you listen, and to stay silent for a second measurement if you want to see what noise removal leaves. For a voice, cut below 80 Hz, tame 200 to 400 Hz if it is boomy, and add 2 to 3 dB around 3 kHz for clarity; never boost above 8 kHz on a cheap mic, that is hiss. For a deeper voice, shift the pitch by -50 to -200 cents before boosting bass, and put 2 to 3 dB back around 3 kHz if words get hard to make out. The compressor raises whatever noise is left by its makeup, so set the noise removal first.`;
 
 const channelArg = { type: "string", description: 'Channel key or label from get_state, e.g. "main" or "Game".' };
 const bandsArg = {
@@ -90,11 +91,54 @@ const bandsArg = {
   },
 };
 
+type MicChange = { strength?: number; pitch?: MicPitch; compressor?: Compressor; eq?: Preset };
+/** An effect's numbers under the agent's names: where they go, their range (as in effects.rs) and what they mean. */
+type EffectArgs = Record<string, { key: string; min: number; max: number; description: string }>;
+const PITCH_ARGS: EffectArgs = {
+  cents: { key: "cents", min: -300, max: 300, description: "Hundredths of a semitone, negative is deeper. -50 is a little deeper, 0 does nothing." },
+};
+const COMPRESSOR_ARGS: EffectArgs = {
+  threshold_db: { key: "thresholdDb", min: -60, max: 0, description: "dBFS of the peaks above which the sound is turned down. The app shows it as Sensitivity, without the minus." },
+  ratio: { key: "ratio", min: 1, max: 1000, description: "3 to 4 for speech, 1000 is a wall." },
+  attack_ms: { key: "attackMs", min: 0.1, max: 100, description: "" },
+  release_ms: { key: "releaseMs", min: 10, max: 1000, description: "" },
+  makeup_db: { key: "makeupDb", min: 0, max: 24, description: "Added after compressing." },
+};
+const effectArg = (args: EffectArgs) => ({
+  type: "object",
+  properties: {
+    on: { type: "boolean" },
+    ...Object.fromEntries(Object.entries(args).map(([name, { min, max, description }]) => [name, { type: "number", minimum: min, maximum: max, ...(description && { description }) }])),
+  },
+});
+
+/** An effect with an agent's changes in it: checked, clamped, switched on unless told otherwise. */
+function toEffect<T extends MicPitch | Compressor>(name: string, now: T, raw: unknown, args: EffectArgs): T {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new ToolError(`${name} must be an object`);
+  const next: Record<string, unknown> = { ...now, on: true };
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === "on") {
+      if (typeof value !== "boolean") throw new ToolError(`${name}.${key} must be true or false`);
+      next[key] = value;
+    } else if (args[key]) {
+      if (typeof value !== "number" || !Number.isFinite(value)) throw new ToolError(`${name}.${key} must be a number`);
+      next[args[key].key] = tidy(clamp(value, args[key].min, args[key].max));
+    } else throw new ToolError(`${name} has no "${key}". It has: on, ${Object.keys(args).join(", ")}`);
+  }
+  return next as unknown as T;
+}
+
+/** An effect under the agent's names. */
+const effect = (now: MicPitch | Compressor, args: EffectArgs) => ({
+  on: now.on,
+  ...Object.fromEntries(Object.entries(args).map(([name, { key }]) => [name, (now as unknown as Record<string, number>)[key]])),
+});
+
 export const TOOLS = [
   {
     name: "get_state",
     title: "Read the current setup",
-    description: "Channels with their sound (bands, preamp, loudest point) and volume; the output device, its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the FreeSeries device; the connected headset and what FreeSeries set on it; the names of all presets.",
+    description: "Channels with their sound (bands, preamp, loudest point), compressor and volume; the output device, its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the FreeSeries device; the connected headset and what FreeSeries set on it; the names of all presets.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -192,25 +236,33 @@ export const TOOLS = [
     inputSchema: { type: "object", properties: { name: { type: "string" } } },
   },
   {
+    name: "set_compressor",
+    title: "Set a channel's compressor",
+    description: "Evens out loud and quiet on one channel (Game, Media or Chat), before its EQ: quiet sounds come up by the makeup, loud ones are held down. Each channel has its own. Give only the values to change; that switches it on, on: false switches it off. Applies at once. The mic's compressor is in set_mic.",
+    inputSchema: { type: "object", required: ["channel"], properties: { channel: channelArg, ...effectArg(COMPRESSOR_ARGS).properties } },
+  },
+  {
     name: "get_mic",
     title: "Read the microphone setup",
-    description: "Whether the virtual microphone exists (VB-CABLE) and runs, which microphone feeds it, the noise removal strength and the mic EQ.",
+    description: "Whether the virtual microphone exists (VB-CABLE) and runs, which microphone feeds it, the noise removal strength, the pitch shifter, the compressor and the mic EQ.",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "listen_mic",
     title: "Measure the voice",
-    description: `Averages the spectrum of the voice as it leaves (noise removed, EQ applied) for a few seconds: dBFS in ${LISTEN_BANDS} bands from 20 Hz to 20 kHz and the overall level. Ask the person to speak while you listen. Returns an error when the mic is off.`,
+    description: `Averages the spectrum of the voice as it leaves (noise removed, pitch, compressor and EQ applied) for a few seconds: dBFS in ${LISTEN_BANDS} bands from 20 Hz to 20 kHz and the overall level. Ask the person to speak while you listen. Returns an error when the mic is off.`,
     inputSchema: { type: "object", properties: { seconds: { type: "number", minimum: 1, maximum: 10, description: "How long to listen. Default 4." } } },
   },
   {
     name: "set_mic",
-    title: "Set noise removal and the mic EQ",
-    description: `Changes the noise removal strength (0 none, 1 all RNNoise can) and/or replaces the mic EQ (at most ${MAX_BANDS} bands, clamped like set_eq; an empty list removes it). Applies at once. Leave out what should stay.`,
+    title: "Set noise removal, pitch, compressor and the mic EQ",
+    description: `Changes the noise removal strength (0 none, 1 all RNNoise can), the pitch shifter and the compressor (give only the values to change; that switches it on, on: false switches it off), and/or replaces the mic EQ (at most ${MAX_BANDS} bands, clamped like set_eq; an empty list removes it). Applies at once. Leave out what should stay.`,
     inputSchema: {
       type: "object",
       properties: {
         strength: { type: "number", minimum: 0, maximum: 1 },
+        pitch: effectArg(PITCH_ARGS),
+        compressor: effectArg(COMPRESSOR_ARGS),
         preamp_db: { type: "number", description: "Leave out to have FreeSeries cancel the loudest boost." },
         bands: bandsArg,
       },
@@ -319,6 +371,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
           sound: c.presetName,
           ...describe(c.preset),
           loudest_point_db: headroom(c.preset),
+          compressor: effect(c.compressor ?? DEFAULT_COMPRESSOR, COMPRESSOR_ARGS),
           volume_db: c.muted || c.volume <= 0 ? "muted" : tidy(round(40 * Math.log10(c.volume))),
         })),
         output: state.output ? { device: state.output.name, headphone_correction: state.output.correction?.name ?? null, spatial_sound: spatial(state.output.spatial), presets: state.output.presets } : null,
@@ -342,6 +395,13 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
         : "dBFS of the whole mix after EQ. Shows the content, not the headphones.";
       return { seconds: seconds(args), ...(one && { channel: one.key, stage: one.afterEq ? "after_eq" : "before_eq" }), note, bands: averaged.bands };
     }
+    case "set_compressor": {
+      const { channel: _, ...values } = args;
+      if (!Object.keys(values).length) throw new ToolError(`nothing to change: give on and/or ${Object.keys(COMPRESSOR_ARGS).join(", ")}`);
+      const next = toEffect("compressor", channel().compressor ?? DEFAULT_COMPRESSOR, values, COMPRESSOR_ARGS);
+      host.setCompressor(channel().key, next);
+      return { channel: channel().key, compressor: effect(next, COMPRESSOR_ARGS) };
+    }
     case "get_mic": {
       const mic = await host.mic();
       if (!mic.cable) return { virtual_microphone: "not available: VB-CABLE is not installed. The Mic page explains how to get it." };
@@ -350,6 +410,8 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
         microphone: mic.device,
         microphones: mic.devices,
         noise_removal_strength: mic.strength,
+        pitch: effect(mic.pitch, PITCH_ARGS),
+        compressor: effect(mic.compressor, COMPRESSOR_ARGS),
         eq: describe(mic.eq),
         loudest_point_db: tidy(round(peakDb(mic.eq))),
       };
@@ -359,22 +421,25 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
       if (!mic.cable || !mic.on || !mic.running) throw new ToolError("the mic is off (see get_mic), there is nothing to measure");
       const averaged = await average(host.micSpectrum, seconds(args));
       if (!averaged) throw new ToolError("the mic went quiet or off while listening");
-      return { seconds: seconds(args), note: "dBFS of the voice as it leaves: noise removed, EQ applied.", level_db: averaged.levelDb, bands: averaged.bands };
+      return { seconds: seconds(args), note: "dBFS of the voice as it leaves: noise removed, pitch, compressor and EQ applied.", level_db: averaged.levelDb, bands: averaged.bands };
     }
     case "set_mic": {
       const mic = await host.mic();
       if (!mic.cable) throw new ToolError("VB-CABLE is not installed, there is no mic path to set");
-      const change: { strength?: number; eq?: Preset } = {};
+      const change: MicChange = {};
       if (args.strength !== undefined) {
         if (typeof args.strength !== "number" || !Number.isFinite(args.strength)) throw new ToolError("strength must be a number from 0 to 1");
         change.strength = tidy(clamp(args.strength, 0, 1));
       }
+      if (args.pitch !== undefined) change.pitch = toEffect("pitch", mic.pitch, args.pitch, PITCH_ARGS);
+      if (args.compressor !== undefined) change.compressor = toEffect("compressor", mic.compressor, args.compressor, COMPRESSOR_ARGS);
       if (args.bands !== undefined) change.eq = toPreset(args);
-      if (!Object.keys(change).length) throw new ToolError("nothing to change: give strength and/or bands");
+      if (!Object.keys(change).length) throw new ToolError("nothing to change: give strength, pitch, compressor and/or bands");
       host.setMic(change);
       const eq = change.eq ?? mic.eq;
-      if (change.strength && isBroadcast(mic.device ?? undefined)) return { noise_removal_strength: 0, note: "Saved for the other mics. NVIDIA Broadcast already removes the noise, so FreeSeries leaves this one alone.", eq: describe(eq), loudest_point_db: tidy(round(peakDb(eq))) };
-      return { noise_removal_strength: change.strength ?? mic.strength, eq: describe(eq), loudest_point_db: tidy(round(peakDb(eq))) };
+      const now = { pitch: effect(change.pitch ?? mic.pitch, PITCH_ARGS), compressor: effect(change.compressor ?? mic.compressor, COMPRESSOR_ARGS), eq: describe(eq), loudest_point_db: tidy(round(peakDb(eq))) };
+      if (change.strength && isBroadcast(mic.device ?? undefined)) return { noise_removal_strength: 0, note: "Saved for the other mics. NVIDIA Broadcast already removes the noise, so FreeSeries leaves this one alone.", ...now };
+      return { noise_removal_strength: change.strength ?? mic.strength, ...now };
     }
     case "set_eq": {
       const preset = toPreset(args);

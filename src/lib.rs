@@ -3,6 +3,7 @@ pub mod engine;
 pub mod headset;
 pub mod headsets;
 pub mod idle;
+pub mod effects;
 pub mod eq;
 pub mod routing;
 pub mod spectrum;

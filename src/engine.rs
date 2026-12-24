@@ -6,6 +6,7 @@
 //! when that changes (headset switched off, device unplugged, headset back on). It also reopens
 //! the session when the OS invalidates it (spatial sound toggled, format changed).
 
+use crate::effects::CompressorSettings;
 use crate::eq::Preset;
 use crate::probe::{Probe, Tone};
 use crate::spectrum::Tap;
@@ -51,6 +52,9 @@ pub struct Channel {
     /// Linear gain, 0 (muted) to 1.
     pub volume: f32,
     pub preset: Preset,
+    /// Before the EQ.
+    #[serde(default)]
+    pub compressor: CompressorSettings,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -116,25 +120,25 @@ impl Default for Timing {
     }
 }
 
-/// A preset the UI sets and an audio callback picks up, without the callback ever blocking.
+/// A preset (or other settings) the UI sets and an audio callback picks up, without the callback ever blocking.
 #[derive(Default)]
-pub struct PresetCell {
-    preset: Mutex<Preset>,
+pub struct PresetCell<T = Preset> {
+    preset: Mutex<T>,
     dirty: AtomicBool,
 }
 
-impl PresetCell {
-    pub fn set(&self, preset: Preset) {
+impl<T: Clone> PresetCell<T> {
+    pub fn set(&self, preset: T) {
         *self.preset.lock().unwrap() = preset;
         self.dirty.store(true, Relaxed);
     }
 
-    pub fn get(&self) -> Preset {
+    pub fn get(&self) -> T {
         self.preset.lock().unwrap().clone()
     }
 
     /// For the audio callback: the preset, if it changed since the last call.
-    pub fn take_changed(&self) -> Option<Preset> {
+    pub fn take_changed(&self) -> Option<T> {
         if !self.dirty.swap(false, Relaxed) {
             return None;
         }
@@ -168,9 +172,12 @@ impl PeakMeter {
 /// One channel's settings, shared with its capture callback.
 pub struct ChannelDsp {
     pub eq: PresetCell,
+    pub compressor: PresetCell<CompressorSettings>,
     volume: AtomicU32,
     pub meter: PeakMeter,
-    /// What the channel captured, before its EQ, and the same after it (before its volume).
+    /// How many dB the compressor turned the channel down by, at most, since someone last looked.
+    pub reduction: PeakMeter,
+    /// What the channel captured, before its compressor and EQ, and the same after it (before its volume).
     before: Mutex<Tap>,
     after: Mutex<Tap>,
 }
@@ -179,8 +186,10 @@ impl Default for ChannelDsp {
     fn default() -> Self {
         ChannelDsp {
             eq: PresetCell::default(),
+            compressor: PresetCell::default(),
             volume: AtomicU32::new(1f32.to_bits()),
             meter: PeakMeter::default(),
+            reduction: PeakMeter::default(),
             before: Mutex::default(),
             after: Mutex::default(),
         }
@@ -373,6 +382,9 @@ impl Engine {
                                 if c.preset != live.eq.get() {
                                     live.eq.set(c.preset.clone());
                                 }
+                                if c.compressor != live.compressor.get() {
+                                    live.compressor.set(c.compressor);
+                                }
                             }
                             // The playing output may have a new preset in this plan.
                             if let Some(o) = session.as_ref().and_then(|(_, active)| p.outputs.iter().find(|o| &o.id == active)) {
@@ -541,7 +553,7 @@ mod tests {
     }
 
     fn plan() -> Plan {
-        let channel = |id: &str, from: &str| Channel { id: id.into(), from: from.into(), volume: 1.0, preset: Preset::default() };
+        let channel = |id: &str, from: &str| Channel { id: id.into(), from: from.into(), volume: 1.0, preset: Preset::default(), compressor: Default::default() };
         Plan { channels: vec![channel("main", "virtual"), channel("chat", "virtual-chat")], outputs: vec![Output { id: "headset".into(), preset: preset(1.0) }, Output { id: "monitor".into(), preset: preset(2.0) }] }
     }
 
@@ -590,9 +602,12 @@ mod tests {
         let mut quieter = plan();
         quieter.channels[1].volume = 0.25;
         quieter.channels[1].preset = preset(3.0);
+        quieter.channels[1].compressor.on = true;
         engine.set_plan(Some(quieter));
         wait_for("chat volume", || engine.dsp.channel("chat").volume() == 0.25);
         assert_eq!(engine.dsp.channel("chat").eq.get(), preset(3.0));
+        wait_for("chat compressor", || engine.dsp.channel("chat").compressor.get().on);
+        assert!(!engine.dsp.channel("main").compressor.get().on, "each channel has its own compressor");
         assert_eq!(engine.dsp.channel("main").volume(), 1.0);
         assert_eq!(fake.opened.lock().unwrap().len(), 1, "a volume or EQ change must not interrupt the audio");
 
