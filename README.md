@@ -18,7 +18,7 @@ The EQ sits after Dolby Atmos for Headphones or DTS Headphone:X, so you keep the
 - **Ear test** (Devices): noise bands against a 1 kHz reference, matched by ear, compared with how a typical ear hears (ISO 226). It measures your headset on your ears, pads and all, and the result can be saved as a preset.
 - **Microphone**: the same ordered list as the outputs. Pin the one you want, or let it fall to the next when a headset goes off. RNNoise removes background noise, with a strength slider, mic volume from -12 to +12 dB (Windows' slider on FreeSeries Mic stays at 100 %), a pitch shifter (up to 300 cents either way), a compressor that can set itself from a few takes of your voice, a mic EQ and "hear yourself". Discord and games read a virtual microphone called FreeSeries Mic.
 - **Headset plugins**: the Arctis Nova Pro Wireless base station shows battery, mute and the dial, and its OLED can show the time, the battery and the preset you have on.
-- **Tray, hotkeys, start with Windows.** Switch outputs, presets or microphone from the tray icon without opening the window.
+- **Tray, hotkeys, start with Windows.** Switch outputs, presets or microphone from the tray icon without opening the window. In the window, each output and mic has an icon (picked in Devices and Mic) at the foot of the sidebar: one click switches to it from any page.
 - **An AI agent can tune it.** A local MCP endpoint, off by default, lets Claude Code read the spectrum (the whole mix, or one channel before or after its EQ), hear the mic as a spectrum, work out and save curves without applying them, run a blind A/B, read your ear test, and set the EQ with you. `get_state` shows whether spatial sound is on and the headset's settings.
 
 ![The mixer](docs/screenshots/mixer.png)

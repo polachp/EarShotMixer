@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentApi, HeadsetApi, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Preset, SetupApi, StartupApi, Status, TrayApi, WindowApi } from "./api";
 import { trayMenu, trayPick } from "./tray";
 import { unchanged } from "./api";
-import { adoptRenamed, balanceChannel, findVirtualDevice, isBroadcast, isCable, isCableInput, isCableUnnamed, pickMic, shortName, virtualChannels } from "./devices";
+import { iconOf } from "./deviceicons";
+import { adoptRenamed, balanceChannel, deviceOnline, findVirtualDevice, isBroadcast, isCable, isCableInput, isCableUnnamed, pickMic, shortName, virtualChannels } from "./devices";
 import { BUILTIN } from "./builtin";
 import { createAgent } from "./agent";
 import { useScreen } from "./screen";
@@ -10,7 +11,7 @@ import type { AgentHost } from "./agent";
 import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepUnsaved, pushUndo } from "./store";
 import type { NamedPreset, SavedMic, SavedOutput, SettingsStore, UndoStep } from "./store";
 import { levelMatch } from "./eqmath";
-import { BlindTest, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PresetPicker, Settings, Setup, channelColor } from "./views";
+import { BlindTest, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PresetPicker, Settings, Setup, StatusBlock, channelColor } from "./views";
 
 /** "channel" is the EQ page of the channel in `editingKey`: its sound, its presets, its switches. */
 type View = "mixer" | "channel" | "devices" | "ear" | "mic" | "plugins" | "settings" | "log" | "setup";
@@ -707,23 +708,49 @@ export default function App(p: {
         <nav className="nav-secondary" aria-label="App">
           {navButton("settings", "Settings", { icon: "settings", current: view === "settings" || UNDER_SETTINGS.has(view) })}
         </nav>
-        <button className="status" onClick={() => setView(virtual ? "devices" : "setup")} title={statusLine}>
+        {/* A click on an icon pins that device, as "Play here", "Use this" and the tray do; with one there is no order to overrule. */}
+        <StatusBlock
+          title={statusLine}
+          onOpen={() => setView(virtual ? "devices" : "setup")}
+          devices={virtual ? outputs.map((o) => ({ id: o.id, name: nameOf(o.id), icon: iconOf({ name: devices.find((d) => d.id === o.id)?.name ?? o.name, icon: o.icon }, "output"), online: deviceOnline(o, devices, headsetAway) })) : null}
+          active={listening}
+          activeWord="Playing"
+          what="Outputs"
+          onPick={(id) => outputs.length > 1 && setChosenOutput(id)}
+        >
           <span className="cap">
             <span className={`status-dot is-${status.state === "running" && eqOff ? "bypassed" : status.state}`} />
             {statusHead}
           </span>
           <b>{statusLine}</b>
-          {battery && <small>{battery}</small>}
-        </button>
+          {battery && (
+            <small title={battery}>
+              <span className="status-battery-word">Battery </span>
+              {battery.replace(/^Battery /, "")}
+            </small>
+          )}
+        </StatusBlock>
         {/* The voice has a state of its own: it goes out whether or not anything is playing. */}
         {mic.on && cable && (
-          <button className={`status${micStatus.error ? " status-alert" : ""}`} onClick={() => setView("mic")} title={micStatus.error ?? `Going out as FreeSeries Mic: ${micName}`}>
+          <StatusBlock
+            className={micStatus.error ? "status-alert" : undefined}
+            title={micStatus.error ?? `Going out as FreeSeries Mic: ${micName}`}
+            onOpen={() => setView("mic")}
+            devices={mic.list.map((m) => {
+              const name = mics.find((d) => d.id === m.id)?.name ?? m.name;
+              return { id: m.id, name: shortName(name), icon: iconOf({ name, icon: m.icon }, "mic"), online: deviceOnline(m, mics.filter((d) => !isCable(d)), headsetAway) };
+            })}
+            active={micInUse}
+            activeWord="In use"
+            what="Microphones"
+            onPick={(id) => mic.list.length > 1 && setMicSettings((m) => ({ ...m, chosen: id }))}
+          >
             <span className="cap">
               <span className={`status-dot is-${micLive && !micStatus.error ? "running" : "reconnecting"}`} />
               {micStatus.error ? "Mic failed" : micLive ? "Mic live" : "Mic starting"}
             </span>
             {micStatus.error ? <small>{micStatus.error}</small> : <b>{shortName(micName ?? "")}</b>}
-          </button>
+          </StatusBlock>
         )}
       </aside>
 

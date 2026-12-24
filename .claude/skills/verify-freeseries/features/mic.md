@@ -7,6 +7,7 @@ Turn the cleaned-up mic on, or be told VB-CABLE is missing.
 - `mic-on` adds a microphone and switches it on: "Live in FreeSeries Mic".
 - `mic-effects` switches the pitch and the compressor on, moves a slider and finds both again after a restart.
 - `mic-nocable` offers VB-CABLE and shows no switch.
+- `rail-mic` switches the microphone from its icon in the sidebar.
 - `mic-setup` walks "Set it up for my voice" through all five takes, keeps the result and finds it again after a restart.
 - `mic-setup-cancel` gets "We didn't hear you" in the whisper take, takes it again, and puts the old settings back on Escape.
 

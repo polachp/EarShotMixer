@@ -327,3 +327,11 @@ Unproven: how either sounds on a real voice or in a game, and the delay through 
 - Refused and said: too few samples over the silence ("We didn't hear you", with advice to lower noise removal when it was the whisper), levels not 3 dB apart (that take again). Said with the result: the room's noise held the gain back, or the raised voice went over -1 dBFS before FreeSeries (lower the mic in Windows).
 
 Checked: the arithmetic, the measurement on a synthetic tone, the whole flow, a take nobody was heard in and Escape after the new settings went on, as journeys on the mock backend at 1040x700 and 860x600. Unproven: everything about a real voice. The targets (9 dB from whisper to raised voice, talk at -13 dBFS, noise at most -50 dBFS) are a first guess, not yet heard; they are constants at the top of `micsetup.ts`. Also unchecked: how much RNNoise and its gate take off a real whisper, and whether 50 ms peaks of a real voice give stable percentiles.
+
+## Switching from the sidebar, an icon per device (2026-12-24, issue #3)
+
+Each output and microphone has an icon, picked in Devices and Mic from twelve (a guess from the Windows name until then, never saved). The status blocks at the foot of the sidebar show a row of them: a click pins that device, as "Play here", "Use this" and the tray do, and the page stays. Stopped audio is not started. The icons keep the saved order; from five on, three and a "+N" with the full list, the one in use always among the three. Offline ones are greyed and disabled. `deviceOnline` (devices.ts) is now the one place that says a saved device is there, headset off included.
+
+The icon is saved on the output and on the mic's list entry; a removed output with only an icon is remembered too, so it comes back. In a window under 660 px high the sidebar tightens so Game, Media, Chat, Devices and Plugins stay in view with a headset battery and the mic.
+
+Checked: the guess, the row's choice and the icon through a new id and a remove/re-add in `npm run check`; switching output and mic, picking an icon, "+N" and offline devices as journeys at 1040x700 and 860x600. Not seen: a mic that failed (the mock has no failing mic), and a real device list longer than six.

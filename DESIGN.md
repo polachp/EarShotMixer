@@ -293,6 +293,9 @@ Surface fill, 1px Line border, 10px radius. Settings groups pad 0 16px with Line
 ### Navigation
 Rail entries are 34px, inset 10px from the rail edges with 12px padding and a 6px radius, Dim text, 2px apart. Hover: Ink text on Surface. Current: Ink text on Raise. Channel entries carry their 10px swatch and the current preset name in 11px Faint, truncated.
 
+### Device icons
+Line art on a 16px grid, drawn 18px with a 1.3 stroke in currentColor (`deviceicons.ts`). In the sidebar's status blocks a row of 36x34 buttons, 6px apart, 9px under the device name, 6px radius: at rest an inset Line ring and Dim; the device in use on Line 2 with a Line 3 ring and Ink; hover Raise; offline at 40 % and disabled. Up to four fit in the 164px inside the block; from five on, three and a "+N" that opens a 240px list upwards (34px rows, 10px radius, Line 2 border, the popover shadow). In Devices and Mic the same button sits between the status dot and the name and opens a 6x2 grid of all twelve. Under 660px of height the sidebar tightens: 30px entries, the device name on one line, the battery figure beside the heading.
+
 ### Preset picker
 The trigger is a default button reading "Preset" (12px Faint) then the preset name and a chevron. It opens a 380px popover (Popover fill, Line 2 border, 10px radius, 14px padding, the soft shadow): group labels "Built in" and "Yours", 34px rounded rows with the band count right-aligned, Raise on hover, the current row filled Line 2 with weight 600; then a name field with Save, Import file / Copy as text, and a one-line hint linking Devices. The Mixer strips use the same trigger at full strip width.
 

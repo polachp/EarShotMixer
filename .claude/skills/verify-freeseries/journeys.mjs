@@ -114,6 +114,22 @@ export const journeys = {
     "call window.mockVoice(-12)", "click .voice-setup button::Go", "wait 6300",
     "see .voice-setup::Talk normally again", "see .mic-top output::+4.5 dB", "key Escape", "gone .voice-setup",
     "see .mic-top output::0.0 dB", "gone .mic-effects section:nth-child(2) output", "see button::Set it up for my voice"],
+  // Issue #3: a device's icon in the sidebar switches to it in one click; the page stays and the order of the icons doesn't change.
+  "rail-output": [...playing, "see h2.toolbar-title::Mixer", "see [aria-label=Outputs] button:first-child[aria-label=\"Odyssey G65B\"][aria-pressed=true]",
+    "click [aria-label=Outputs] button[aria-label=\"Realtek(R) Audio\"]", "see button.status::Realtek(R) Audio", "see [aria-label=Outputs] button[aria-label=\"Realtek(R) Audio\"][aria-pressed=true]",
+    "see [aria-label=Outputs] button:first-child[aria-label=\"Odyssey G65B\"]", "see h2.toolbar-title::Mixer", "shot rail-output"],
+  "rail-mic": [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see button.status::Mic live",
+    "click button.nav::Mixer", "click [aria-label=Microphones] button[aria-label=\"Realtek(R) Audio\"]", "see .status b::Realtek(R) Audio",
+    "see [aria-label=Microphones] button:first-child[aria-label=\"Arctis Nova Pro Wireless\"]", "see h2.toolbar-title::Mixer", "shot rail-mic"],
+  "device-icon": [...playing, "click button.nav::Devices", "click button[aria-label^=\"Change the icon of Odyssey\"]", "see .icon-grid button[aria-pressed=true][aria-label=\"Monitor or TV\"]", "key Escape", "gone .icon-grid",
+    "see button[aria-label^=\"Change the icon of Odyssey\"]:focus", "click button[aria-label^=\"Change the icon of Speakers\"]", "shot device-icon-grid", "click .icon-grid button[aria-label=Laptop]", "gone .icon-grid",
+    "see [aria-label=Outputs] button[aria-label=\"Realtek(R) Audio\"][data-icon=laptop]", "go /", "see [aria-label=Outputs] button[aria-label=\"Realtek(R) Audio\"][data-icon=laptop]"],
+  // ?many: three more outputs, six in all. Without it they are offline.
+  "rail-more": ["go /?many", "click button.link::Add", "click button.link::Add", "click button.link::Add", "click button.link::Add", "click button.link::Add", "click button.link::Add",
+    "click button.button-primary::Start", "see button.status::Playing on", "see [aria-label=Outputs] button::+3", "click [aria-label=Outputs] button::+3", "see .rail-list button[aria-pressed=true]::Odyssey G65B", "shot rail-more",
+    "click .rail-list button::Samsung HW-Q60", "gone .rail-list", "see [aria-label=Outputs] button:focus::+3", "see button.status::Samsung HW-Q60", "see [aria-label=Outputs] button:nth-child(3)[aria-pressed=true][aria-label=\"Samsung HW-Q60\"]",
+    "go /", "see [aria-label=Outputs] button[aria-label=\"Samsung HW-Q60\"]:disabled", "click [aria-label=Outputs] button::+3", "see .rail-list button:disabled::AirPods Pro", "shot rail-offline", "key Escape", "gone .rail-list",
+    "click [aria-label=Outputs] button::+3", "click .rail-list button::Order and icons", "see h2.toolbar-title::Devices"],
   "mic-nocable": ["go /?nocable", "click button.nav::Mic", "see button::Get VB-CABLE", "gone .toolbar-switch", "shot mic-nocable"],
   // Long pages have failed to scroll, and clicks have been swallowed, before.
   log: ["go /", "click button.nav::Settings", "click button.button::View log", "see h2.toolbar-title::Log", "shot log"],

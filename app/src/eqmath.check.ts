@@ -454,3 +454,44 @@ if (capped.makeupDb + capped.volumeDb !== 22) throw new Error(`not past the nois
 const down = correct({ makeupDb: 3, volumeDb: 0, gainMaxDb: 30 }, -2)!;
 if (down.makeupDb !== 0 || down.volumeDb !== -3) throw new Error(`too loud comes down 6 dB, into the volume once makeup is 0: ${JSON.stringify(down)}`);
 console.log("mic setup ok");
+
+// Device icons (issue #3): a guess from the whole Windows name, first match wins; the sidebar's row keeps the
+// saved order, shows up to four, and from five on three and a "+N" with the one in use always among them.
+import { guessIcon, iconOf, railItems } from "./deviceicons.ts";
+for (const [name, kind, icon] of [
+  ["Microphone (Logitech BRIO)", "mic", "webcam"],
+  ["Headphones (AirPods Pro)", "output", "earbuds"],
+  ["Headset Earphone (Galaxy Buds2)", "output", "earbuds"],
+  ["Headphones (Arctis Nova Pro Wireless)", "output", "headset"],
+  ["Microphone (7- Arctis Nova Pro Wireless)", "mic", "headset"],
+  ["Headphones (Realtek(R) Audio)", "output", "headphones"],
+  ["Sluchátka (Realtek(R) Audio)", "output", "headphones"],
+  ["SOUNDBAR (Samsung HW-Q60)", "output", "soundbar"],
+  ["Odyssey G65B (NVIDIA High Definition Audio)", "output", "monitor"],
+  ["Line (Focusrite USB Audio)", "mic", "interface"],
+  ["Speakers (Realtek(R) Audio)", "output", "speakers"],
+  ["Microphone Array (Realtek(R) Audio)", "mic", "deskmic"],
+] as const) {
+  if (guessIcon(name, kind) !== icon) throw new Error(`${name}: ${guessIcon(name, kind)}, expected ${icon}`);
+}
+if (iconOf({ name: "Speakers (Realtek(R) Audio)", icon: "laptop" }, "output") !== "laptop") throw new Error("a picked icon wins over the guess");
+if (iconOf({ name: "Speakers (Realtek(R) Audio)", icon: "toaster" }, "output") !== "speakers") throw new Error("an unknown saved icon counts as none");
+const devs = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `d${i + 1}` }));
+const ids = (r: { shown: { id: string }[]; more: number }) => `${r.shown.map((d) => d.id).join(",")}+${r.more}`;
+for (const [n, active, want] of [
+  [1, "d1", "d1+0"],
+  [4, "d4", "d1,d2,d3,d4+0"],
+  [5, "d2", "d1,d2,d3+2"],
+  [6, "d5", "d1,d2,d5+3"],
+  [6, null, "d1,d2,d3+3"],
+] as const) {
+  if (ids(railItems(devs(n), active)) !== want) throw new Error(`${n} devices, ${active} in use: ${ids(railItems(devs(n), active))}, expected ${want}`);
+}
+// The icon stays with a device Windows gives a new id, and comes back with a removed output.
+const reId = adoptRenamed([{ id: "old", name: "Headphones (7- Arctis Nova Pro Wireless)", icon: "speaker" as const }], [{ id: "new", name: "Headphones (8- Arctis Nova Pro Wireless)", channels: 2, sampleRate: 48000 }]);
+if (reId[0].id !== "new" || reId[0].icon !== "speaker") throw new Error(`icon after a new id: ${JSON.stringify(reId)}`);
+const iconed = { id: "a", name: "Speakers (Realtek(R) Audio)", icon: "laptop" as const };
+const dropped = changeOutputs([iconed], [], []);
+const back = changeOutputs([], [{ id: "a2", name: "Speakers (Realtek(R) Audio)" }], dropped.removed);
+if (back.outputs[0].icon !== "laptop") throw new Error(`a removed output keeps its icon: ${JSON.stringify(back)}`);
+console.log("device icons ok");

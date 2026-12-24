@@ -380,6 +380,13 @@ export function mockEngine(): EngineApi {
       { id: "wasapi:hdmi", name: "Odyssey G65B (NVIDIA High Definition Audio)", channels: 2, sampleRate: 48000, spatial: true },
       { id: "wasapi:rtk", name: "Speakers (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
       { id: "wasapi:arctis", name: "Headphones (Arctis Nova Pro Wireless)", channels: 2, sampleRate: 48000 },
+      ...(location.search.includes("many")
+        ? [
+            { id: "wasapi:scarlett", name: "Speakers (Focusrite USB Audio)", channels: 2, sampleRate: 48000 },
+            { id: "wasapi:airpods", name: "Headphones (AirPods Pro)", channels: 2, sampleRate: 48000 },
+            { id: "wasapi:bar", name: "Soundbar (Samsung HW-Q60)", channels: 2, sampleRate: 48000 },
+          ]
+        : []),
       ...(location.search.includes("nocable") ? [] : [{ id: "wasapi:cable", name: "FreeSeries Mic Feed - do not pick (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 }]),
     ],
     snapshot: async () => state,

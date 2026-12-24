@@ -7,6 +7,9 @@ Pick what you listen on and start audio.
 - `start-add` adds outputs in order of preference.
 - `start-run` starts audio; the sidebar says "Playing on <device>".
 - `start-restore` comes back playing after a reload.
+- `rail-output` switches the output from its icon in the sidebar; the page stays and the icons keep their order.
+- `rail-more` adds six outputs (`?many`), opens "+3", picks one there, then shows the three that only `?many` lists as offline.
+- `device-icon` picks another icon in Devices; the sidebar shows it, also after a reload.
 
 ## How to get to it (user POV)
 
