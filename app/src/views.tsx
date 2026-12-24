@@ -2437,6 +2437,8 @@ function compressorSliders(c: Compressor, onChange: (c: Compressor) => void, voi
   const [boost, ...advanced] = [COMPRESSOR_SLIDERS[4], ...COMPRESSOR_SLIDERS.slice(0, 4)].map(number);
   return { main: [softenSlider, boost], advanced };
 }
+/** An Advanced that opens past the window's edge comes into view, so its sliders aren't below the fold. */
+const showOpened = (e: React.SyntheticEvent<HTMLDetailsElement>) => void (e.currentTarget.open && e.currentTarget.scrollIntoView({ block: "nearest" }));
 /** "Advanced (changed)" when the threshold and ratio are no step of "Soften loud sounds", or Reaction or Recovery isn't at its default, so a hidden setting doesn't surprise. */
 const advancedTitle = (c: Compressor) => `Advanced${!softenAt(c).exact || c.attackMs !== DEFAULT_COMPRESSOR.attackMs || c.releaseMs !== DEFAULT_COMPRESSOR.releaseMs ? " (changed)" : ""}`;
 /** Whole dB with its sign: "+5 dB", "−6 dB", "0 dB". */
@@ -2623,7 +2625,7 @@ function CompressorStrip(p: { settings: Compressor; playing: boolean; reduction(
       {settings.on && (
         <>
           <div className="compressor-sliders">{sliders.main.map(cell)}</div>
-          <details className="fold compressor-advanced">
+          <details className="fold compressor-advanced" onToggle={showOpened}>
             <summary>{advancedTitle(settings)}</summary>
             <div className="compressor-sliders compressor-sliders-four">{sliders.advanced.map(cell)}</div>
           </details>
@@ -3108,7 +3110,7 @@ export function Mic(p: {
                   <EffectRow key={slider.title} {...slider} />
                 ))}
                 <li>
-                  <details className="fold row-fold">
+                  <details className="fold row-fold" onToggle={showOpened}>
                     <summary>{advancedTitle(compressor)}</summary>
                     <ul className="fold-rows">
                       {sliders.advanced.map((slider) => (
