@@ -393,6 +393,14 @@ export function BlindTest(p: {
   );
 }
 
+const GRAPH_HELP: [string, string][] = [
+  ["Add", "Double-click empty space"],
+  ["Move", "Drag"],
+  ["Width", "Scroll over a point"],
+  ["Type", "Right-click a point"],
+  ["Remove", "Double-click a point"],
+];
+
 export function Equalizer(p: {
   preset: Preset;
   /** The headphone correction under this sound preset, drawn for reference. Not editable here. */
@@ -436,6 +444,8 @@ export function Equalizer(p: {
     return () => document.removeEventListener("keydown", key);
   }, []);
   const [selected, setSelected] = useState<number | null>(null);
+  // The table waits under a closed Advanced: closed on every start, never saved, and a point picked on the graph doesn't open it.
+  const [advanced, setAdvanced] = useState(false);
   const { shown, morphing } = useMorph(preset, p.morphKey);
   useEffect(() => setSelected(null), [p.morphKey]);
 
@@ -464,7 +474,7 @@ export function Equalizer(p: {
     const [left, right] = [th.offsetLeft - 14, th.offsetLeft + th.offsetWidth + 14];
     if (left < at.scrollLeft) at.scrollLeft = left;
     else if (right > at.scrollLeft + at.clientWidth) at.scrollLeft = right - at.clientWidth;
-  }, [selected]);
+  }, [selected, advanced]);
 
   const col = (i: number) => (selected === i ? "is-selected" : undefined);
   const cell = (i: number, what: string, value: number, min: number, max: number, step: number, format: (v: number) => string, set: (v: number) => void) => (
@@ -476,6 +486,7 @@ export function Equalizer(p: {
 
   return (
     <div className="eq" style={{ "--accent-channel": p.accent } as React.CSSProperties}>
+      <div className="eq-card">
       <div className="eq-stage">
         <EqGraph
           preset={morphing ? shown : preset}
@@ -500,6 +511,111 @@ export function Equalizer(p: {
             )}
           </p>
         )}
+      </div>
+
+      <div className="eq-foot">
+        <details
+          className="fold eq-advanced"
+          open={advanced}
+          onToggle={(e) => {
+            setAdvanced(e.currentTarget.open);
+            showOpened(e);
+          }}
+        >
+          <summary>
+            Advanced
+            {!advanced && preset.preampDb !== 0 && (
+              <span className="eq-preamp" title="Turns everything down (or up) before the bands">
+                Preamp {formatDb(preset.preampDb)}
+              </span>
+            )}
+          </summary>
+          <div className="bands">
+            <div className="bands-scroll" hidden={empty} ref={columns}>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="row" className="cap">Band</th>
+                  {preset.bands.map((_, i) => (
+                    <th key={i} scope="col" className={col(i)}>
+                      <span className="band-head">
+                        <button className="band-pick" onClick={() => setSelected(i)} aria-pressed={selected === i} aria-label={`Select band ${i + 1}`}>
+                          {i + 1}
+                        </button>
+                        <button className="icon-button is-danger" onClick={() => remove(i)} aria-label={`Remove band ${i + 1}`} title="Remove band">
+                          <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
+                        </button>
+                      </span>
+                    </th>
+                  ))}
+                  <th className="bands-spacer" aria-hidden="true" />
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row" className="cap">Type</th>
+                  {preset.bands.map((b, i) => (
+                    <td key={i} className={col(i)}>
+                      <select className="cell" value={b.kind} aria-label={`Band ${i + 1} type`} onFocus={() => setSelected(i)} onChange={(e) => setBand(i, { ...b, kind: e.target.value as Kind })}>
+                        {KINDS.map((k) => (
+                          <option key={k.kind} value={k.kind}>
+                            {k.label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  ))}
+                  <td className="bands-spacer" />
+                </tr>
+                <tr>
+                  <th scope="row" className="cap">Freq</th>
+                  {preset.bands.map((b, i) => cell(i, "frequency", b.fc, F_MIN, F_MAX, 1, formatHz, (fc) => setBand(i, { ...b, fc })))}
+                  <td className="bands-spacer" />
+                </tr>
+                <tr>
+                  <th scope="row" className="cap">Gain</th>
+                  {preset.bands.map((b, i) => cell(i, "gain", b.gainDb, -DB_RANGE, DB_RANGE, 0.1, formatDb, (gainDb) => setBand(i, { ...b, gainDb })))}
+                  <td className="bands-spacer" />
+                </tr>
+                <tr>
+                  <th scope="row" className="cap" title="How narrow the band is: higher touches less around it">Q</th>
+                  {preset.bands.map((b, i) => cell(i, "width (Q)", b.q, 0.1, 10, 0.01, (q) => q.toFixed(2), (q) => setBand(i, { ...b, q })))}
+                  <td className="bands-spacer" />
+                </tr>
+              </tbody>
+            </table>
+            </div>
+            {/* Outside the scrolling columns: these are about the whole curve and stay in reach with ten bands. */}
+            <div className="bands-side">
+              <div className="bands-actions">
+              <button className="button" onClick={() => add({ kind: "peak", fc: emptiestFrequency(preset.bands), gainDb: 0, q: 1.41 })}>
+                Add band
+              </button>
+              </div>
+              <div className="bands-preamp">
+                <span className="cap" title="Turns everything down (or up) before the bands">Preamp</span>
+                <NumberCell label="Preamp" title="Turns everything down (or up) before the bands" value={preset.preampDb} min={-DB_RANGE} max={DB_RANGE} step={0.1} format={formatDb} onChange={(preampDb) => onPreset({ ...preset, preampDb })} />
+              </div>
+            </div>
+          </div>
+        </details>
+        {/* Outside the fold: both stay in reach whether it is open or not. */}
+        <div className="eq-foot-actions">
+          <InfoTip label="How to use the graph">
+            <ul className="info-rows eq-info">
+              {GRAPH_HELP.map(([what, how]) => (
+                <li key={what}>
+                  <b>{what}</b>
+                  <span>{how}</span>
+                </li>
+              ))}
+            </ul>
+          </InfoTip>
+          <button className="button" disabled={!p.onUndo} onClick={() => p.onUndo?.()} title="Undo the last change (Ctrl+Z)">
+            Undo
+          </button>
+        </div>
+      </div>
       </div>
 
       {/* Always takes its row, so the graph doesn't resize under the pointer mid-drag. */}
@@ -536,79 +652,7 @@ export function Equalizer(p: {
         )}
       </div>
 
-      <div className="bands">
-        <div className="bands-scroll" hidden={empty} ref={columns}>
-        <table>
-          <thead>
-            <tr>
-              <th scope="row" className="cap">Band</th>
-              {preset.bands.map((_, i) => (
-                <th key={i} scope="col" className={col(i)}>
-                  <span className="band-head">
-                    <button className="band-pick" onClick={() => setSelected(i)} aria-pressed={selected === i} aria-label={`Select band ${i + 1}`}>
-                      {i + 1}
-                    </button>
-                    <button className="icon-button is-danger" onClick={() => remove(i)} aria-label={`Remove band ${i + 1}`} title="Remove band">
-                      <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
-                    </button>
-                  </span>
-                </th>
-              ))}
-              <th className="bands-spacer" aria-hidden="true" />
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row" className="cap">Type</th>
-              {preset.bands.map((b, i) => (
-                <td key={i} className={col(i)}>
-                  <select className="cell" value={b.kind} aria-label={`Band ${i + 1} type`} onFocus={() => setSelected(i)} onChange={(e) => setBand(i, { ...b, kind: e.target.value as Kind })}>
-                    {KINDS.map((k) => (
-                      <option key={k.kind} value={k.kind}>
-                        {k.label}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-              ))}
-              <td className="bands-spacer" />
-            </tr>
-            <tr>
-              <th scope="row" className="cap">Freq</th>
-              {preset.bands.map((b, i) => cell(i, "frequency", b.fc, F_MIN, F_MAX, 1, formatHz, (fc) => setBand(i, { ...b, fc })))}
-              <td className="bands-spacer" />
-            </tr>
-            <tr>
-              <th scope="row" className="cap">Gain</th>
-              {preset.bands.map((b, i) => cell(i, "gain", b.gainDb, -DB_RANGE, DB_RANGE, 0.1, formatDb, (gainDb) => setBand(i, { ...b, gainDb })))}
-              <td className="bands-spacer" />
-            </tr>
-            <tr>
-              <th scope="row" className="cap" title="How narrow the band is: higher touches less around it">Q</th>
-              {preset.bands.map((b, i) => cell(i, "width (Q)", b.q, 0.1, 10, 0.01, (q) => q.toFixed(2), (q) => setBand(i, { ...b, q })))}
-              <td className="bands-spacer" />
-            </tr>
-          </tbody>
-        </table>
-        </div>
-        {/* Outside the scrolling columns: these are about the whole curve and stay in reach with ten bands. */}
-        <div className="bands-side">
-          <div className="bands-actions">
-          <button className="button" onClick={() => add({ kind: "peak", fc: emptiestFrequency(preset.bands), gainDb: 0, q: 1.41 })}>
-            Add band
-          </button>
-          <button className="button" disabled={!p.onUndo} onClick={() => p.onUndo?.()} title="Undo the last change (Ctrl+Z)">
-            Undo
-          </button>
-          </div>
-          <div className="bands-preamp">
-            <span className="cap" title="Turns everything down (or up) before the bands">Preamp</span>
-            <NumberCell label="Preamp" title="Turns everything down (or up) before the bands" value={preset.preampDb} min={-DB_RANGE} max={DB_RANGE} step={0.1} format={formatDb} onChange={(preampDb) => onPreset({ ...preset, preampDb })} />
-          </div>
-        </div>
-      </div>
       {p.compressor && <CompressorStrip {...p.compressor} />}
-      {!empty && <p className="hint eq-help">Drag a point to move a band, scroll over it to change its width, double-click it to remove it. Double-click empty space to add one there. Arrow keys move the point you picked, Delete removes it, Ctrl+Z undoes.</p>}
     </div>
   );
 }

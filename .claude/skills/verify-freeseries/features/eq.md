@@ -8,6 +8,8 @@ Load a preset into a channel, and switch the EQ off for every channel.
 - `preset-keep` keeps it after a reload.
 - `eq-off` bypasses every channel and says so in the sidebar.
 - `eq-undo`: Ctrl+Z and the Undo button (journey `undo`). `eq-typing`: values typed into the band table (journey `typing`).
+- `eq-graph` (issue #23): the graph alone does everything with Advanced shut: add, drag, width by wheel, type and Remove by right-click, Undo; the table opened afterwards holds the same values (`eq-graph-only`, `mic-eq-graph-only`). The right-click menu by mouse and by keyboard only (`graph-menu`, `graph-menu-keys`, `graph-menu-mic`). The wheel over a point leaves the page where it is, off a point it scrolls it (`graph-wheel-mic`).
+- `eq-footer`: Advanced closed with "Preamp …" beside it, the "i", no second Undo in the table, "Lower preamp" working while closed (`eq-footer`, `mic-eq-footer`). Ten bands: the point picked before opening is the column in view (`eq-ten`, `mic-eq-ten`).
 - `preset-safety`: replacing and deleting a preset say so and can be undone. `preset-own`: saving an edit back, and a long name.
 - `psense-retired`: settings that used the retired PSense presets keep the curve as an unsaved one and lose the rule (issue #18).
 
@@ -24,5 +26,8 @@ Preconditions: audio started (the journeys do this first).
 - `journeys eq-off`: `EQ off`, expects "Playing, EQ off" and the channel's "EQ off", then back on.
 
 ## Gotchas
+
+- The band table sits in a closed "Advanced": click `.eq-advanced summary` before clicking into it. `value` reads a field even while it is shut.
+- `dblclick` and `wheel` are real CDP input. A synthetic `WheelEvent` never scrolls the page, so it cannot show the wheel bug.
 
 - With one virtual device the channel is called "Everything". It is "Game" once Media exists.
