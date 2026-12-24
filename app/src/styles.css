@@ -1495,9 +1495,6 @@ select.cell {
   max-width: 720px;
 }
 
-.page > .mic-top,
-.page > .mic-effects,
-.page > .eq,
 .page-wide > * {
   max-width: 1040px;
 }
@@ -1548,6 +1545,12 @@ select.cell {
 .row-short {
   min-height: 36px;
   padding: 4px 0;
+}
+
+/* A setting's name and line may wrap; they are never cut. (Device names in a list still are.) */
+label.row > .row-title,
+li.row > .row-title:has(> small) {
+  white-space: normal;
 }
 
 .row-title small {
@@ -1603,7 +1606,7 @@ select.cell {
 }
 
 .row output {
-  min-width: 4.5em;
+  min-width: 5.5em; /* "−300 cents" and "−13 dBFS": every value column the same width, so the sliders above each other line up */
   text-align: right;
 }
 
@@ -2310,59 +2313,30 @@ select.cell {
   display: none;
 }
 
-/* Mic: settings on the left, the outgoing level on the right, its EQ below. */
-
-.mic-top {
+/* Mic: one column like Settings. The level meter takes a slider's place in its row, so they line up. */
+.level-meter {
+  flex: none;
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 16px;
-  align-items: start;
+  gap: 2px;
+  width: 200px;
 }
 
-/* Pitch and compressor: two short panels beside each other, each as tall as what is switched on. */
-.mic-effects {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-  margin-top: 18px;
-}
-
-.mic-top .row-title,
-.mic-effects .row-title {
-  white-space: normal;
-}
-
-.mic-top .row input[type="range"] {
-  width: 140px;
-}
-
-.mic-effects .row input[type="range"] {
-  width: 120px;
-}
-
-.mic-level {
-  display: grid;
-  gap: 14px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  background: var(--surface);
-}
-
-.mic-level-head {
+/* A section heading with its Reset on the right: as tall with the button as without, so switching moves nothing. */
+.section-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+  margin: 28px 0 10px;
 }
 
-.mic-level-head b {
-  font-size: 22px;
-  font-weight: 400;
-}
-
-.mic-level .hint {
+.page .section-head h2 {
   margin: 0;
+}
+
+.notice-below {
+  margin-top: 10px;
 }
 
 .meter-wide {
@@ -2529,14 +2503,6 @@ select.cell {
     background-position: right 3px center;
   }
 
-  .mic-top {
-    grid-template-columns: minmax(0, 9fr) minmax(0, 5fr);
-  }
-
-  .mic-top .row input[type="range"],
-  .mic-effects .row input[type="range"] {
-    width: 96px;
-  }
 }
 
 @media (max-height: 660px) {

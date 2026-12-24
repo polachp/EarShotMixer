@@ -25,10 +25,10 @@ export const journeys = {
   mic: [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]",
     "see .toolbar-switch::Live in FreeSeries Mic", "shot mic-live"],
   // Pitch and compressor open their sliders when switched on, and both survive a restart.
-  "mic-effects": [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in FreeSeries Mic", "gone .mic-effects input[type=range]",
-    "click .mic-effects section:nth-child(1) input[role=switch]", "see .mic-effects output::−50 cents", "click .mic-effects section:nth-child(2) input[role=switch]", "see .mic-effects output::4:1", "see .mic-effects small::turning down by",
-    "shot mic-effects", "click .mic-effects section:nth-child(1) input[type=range]", "key ArrowRight", "key ArrowRight", "key ArrowRight", "see .mic-effects output::+", "hover .mic-effects section:nth-child(2) li:last-child", "shot mic-effects-end",
-    "go /", "click button.nav::Mic", "see .mic-effects output::+", "see .mic-effects output::4:1", "click .mic-effects section:nth-child(1) input[role=switch]", "gone .mic-effects section:nth-child(1) output"],
+  "mic-effects": [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in FreeSeries Mic", "gone .mic-effect input[type=range]",
+    "click section[aria-label=Pitch] input[role=switch]", "see .mic-effect output::−50 cents", "click section[aria-label=\"Even out volume\"] input[role=switch]", "see .mic-effect output::4:1", "see .mic-effect small::turning down by",
+    "shot mic-effects", "click section[aria-label=Pitch] input[type=range]", "key ArrowRight", "key ArrowRight", "key ArrowRight", "see .mic-effect output::+", "hover section[aria-label=\"Even out volume\"] li:last-child", "shot mic-effects-end",
+    "go /", "click button.nav::Mic", "see .mic-effect output::+", "see .mic-effect output::4:1", "click section[aria-label=Pitch] input[role=switch]", "gone section[aria-label=Pitch] output"],
   // One per channel: set on Game, it must not show up on Chat, and it survives a preset and a restart.
   compressor: ["go /?media&chat", ...playing.slice(1), "click button.nav::Game", "gone .compressor-sliders", "shot compressor-off", "click .compressor input[role=switch]", "see .compressor-sliders output::4:1", "see .compressor small::Turning down by",
     "click .compressor-sliders label:nth-child(3) input", "key ArrowRight", "see .compressor-sliders label:nth-child(3) output::+5.5 dB", "inview .compressor", "shot compressor-on",
@@ -97,7 +97,7 @@ export const journeys = {
   muted: [...playing, "click button[aria-label=\"Mute Everything\"]", "see button.nav::Muted", "click button.nav::Everything", "see .eq-notice::is muted", "shot muted", "click .eq-notice button::Unmute it", "gone .eq-notice .notice"],
   // The mic is live whether or not anything plays: "Stopped" alone read as "nobody hears me".
   "mic-alone": ["go /", "click button.nav::Mic", "click button.link::Add", "see input[role=switch]:disabled", "click input[aria-label=\"Mic on\"]", "see button.status::Mic live", "see button.status::Playback stopped", "shot mic-alone",
-    "click input[aria-label=\"Mic on\"]", "see .mic-level .hint::hear silence", "gone button.status::Mic live"],
+    "click input[aria-label=\"Mic on\"]", "see .mic-hint::hear silence", "gone button.status::Mic live"],
   // The voice setup on the mock: window.mockVoice holds the voice at a level per take. 3 + 6 + 6 + 6 + 4 s of listening.
   // -80 / -45 / -25 / -12 is the first worked example in issue #6: 39 dB, 3.7:1, +10 dB makeup, +12 dB mic volume, and too quiet a voice for more.
   "mic-setup": [...micOn, "click button::Tune to my voice", "see .voice-setup::Stay silent", "inview .voice-setup button::Start", "shot mic-setup-start",
@@ -105,10 +105,10 @@ export const journeys = {
     "see .voice-setup::Whisper", "call window.mockVoice(-45)", "click .voice-setup button::Go", "wait 1500", "shot mic-setup-listening", "wait 4800",
     "see .voice-setup::Talk as you normally do", "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 6300",
     "see .voice-setup::Raise your voice", "call window.mockVoice(-12)", "click .voice-setup button::Go", "wait 6300",
-    "see .voice-setup::Talk normally again", "see .mic-top output::+12.0 dB", "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 4300",
+    "see .voice-setup::Talk normally again", "see [aria-label=\"Your voice\"] output::+12.0 dB", "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 4300",
     "see .voice-setup output::39 dB", "see .voice-setup output::3.7:1", "see .voice-setup output::+10.0 dB", "see .voice-setup output::+12.0 dB", "see .voice-setup .notice::Your voice is quiet", "inview .voice-setup button::Keep", "shot mic-setup-result",
-    "click .voice-setup button::Keep", "gone .voice-setup", "see .mic-effects output::3.7:1", "see .mic-effects output::+10.0 dB",
-    "go /", "click button.nav::Mic", "see .mic-effects output::3.7:1", "see .mic-top output::+12.0 dB"],
+    "click .voice-setup button::Keep", "gone .voice-setup", "see .mic-effect output::3.7:1", "see .mic-effect output::+10.0 dB",
+    "go /", "click button.nav::Mic", "see .mic-effect output::3.7:1", "see [aria-label=\"Your voice\"] output::+12.0 dB"],
   // Nobody heard in the whisper take is said and repeated; Escape after the new settings went on puts back the old ones.
   "mic-setup-cancel": [...micOn, "click button::Tune to my voice",
     "call window.mockVoice(-80)", "click .voice-setup button::Start", "wait 3300",
@@ -116,8 +116,8 @@ export const journeys = {
     "call window.mockVoice(-45)", "click .voice-setup button::Try again", "wait 6300",
     "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 6300",
     "call window.mockVoice(-12)", "click .voice-setup button::Go", "wait 6300",
-    "see .voice-setup::Talk normally again", "see .mic-top output::+12.0 dB", "key Escape", "gone .voice-setup",
-    "see .mic-top output::0.0 dB", "gone .mic-effects section:nth-child(2) output", "see button::Tune to my voice"],
+    "see .voice-setup::Talk normally again", "see [aria-label=\"Your voice\"] output::+12.0 dB", "key Escape", "gone .voice-setup",
+    "see [aria-label=\"Your voice\"] output::0.0 dB", "gone section[aria-label=\"Even out volume\"] output", "see button::Tune to my voice"],
   // Issue #3: a device's icon in the sidebar switches to it in one click; the page stays and the order of the icons doesn't change.
   "rail-output": [...playing, "see h2.toolbar-title::Mixer", "see [aria-label=Outputs] button:first-child[aria-label=\"Odyssey G65B\"][aria-pressed=true]",
     "click [aria-label=Outputs] button[aria-label=\"Realtek(R) Audio\"]", "see button.status::Realtek(R) Audio", "see [aria-label=Outputs] button[aria-label=\"Realtek(R) Audio\"][aria-pressed=true]",
@@ -140,18 +140,22 @@ export const journeys = {
     "click .compressor-sliders label:nth-child(3) input", "key ArrowRight", "see .compressor-sliders label:nth-child(3) output::+5.5 dB", "see button[aria-label=\"Reset Even out volume\"]:not(:disabled)", "shot reset-channel-changed",
     "click button[aria-label=\"Reset Even out volume\"]", "see .compressor-sliders label:nth-child(3) output::+6.0 dB", "see button[aria-label=\"Reset Even out volume\"]:disabled", "see .compressor input[role=switch]:checked", "see .compressor input:focus",
     "click button.nav::Chat", "see .compressor-sliders label:nth-child(2) output::3.3:1", "go /?media&chat", "click button.nav::Game", "see .compressor-sliders label:nth-child(3) output::+6.0 dB", "click .compressor input[role=switch]", "gone button[aria-label=\"Reset Even out volume\"]", "shot reset-channel-off"],
-  "reset-mic": [...micOn, "click .mic-effects section:nth-child(1) input[role=switch]", "click .mic-effects section:nth-child(2) input[role=switch]", "see button[aria-label=\"Reset the pitch\"]:disabled",
-    "click .mic-effects section:nth-child(1) input[type=range]", "key ArrowRight", "see .mic-effects output::+", "click button[aria-label=\"Reset the pitch\"]", "see .mic-effects output::−50 cents", "see button[aria-label=\"Reset the pitch\"]:disabled",
-    "see .mic-effects section:nth-child(1) input[role=switch]:checked", "see .mic-effects section:nth-child(1) input:focus",
-    "click .mic-effects section:nth-child(2) li:nth-child(4) input", "key End", "see .mic-effects section:nth-child(2) li:nth-child(4) output::+10.0 dB", "shot reset-mic-changed",
-    "click button[aria-label=\"Reset Even out volume\"]", "see .mic-effects section:nth-child(2) li:nth-child(4) output::+6.0 dB", "see button[aria-label=\"Reset Even out volume\"]:disabled", "see .mic-effects section:nth-child(2) input[role=switch]:checked",
-    "see .mic-top output::0.0 dB", "go /", "click button.nav::Mic", "see .mic-effects output::−50 cents", "see .mic-effects section:nth-child(2) li:nth-child(4) output::+6.0 dB"],
+  "reset-mic": [...micOn, "click section[aria-label=Pitch] input[role=switch]", "click section[aria-label=\"Even out volume\"] input[role=switch]", "see button[aria-label=\"Reset the pitch\"]:disabled",
+    "click section[aria-label=Pitch] input[type=range]", "key ArrowRight", "see .mic-effect output::+", "click button[aria-label=\"Reset the pitch\"]", "see .mic-effect output::−50 cents", "see button[aria-label=\"Reset the pitch\"]:disabled",
+    "see section[aria-label=Pitch] input[role=switch]:checked", "see section[aria-label=Pitch] input:focus",
+    "click section[aria-label=\"Even out volume\"] li:nth-child(5) input", "key End", "see section[aria-label=\"Even out volume\"] li:nth-child(5) output::+10.0 dB", "shot reset-mic-changed",
+    "click button[aria-label=\"Reset Even out volume\"]", "see section[aria-label=\"Even out volume\"] li:nth-child(5) output::+6.0 dB", "see button[aria-label=\"Reset Even out volume\"]:disabled", "see section[aria-label=\"Even out volume\"] input[role=switch]:checked",
+    "see [aria-label=\"Your voice\"] output::0.0 dB", "go /", "click button.nav::Mic", "see .mic-effect output::−50 cents", "see section[aria-label=\"Even out volume\"] li:nth-child(5) output::+6.0 dB"],
   // Issue #8: Reaction and Recovery wait in a closed "Advanced", which says "(changed)" once one is moved, stays open while it is, and Reset puts it back.
   "advanced-channel": ["go /?media&chat", ...playing.slice(1), "click button.nav::Game", "click .compressor input[role=switch]", "see .compressor-advanced:not([open])", "see .compressor-advanced summary::Advanced",
     "gone .compressor-advanced summary::(changed)", "click .compressor-advanced summary", "click .compressor-advanced label:nth-child(1) input", "key End", "see .compressor-advanced label:nth-child(1) output::100 ms",
     "see .compressor-advanced[open] summary::Advanced (changed)", "inview .compressor-advanced", "shot advanced-channel", "click button[aria-label=\"Reset Even out volume\"]", "gone .compressor-advanced summary::(changed)", "see .compressor-advanced label:nth-child(1) output::5 ms"],
-  "advanced-mic": [...micOn, "click .mic-effects section:nth-child(2) input[role=switch]", "see .row-fold:not([open])", "click .row-fold summary", "click .row-fold li:nth-child(1) input", "key End",
+  "advanced-mic": [...micOn, "click section[aria-label=\"Even out volume\"] input[role=switch]", "see .row-fold:not([open])", "click .row-fold summary", "click .row-fold li:nth-child(1) input", "key End",
     "see .row-fold li:nth-child(1) output::100 ms", "see .row-fold[open] summary::Advanced (changed)", "inview .row-fold summary", "shot advanced-mic", "click button[aria-label=\"Reset Even out volume\"]", "gone .row-fold summary::(changed)"],
+  // Issue #9: the Mic page is one column; every panel has the same edges and every slider and the meter start and end in the same place, measured.
+  // Switching Pitch on shows its Reset on the heading's line without moving the panel.
+  "mic-column": [...micOn, "call document.body.dataset.top = String(document.querySelector('section[aria-label=Pitch] .group').getBoundingClientRect().top + document.querySelector('.page').scrollTop)", "click section[aria-label=Pitch] input[role=switch]", "see button[aria-label=\"Reset the pitch\"]", "call document.body.dataset.stayed = String(Math.abs(Number(document.body.dataset.top) - document.querySelector('section[aria-label=Pitch] .group').getBoundingClientRect().top - document.querySelector('.page').scrollTop) < 1)", "see body[data-stayed=true]",
+    "click section[aria-label=\"Even out volume\"] input[role=switch]", "click section[aria-label=\"Even out volume\"] .row-fold summary", "call (() => { const page = document.querySelector('.page'); const box = (e) => e.getBoundingClientRect(); const same = (rs) => rs.every((r) => Math.abs(r.left - rs[0].left) < 1 && Math.abs(r.right - rs[0].right) < 1); const panels = [...page.querySelectorAll(':scope > .group, :scope > section > .group')].map(box); const bars = [...page.querySelectorAll('.level-meter, .row input[type=range]')].map(box); document.body.dataset.aligned = panels.length >= 4 && bars.length >= 6 && same(panels) && same(bars) ? 'yes' : JSON.stringify({ panels: panels.map((r) => [r.left, r.right]), bars: bars.map((r) => [r.left, r.right]) }); })()", "see body[data-aligned=yes]", "shot mic-column"],
   "mic-nocable": ["go /?nocable", "click button.nav::Mic", "see button::Get VB-CABLE", "gone .toolbar-switch", "shot mic-nocable"],
   // Long pages have failed to scroll, and clicks have been swallowed, before.
   log: ["go /", "click button.nav::Settings", "click button.button::View log", "see h2.toolbar-title::Log", "shot log"],

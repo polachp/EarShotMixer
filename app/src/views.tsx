@@ -2790,7 +2790,7 @@ export function Mic(p: {
   }
   const broadcast = isBroadcast(mics.find((d) => d.id === p.inUse)?.name);
   return (
-    <div className="page page-wide">
+    <div className="page">
       <h2>You talk into</h2>
       {p.mic.list.length > 0 && (
         <DeviceOrder
@@ -2842,157 +2842,153 @@ export function Mic(p: {
       )}
 
       <h2>Your voice</h2>
-      <div className="mic-top">
+      <ul className="group" aria-label="Your voice">
+        <li className="row">
+          <span className="row-title">
+            Level
+            <small>Talk normally: the loudest parts should reach “Good”</small>
+          </span>
+          <span className="level-meter">
+            <span className="meter meter-wide" role="meter" aria-label="Mic level" aria-valuemin={METER_FLOOR_DB} aria-valuemax={0} aria-valuenow={Math.round(db)}>
+              <span className="meter-bar" style={{ clipPath: `inset(0 ${(db / METER_FLOOR_DB) * 100}% 0 0)` }} />
+            </span>
+            {/* Where the peaks of normal speech belong: -18 to -6 dBFS. */}
+            <span className="mic-target" aria-hidden="true">
+              <i>Good</i>
+            </span>
+          </span>
+          <output>{running ? (db <= METER_FLOOR_DB ? "Silent" : `${Math.round(db)} dBFS`.replace("-", "−")) : "Off"}</output>
+        </li>
+        <li>
+          <label className="row">
+            <span className="row-title">
+              Remove background noise
+              <small>{broadcast ? "NVIDIA Broadcast already does this" : "Fans, keys and room hum, gone between words"}</small>
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              disabled={broadcast}
+              value={broadcast ? 0 : p.mic.strength}
+              onChange={(e) => p.onMic({ ...p.mic, strength: e.target.valueAsNumber })}
+              onDoubleClick={() => p.onMic({ ...p.mic, strength: 1 })}
+              title="Double-click to reset (100 %)"
+            />
+            <output>{broadcast || p.mic.strength === 0 ? "Off" : `${Math.round(p.mic.strength * 100)} %`}</output>
+          </label>
+        </li>
+        <li>
+          <label className="row">
+            <span className="row-title">
+              Mic volume
+              <small>Use this, not Windows' slider</small>
+            </span>
+            <input
+              type="range"
+              min={-12}
+              max={12}
+              step={0.5}
+              value={p.mic.volumeDb}
+              onChange={(e) => p.onMic({ ...p.mic, volumeDb: e.target.valueAsNumber })}
+              onDoubleClick={() => p.onMic({ ...p.mic, volumeDb: 0 })}
+              title={`Double-click to reset (${formatDb(0)})`}
+            />
+            <output>{formatDb(p.mic.volumeDb)}</output>
+          </label>
+        </li>
+        <li>
+          <label className="row">
+            <span className="row-title">
+              Hear yourself
+              <small>{p.listenOn ? `On ${p.listenOn}, about 0.1 s late` : "Add your headphones in Devices first"}</small>
+            </span>
+            <input type="checkbox" role="switch" className="switch" checked={p.mic.monitor && !!p.listenOn} disabled={!p.listenOn} onChange={(e) => p.onMic({ ...p.mic, monitor: e.target.checked })} />
+          </label>
+        </li>
+      </ul>
+      {p.mic.on && p.status.error && <p className="notice notice-below">{p.status.error}</p>}
+      <p className="hint hint-below mic-hint">
+        {running ? (
+          <>
+            In Discord, Teams and your games, pick <strong>FreeSeries Mic</strong> as the microphone. “FreeSeries Mic Feed” is the cable's other end, not a microphone.
+          </>
+        ) : p.inUse ? (
+          "While this is off, apps that use FreeSeries Mic hear silence. Switch it on at the top, or pick your real microphone in the app."
+        ) : (
+          "Add the microphone you talk into first."
+        )}
+      </p>
+
+      <section className="mic-effect" data-reset-scope aria-label="Pitch">
+        {/* Reset on the heading's line, and the line as tall without it, so switching doesn't move the panel. */}
+        <div className="section-head">
+          <h2>Pitch</h2>
+          {pitch.on && <ResetButton label="Reset the pitch" disabled={pitch.cents === DEFAULT_PITCH.cents} onReset={() => setPitch({ cents: DEFAULT_PITCH.cents })} />}
+        </div>
         <ul className="group">
           <li>
             <label className="row">
               <span className="row-title">
-                Remove background noise
-                <small>{broadcast ? "NVIDIA Broadcast already does this" : "Fans, keys and room hum, gone between words"}</small>
+                Change your pitch
+                <small>Lower also sounds bigger. Adds about 10 ms</small>
               </span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                disabled={broadcast}
-                value={broadcast ? 0 : p.mic.strength}
-                onChange={(e) => p.onMic({ ...p.mic, strength: e.target.valueAsNumber })}
-                onDoubleClick={() => p.onMic({ ...p.mic, strength: 1 })}
-                title="Double-click to reset (100 %)"
-              />
-              <output>{broadcast || p.mic.strength === 0 ? "Off" : `${Math.round(p.mic.strength * 100)} %`}</output>
+              <input type="checkbox" role="switch" className="switch" checked={pitch.on} onChange={(e) => setPitch({ on: e.target.checked })} />
             </label>
           </li>
-          <li>
-            <label className="row">
-              <span className="row-title">
-                Mic volume
-                <small>Use this, not Windows' slider</small>
-              </span>
-              <input
-                type="range"
-                min={-12}
-                max={12}
-                step={0.5}
-                value={p.mic.volumeDb}
-                onChange={(e) => p.onMic({ ...p.mic, volumeDb: e.target.valueAsNumber })}
-                onDoubleClick={() => p.onMic({ ...p.mic, volumeDb: 0 })}
-                title={`Double-click to reset (${formatDb(0)})`}
-              />
-              <output>{formatDb(p.mic.volumeDb)}</output>
-            </label>
-          </li>
-          <li>
-            <label className="row">
-              <span className="row-title">
-                Hear yourself
-                <small>{p.listenOn ? `On ${p.listenOn}, about 0.1 s late` : "Add your headphones in Devices first"}</small>
-              </span>
-              <input type="checkbox" role="switch" className="switch" checked={p.mic.monitor && !!p.listenOn} disabled={!p.listenOn} onChange={(e) => p.onMic({ ...p.mic, monitor: e.target.checked })} />
-            </label>
-          </li>
+          {pitch.on && <EffectRow title="Shift" value={pitch.cents} min={-300} max={300} step={5} reset={DEFAULT_PITCH.cents} format={formatCents} onChange={(v) => setPitch({ cents: v })} />}
         </ul>
+      </section>
 
-        <section className="mic-level" aria-label="Your voice">
-          <div className="mic-level-head">
-            <span className="cap">Level</span>
-            <b>{running ? (db <= METER_FLOOR_DB ? "Silent" : `${Math.round(db)} dBFS`) : "Off"}</b>
-          </div>
-          <span className="meter meter-wide" role="meter" aria-label="Mic level" aria-valuemin={METER_FLOOR_DB} aria-valuemax={0} aria-valuenow={Math.round(db)}>
-            <span className="meter-bar" style={{ clipPath: `inset(0 ${(db / METER_FLOOR_DB) * 100}% 0 0)` }} />
-          </span>
-          {/* Where the peaks of normal speech belong: -18 to -6 dBFS. */}
-          <span className="mic-target" aria-hidden="true">
-            <i>Good</i>
-          </span>
-          <p className="hint">
-            {running ? (
-              <>
-                Talk as you normally do: the loudest parts should reach “Good”. In Discord, Teams and your games, pick <strong>FreeSeries Mic</strong> as the microphone. “FreeSeries Mic Feed” is the cable's other end, not a microphone.
-              </>
-            ) : p.inUse ? (
-              "While this is off, apps that use FreeSeries Mic hear silence. Switch it on at the top, or pick your real microphone in the app."
-            ) : (
-              "Add the microphone you talk into first."
-            )}
-          </p>
-          {p.mic.on && p.status.error && <p className="notice">{p.status.error}</p>}
-        </section>
-      </div>
-
-      <div className="mic-effects">
-        <section data-reset-scope>
-          <h2>Pitch</h2>
+      <section className="mic-effect" data-reset-scope aria-label={EVEN_OUT}>
+        <div className="section-head">
+          <h2>{EVEN_OUT}</h2>
+          {compressor.on && !settingUp && <ResetButton label={`Reset ${EVEN_OUT}`} disabled={compressorAtDefaults(compressor)} onReset={() => p.onMic({ ...p.mic, compressor: resetCompressor(compressor) })} />}
+        </div>
+        {settingUp ? (
+          <VoiceSetup mic={p.mic} inputLevel={p.inputLevel} outputTap={outputTap} onMic={p.onMic} onClose={() => setSettingUp(false)} />
+        ) : (
           <ul className="group">
+            <li className="row">
+              <span className="row-title">
+                Set it by your voice
+                <small>From four short takes of your voice</small>
+              </span>
+              {/* Works with the compressor off too: the setup switches it on. */}
+              <button className="button button-primary" disabled={!running} onClick={() => setSettingUp(true)} title={running ? "Sensitivity, strength, boost and mic volume, from four short takes of your voice" : "Switch the mic on first"}>
+                Tune to my voice
+              </button>
+            </li>
             <li>
               <label className="row">
                 <span className="row-title">
-                  Change your pitch
-                  <small>Lower also sounds bigger. Adds about 10 ms</small>
+                  Quiet parts louder, loud parts softer
+                  <small>{!compressor.on ? "Compressor" : running ? `Compressor, turning down by ${Math.round(reduction)} dB` : "Compressor, works while the mic is on"}</small>
                 </span>
-                <input type="checkbox" role="switch" className="switch" checked={pitch.on} onChange={(e) => setPitch({ on: e.target.checked })} />
+                <input type="checkbox" role="switch" className="switch" checked={compressor.on} onChange={(e) => setCompressor({ on: e.target.checked })} />
               </label>
             </li>
-            {pitch.on && (
-              <EffectRow title="Shift" value={pitch.cents} min={-300} max={300} step={5} reset={DEFAULT_PITCH.cents} format={formatCents} onChange={(v) => setPitch({ cents: v })} />
+            {compressor.on && (
+              <>
+                {MAIN_SLIDERS.map(({ key, ...slider }) => (
+                  <EffectRow key={key} {...slider} value={compressor[key]} reset={DEFAULT_COMPRESSOR[key]} onChange={(v) => setCompressor({ [key]: v })} />
+                ))}
+                <li>
+                  <details className="fold row-fold">
+                    <summary>{advancedTitle(compressor)}</summary>
+                    <ul className="fold-rows">
+                      {ADVANCED_SLIDERS.map(({ key, ...slider }) => (
+                        <EffectRow key={key} {...slider} value={compressor[key]} reset={DEFAULT_COMPRESSOR[key]} onChange={(v) => setCompressor({ [key]: v })} />
+                      ))}
+                    </ul>
+                  </details>
+                </li>
+              </>
             )}
           </ul>
-          {pitch.on && (
-            <div className="actions actions-tight">
-              <ResetButton label="Reset the pitch" disabled={pitch.cents === DEFAULT_PITCH.cents} onReset={() => setPitch({ cents: DEFAULT_PITCH.cents })} />
-            </div>
-          )}
-        </section>
-        <section data-reset-scope aria-label={EVEN_OUT}>
-          <h2>{EVEN_OUT}</h2>
-          {settingUp ? (
-            <VoiceSetup mic={p.mic} inputLevel={p.inputLevel} outputTap={outputTap} onMic={p.onMic} onClose={() => setSettingUp(false)} />
-          ) : (
-            <>
-              {/* Works with the compressor off too: the setup switches it on. */}
-              <div className="actions actions-lead">
-                <button className="button button-primary" disabled={!running} onClick={() => setSettingUp(true)} title={running ? "Sensitivity, strength, boost and mic volume, from four short takes of your voice" : "Switch the mic on first"}>
-                  Tune to my voice
-                </button>
-              </div>
-              <ul className="group">
-                <li>
-                  <label className="row">
-                    <span className="row-title">
-                      Quiet parts louder, loud parts softer
-                      <small>{!compressor.on ? "Compressor" : running ? `Compressor, turning down by ${Math.round(reduction)} dB` : "Compressor, works while the mic is on"}</small>
-                    </span>
-                    <input type="checkbox" role="switch" className="switch" checked={compressor.on} onChange={(e) => setCompressor({ on: e.target.checked })} />
-                  </label>
-                </li>
-                {compressor.on && (
-                  <>
-                    {MAIN_SLIDERS.map(({ key, ...slider }) => (
-                      <EffectRow key={key} {...slider} value={compressor[key]} reset={DEFAULT_COMPRESSOR[key]} onChange={(v) => setCompressor({ [key]: v })} />
-                    ))}
-                    <li>
-                      <details className="fold row-fold">
-                        <summary>{advancedTitle(compressor)}</summary>
-                        <ul className="fold-rows">
-                          {ADVANCED_SLIDERS.map(({ key, ...slider }) => (
-                            <EffectRow key={key} {...slider} value={compressor[key]} reset={DEFAULT_COMPRESSOR[key]} onChange={(v) => setCompressor({ [key]: v })} />
-                          ))}
-                        </ul>
-                      </details>
-                    </li>
-                  </>
-                )}
-              </ul>
-              {compressor.on && (
-                <div className="actions actions-tight">
-                  <ResetButton label={`Reset ${EVEN_OUT}`} disabled={compressorAtDefaults(compressor)} onReset={() => p.onMic({ ...p.mic, compressor: resetCompressor(compressor) })} />
-                </div>
-              )}
-            </>
-          )}
-        </section>
-      </div>
+        )}
+      </section>
 
       <h2>Mic EQ</h2>
       <Equalizer preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} morphKey="mic" spectrum={p.spectrum} onAnalysing={p.onAnalysing} onUndo={p.onUndoEq} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
