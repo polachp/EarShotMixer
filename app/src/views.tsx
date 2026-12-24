@@ -8,6 +8,8 @@ import type { ExtraChannel } from "./devices";
 import { EAR_BANDS, REFERENCE_DB, answer, earPreset, startEar } from "./eartest";
 import type { EarAnswer, EarPoint } from "./eartest";
 import { DEFAULT_COMPRESSOR, DEFAULT_PITCH, freeName, reservedName } from "./store";
+import { CLIP_DB, STEPS, correct, outOfOrder, quietLevel, toDb, tune, voiceLevel } from "./micsetup";
+import type { Levels, Tuned } from "./micsetup";
 import type { Correction, NamedPreset, SavedChannel, SavedMic, SavedOutput } from "./store";
 import type { ScreenMode, ScreenSettings } from "./screen";
 
@@ -2258,6 +2260,216 @@ function CompressorStrip(p: { settings: Compressor; playing: boolean; reduction(
   );
 }
 
+/**
+ * Sets the mic's compressor from the person's own voice (micsetup.ts does the arithmetic). Each take
+ * starts on a button. Nothing changes until the four takes are in; from then on, closing it any way
+ * but Keep (Put back, Escape, leaving the page, the mic stopping or changing) puts back the compressor
+ * and the mic volume as they were when it opened. Noise removal, pitch and EQ are left as they are.
+ */
+function VoiceSetup(p: {
+  mic: SavedMic;
+  inputLevel(): Promise<number>;
+  /** The page's own poll of the outgoing level hands each reading here while set: two pollers would split the peaks. */
+  outputTap: { current: ((peak: number) => void) | null };
+  onMic(mic: SavedMic): void;
+  onClose(): void;
+}) {
+  const [step, setStep] = useState(0);
+  const [listening, setListening] = useState(false);
+  const [left, setLeft] = useState(0);
+  const [db, setDb] = useState(METER_FLOOR_DB);
+  const [message, setMessage] = useState<string | null>(null);
+  const [result, setResult] = useState<{ tuned: Tuned; makeupDb: number; volumeDb: number; talkOut: number; clipped: boolean } | null>(null);
+  const latest = useRef(p);
+  latest.current = p;
+  const original = useRef({ compressor: p.mic.compressor, volumeDb: p.mic.volumeDb });
+  const levels = useRef<Partial<Levels>>({});
+  const tuned = useRef<Tuned | null>(null);
+  const clipped = useRef(false);
+  const applied = useRef(false);
+  const kept = useRef(false);
+  const apply = (compressor: Compressor, volumeDb: number) => {
+    applied.current = true;
+    latest.current.onMic({ ...latest.current.mic, compressor, volumeDb });
+  };
+  // However it closes: unless kept, what it applied goes back. (StrictMode's extra cleanup comes before anything is applied.)
+  useEffect(
+    () => () => {
+      if (applied.current && !kept.current) latest.current.onMic({ ...latest.current.mic, ...original.current });
+    },
+    [],
+  );
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && latest.current.onClose();
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
+
+  // It opens under the fold of a short window and grows at the end: keep its buttons on screen.
+  const box = useRef<HTMLElement>(null);
+  useLayoutEffect(() => void box.current?.scrollIntoView({ block: "nearest" }), [step, message, result]);
+
+  const { take, say, line, seconds } = STEPS[step];
+  const finish = (samples: number[]) => {
+    setListening(false);
+    setDb(METER_FLOOR_DB);
+    const l = levels.current;
+    if (take === "quiet") {
+      l.quiet = quietLevel(samples);
+      return setStep(1);
+    }
+    const notHeard = (extra: string) => setMessage(`We didn't hear you. ${extra}`);
+    if (take === "check") {
+      const t = tuned.current!;
+      const talkOut = voiceLevel(samples, l.quiet! + t.compressor.makeupDb + t.volumeDb);
+      if (talkOut === null) return notHeard("Talk the way you did a moment ago, then try again.");
+      const fix = correct({ makeupDb: t.compressor.makeupDb, volumeDb: t.volumeDb, gainMaxDb: t.gainMaxDb }, talkOut);
+      const makeupDb = fix?.makeupDb ?? t.compressor.makeupDb;
+      const volumeDb = fix?.volumeDb ?? t.volumeDb;
+      if (fix) apply({ ...t.compressor, makeupDb }, volumeDb);
+      const moved = makeupDb + volumeDb - t.compressor.makeupDb - t.volumeDb;
+      return setResult({ tuned: t, makeupDb, volumeDb, talkOut: talkOut + moved, clipped: clipped.current });
+    }
+    const level = voiceLevel(samples, l.quiet!);
+    if (level === null)
+      return notHeard(
+        take === "whisper" && latest.current.mic.strength > 0
+          ? "Noise removal can take a whisper for noise: turn Remove background noise down a little, then try again."
+          : "Try again, a little closer to the microphone.",
+      );
+    l[take] = level;
+    if (take === "loud") clipped.current = Math.max(...samples) > CLIP_DB;
+    if (take !== "loud") return setStep(step + 1);
+    const wrong = outOfOrder(l as Levels);
+    if (wrong) {
+      setMessage(
+        wrong === "whisper"
+          ? "Your whisper came out nearly as loud as your normal voice. Whisper again, as softly as you would at night."
+          : "Your raised voice came out hardly louder than your normal one. Raise it again, as if calling across a room.",
+      );
+      return setStep(STEPS.findIndex((s) => s.take === wrong));
+    }
+    tuned.current = tune(l as Levels);
+    apply(tuned.current.compressor, tuned.current.volumeDb);
+    setStep(step + 1);
+  };
+  const done = useRef(finish);
+  done.current = finish;
+
+  useEffect(() => {
+    if (!listening) return;
+    const samples: number[] = [];
+    let over = false;
+    const heard = (peak: number) => {
+      if (over) return;
+      const level = toDb(peak);
+      samples.push(level);
+      setDb(Math.max(METER_FLOOR_DB, level));
+    };
+    const started = performance.now();
+    const output = take === "check";
+    if (output) latest.current.outputTap.current = heard;
+    const poll = output ? undefined : setInterval(() => latest.current.inputLevel().then(heard, () => {}), 50);
+    const tick = setInterval(() => {
+      const gone = (performance.now() - started) / 1000;
+      setLeft(Math.max(0, Math.ceil(seconds - gone)));
+      if (gone >= seconds && !over) {
+        over = true;
+        done.current(samples);
+      }
+    }, 100);
+    setLeft(seconds);
+    return () => {
+      over = true;
+      clearInterval(poll);
+      clearInterval(tick);
+      if (output) latest.current.outputTap.current = null;
+    };
+  }, [listening, take, seconds]);
+
+  if (result) {
+    const t = result.tuned;
+    const rows: [string, string][] = [
+      ["Sensitivity", `${-t.compressor.thresholdDb} dB`],
+      ["Ratio", `${t.compressor.ratio}:1`],
+      ["Makeup", formatDb(result.makeupDb)],
+      ["Mic volume", formatDb(result.volumeDb)],
+    ];
+    return (
+      <section ref={box} className="voice-setup" aria-label="Set it up for my voice" aria-live="polite">
+        <p className="cap">Your voice, measured</p>
+        <ul className="group">
+          {rows.map(([title, value]) => (
+            <li key={title} className="row row-short">
+              <span className="row-title">{title}</span>
+              <output>{value}</output>
+            </li>
+          ))}
+        </ul>
+        <p className="hint">Your normal voice now peaks around {Math.round(result.talkOut)} dBFS. A whisper comes out a little quieter, a raised voice a little louder.</p>
+        {t.noisy && <p className="notice">Your room is noisy enough that lifting a whisper would lift the noise with it, so whispers stay quiet.</p>}
+        {result.clipped && <p className="notice">Your raised voice nearly clipped before FreeSeries got it. Turn the microphone down in Windows (Sound settings, your microphone, Input volume), then run this again.</p>}
+        <div className="actions actions-tight">
+          <button
+            className="button button-primary"
+            onClick={() => {
+              kept.current = true;
+              p.onClose();
+            }}
+          >
+            Keep
+          </button>
+          <button className="button" onClick={p.onClose}>
+            Put back
+          </button>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section ref={box} className="voice-setup" aria-label="Set it up for my voice" aria-live="polite">
+      <div className="voice-setup-head">
+        <p className="cap">
+          Step {step + 1} of {STEPS.length}
+        </p>
+        <div className="ear-progress" aria-hidden="true">
+          {STEPS.map((s, i) => (
+            <i key={s.take} className={i < step ? "is-done" : i === step ? "is-now" : ""} />
+          ))}
+        </div>
+      </div>
+      <p className="voice-setup-say">{say}</p>
+      {line && <p className="voice-setup-line">“{line}”</p>}
+      {take === "quiet" && !listening && <p className="hint">So FreeSeries hears your room on its own: fans, hum, whatever is always there.</p>}
+      {take === "check" && !listening && <p className="hint">The new settings are on. This checks how you come out, mic EQ and all.</p>}
+      <span className="meter meter-wide" role="meter" aria-label="Level now" aria-valuemin={METER_FLOOR_DB} aria-valuemax={0} aria-valuenow={Math.round(db)}>
+        <span className="meter-bar" style={{ clipPath: `inset(0 ${(db / METER_FLOOR_DB) * 100}% 0 0)` }} />
+      </span>
+      {message && !listening && <p className="notice">{message}</p>}
+      <div className="actions actions-tight">
+        {listening ? (
+          <span className="voice-setup-left" role="timer">
+            {left} s
+          </span>
+        ) : (
+          <button
+            className="button button-primary"
+            onClick={() => {
+              setMessage(null);
+              setListening(true);
+            }}
+          >
+            {message ? "Try again" : take === "quiet" ? "Start" : "Go"}
+          </button>
+        )}
+        <button className="button button-quiet" onClick={p.onClose} title="Esc">
+          Cancel
+        </button>
+      </div>
+    </section>
+  );
+}
+
 /** Where the voice goes: a real microphone, background noise removed, into VB-CABLE, which apps see as a microphone. */
 export function Mic(p: {
   mics: Device[];
@@ -2270,6 +2482,8 @@ export function Mic(p: {
   headsetAway: string | null;
   status: MicSnapshot;
   level(): Promise<number>;
+  /** The voice at the compressor's input since the last call, for the voice setup. */
+  inputLevel(): Promise<number>;
   /** How far the compressor turned the voice down since the last call, in dB. */
   reduction(): Promise<number>;
   onMic(mic: SavedMic): void;
@@ -2289,11 +2503,15 @@ export function Mic(p: {
   const available = mics.filter((d) => !p.mic.list.some((m) => m.id === d.id));
   const running = p.mic.on && p.status.running && !p.status.error;
   const [peak, setPeak] = useState(0);
+  const outputTap = useRef<((peak: number) => void) | null>(null);
   useEffect(() => {
     if (!running) return void setPeak(0);
-    const poll = setInterval(() => p.level().then((v) => setPeak((held) => Math.max(v, held * 0.8)), () => {}), 50);
+    const poll = setInterval(() => p.level().then((v) => (outputTap.current?.(v), setPeak((held) => Math.max(v, held * 0.8))), () => {}), 50);
     return () => clearInterval(poll);
   }, [p.level, running]);
+  // The voice setup ends (and puts back what it changed) when the mic stops or another one takes over.
+  const [settingUp, setSettingUp] = useState(false);
+  useEffect(() => setSettingUp(false), [running, p.inUse]);
   const db = Math.max(METER_FLOOR_DB, 20 * Math.log10(Math.max(peak, 1e-6)));
   const { pitch, compressor } = p.mic;
   const setPitch = (change: Partial<MicPitch>) => p.onMic({ ...p.mic, pitch: { ...pitch, ...change } });
@@ -2472,6 +2690,10 @@ export function Mic(p: {
         </section>
         <section>
           <h2>Compressor</h2>
+          {settingUp ? (
+            <VoiceSetup mic={p.mic} inputLevel={p.inputLevel} outputTap={outputTap} onMic={p.onMic} onClose={() => setSettingUp(false)} />
+          ) : (
+            <>
           <ul className="group">
             <li>
               <label className="row">
@@ -2490,6 +2712,13 @@ export function Mic(p: {
               </>
             )}
           </ul>
+          <div className="actions actions-tight">
+            <button className="button" disabled={!running} onClick={() => setSettingUp(true)} title={running ? "Sensitivity, ratio, makeup and mic volume, from four short takes of your voice" : "Switch the mic on first"}>
+              Set it up for my voice
+            </button>
+          </div>
+            </>
+          )}
         </section>
       </div>
 

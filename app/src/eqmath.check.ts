@@ -392,3 +392,65 @@ if (ear.band !== 3 || !ear.points[2].limited) throw new Error(`a band that never
 const fix = earPreset([{ hz: 63, deviationDb: 6, limited: false }, { hz: 4000, deviationDb: -0.5, limited: false }, { hz: 8000, deviationDb: -12, limited: false }]);
 if (fix.bands.length !== 2 || fix.bands[0].gainDb !== 6 || fix.bands[1].gainDb !== -6 || fix.preampDb > -5) throw new Error(`a dip is filled, a tiny one ignored, a big one capped, headroom kept: ${JSON.stringify(fix)}`);
 console.log("ear ok");
+
+// Setting the mic's compressor from the voice: the worked examples in issue #2 (0.5 dB), then levels
+// out of order, a noisy room and the limits.
+import { correct, curve as micCurve, outOfOrder, percentile, quietLevel, tune, voiceLevel } from "./micsetup.ts";
+const close = (actual: number, expected: number, what: string) => {
+  if (Math.abs(actual - expected) > 0.5) throw new Error(`${what}: got ${actual.toFixed(2)}, expected ${expected}`);
+};
+for (const [quiet, whisper, talk, loud, ratio, threshold, makeup, volume, outW, outN, outL] of [
+  [-80, -45, -25, -12, 3.7, -48, 24, 4.5, -18.5, -13.0, -9.5],
+  [-85, -38, -20, -8, 3.3, -41, 21.5, 0, -18.4, -13.0, -9.4],
+  [-80, -30, -22, -14, 1.8, -33, 14, 0, -17.5, -13.0, -8.5],
+  [-60, -45, -25, -10, 3.9, -25, 10, 0, -35.0, -15.6, -11.1],
+]) {
+  const t = tune({ quiet, whisper, talk, loud });
+  const row = `${quiet}/${whisper}/${talk}/${loud}`;
+  close(t.compressor.ratio, ratio, `${row} ratio`);
+  close(t.compressor.thresholdDb, threshold, `${row} threshold`);
+  close(t.compressor.makeupDb, makeup, `${row} makeup`);
+  close(t.volumeDb, volume, `${row} volume`);
+  if (t.compressor.makeupDb !== makeup || t.volumeDb !== volume) throw new Error(`${row}: makeup and volume exactly as in the issue, on the sliders' 0.5 dB steps: ${t.compressor.makeupDb}, ${t.volumeDb}`);
+  close(t.out.whisper, outW, `${row} whisper out`);
+  close(t.out.talk, outN, `${row} talk out`);
+  close(t.out.loud, outL, `${row} raised out`);
+  if (!t.compressor.on || t.compressor.attackMs !== 5 || t.compressor.releaseMs !== 120) throw new Error(`${row}: on, attack and release at their defaults: ${JSON.stringify(t.compressor)}`);
+  if (t.noisy !== (quiet === -60)) throw new Error(`${row}: only the noisy room says so`);
+}
+near(micCurve(-40, -24, 4), -40, "under the knee passes");
+near(micCurve(-8, -24, 4), -20, "16 dB over becomes 4");
+near(micCurve(-24, -24, 4), -24 - 0.75 * 9 / 12, "in the middle of the knee");
+// Out of order: say the whisper again when it is as loud as talk, the raised voice when it is not louder.
+if (outOfOrder({ quiet: -80, whisper: -27, talk: -25, loud: -12 }) !== "whisper") throw new Error("a whisper as loud as talk is repeated");
+if (outOfOrder({ quiet: -80, whisper: -45, talk: -25, loud: -23 }) !== "loud") throw new Error("a raised voice no louder than talk is repeated");
+if (outOfOrder({ quiet: -80, whisper: -45, talk: -25, loud: -12 }) !== null) throw new Error("levels in order pass");
+// Limits: a whisper as loud as a shout still gets 1.5:1, a huge spread at most 8:1; the noise caps the
+// gain at 36 dB, a room louder than -50 dBFS gets none, and the threshold stays between -60 and -6.
+const narrow = tune({ quiet: -90, whisper: -20, talk: -16, loud: -12 });
+if (narrow.compressor.ratio !== 1.5) throw new Error(`ratio floor: ${narrow.compressor.ratio}`);
+const wide = tune({ quiet: -100, whisper: -90, talk: -50, loud: -2 });
+if (wide.compressor.ratio !== 8 || wide.gainMaxDb !== 36 || wide.compressor.thresholdDb < -60) throw new Error(`ratio ceiling, gain ceiling, threshold floor: ${JSON.stringify(wide)}`);
+if (wide.compressor.makeupDb > 24 || wide.volumeDb > 12) throw new Error(`makeup and volume inside their sliders: ${JSON.stringify(wide)}`);
+const loudRoom = tune({ quiet: -45, whisper: -30, talk: -15, loud: -3 });
+if (loudRoom.gainMaxDb !== 0 || loudRoom.compressor.makeupDb !== 0 || loudRoom.volumeDb !== 0 || !loudRoom.noisy) throw new Error(`no lift in a loud room: ${JSON.stringify(loudRoom)}`);
+if (loudRoom.compressor.thresholdDb > -6) throw new Error(`threshold ceiling: ${loudRoom.compressor.thresholdDb}`);
+// Noise lifted never passes -50 dBFS.
+for (const quiet of [-90, -70, -60, -55]) {
+  const t = tune({ quiet, whisper: -45, talk: -30, loud: -15 });
+  if (quiet + t.compressor.makeupDb + t.volumeDb > -50 + 0.25) throw new Error(`${quiet}: noise lifted to ${quiet + t.compressor.makeupDb + t.volumeDb}`);
+}
+// Measuring: the silence's 90th percentile, a voice's 80th of what stands 6 dB over it, too little voice is nobody.
+near(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.9), 9, "nearest-rank percentile");
+near(quietLevel([-80, -79, -81, -60, -80, -80, -80, -80, -80, -80]), -79, "one click doesn't make the room loud");
+near(voiceLevel([...Array(20).fill(-80), ...Array.from({ length: 10 }, (_, i) => -30 + i)], -80)!, -23, "voice only: the 8th of 10");
+if (voiceLevel([...Array(30).fill(-80), ...Array(9).fill(-40)], -80) !== null) throw new Error("nine samples of voice are not enough");
+// The check step: inside -18 to -6 nothing moves; too quiet moves up by at most 6 dB and never past the gain the noise allows.
+if (correct({ makeupDb: 20, volumeDb: 0, gainMaxDb: 30 }, -12) !== null) throw new Error("talk in range is left alone");
+const up = correct({ makeupDb: 20, volumeDb: 0, gainMaxDb: 30 }, -25)!;
+if (up.makeupDb !== 24 || up.volumeDb !== 2) throw new Error(`6 dB up, makeup first: ${JSON.stringify(up)}`);
+const capped = correct({ makeupDb: 20, volumeDb: 0, gainMaxDb: 22 }, -25)!;
+if (capped.makeupDb + capped.volumeDb !== 22) throw new Error(`not past the noise's limit: ${JSON.stringify(capped)}`);
+const down = correct({ makeupDb: 3, volumeDb: 0, gainMaxDb: 30 }, -2)!;
+if (down.makeupDb !== 0 || down.volumeDb !== -3) throw new Error(`too loud comes down 6 dB, into the volume once makeup is 0: ${JSON.stringify(down)}`);
+console.log("mic setup ok");

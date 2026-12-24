@@ -315,3 +315,15 @@ Asked for by the user, with Rough Rider 3 and PitchProof as the examples. `src/e
 Measured offline, not on hardware: at -50 cents the pitch shifter reads 8.5 ms behind on average and 14.3 ms at most (`the_shift_stays_inside_its_delay` prints it), on top of the mic path's own delay. The compressor adds none. On synthetic Czech speech (espeak-ng, 93 Hz) shifts of -3 and -5 semitones landed within 0.03 of a semitone, and the compressor at its defaults brought the gap between the loudest and the quiet parts from 19 to 13 dB. Both together took about 40 microseconds per 10 ms frame in a release build on a cloud machine.
 
 Unproven: how either sounds on a real voice or in a game, and the delay through the real cable with the pitch on.
+
+## The mic compressor set from your voice (2026-12-24, issue #2)
+
+"Set it up for my voice" under the mic's compressor. Five takes, each started by a button: silence (3 s), a whisper, normal talk and a raised voice (6 s each), then normal talk again (4 s) with the new settings on. It sets Sensitivity, Ratio, Makeup and the mic volume; attack and release go back to 5 and 120 ms. Noise removal, pitch and EQ stay as they are. Keep saves it; Put back, Escape, leaving the page, the mic stopping or another mic taking over put back the compressor and the mic volume as they were.
+
+- The first four takes are measured at the compressor's input (`mic_input_level`): noise removed and pitch shifted, before the EQ and the volume, with the compressor's own detector (above 80 Hz). The compressor now runs its detector when off too; the sound is untouched (`the_input_is_measured_on_or_off`).
+- One sample per 50 ms. The silence is its 90th percentile; each voice the 80th percentile of the samples at least 6 dB over it. A whisper is recognised by level, not by RNNoise's voice probability.
+- The arithmetic is `app/src/micsetup.ts`, the formula from the issue as written: only the results are rounded to the sliders' steps. The issue's four worked examples are checks in `npm run check`, exactly to the 0.5 dB steps.
+- The check take reads the real output (`mic_level`, EQ and all) and moves talk into -18 to -6 dBFS once, by at most 6 dB and never past the gain the room's noise allows.
+- Refused and said: too few samples over the silence ("We didn't hear you", with advice to lower noise removal when it was the whisper), levels not 3 dB apart (that take again). Said with the result: the room's noise held the gain back, or the raised voice went over -1 dBFS before FreeSeries (lower the mic in Windows).
+
+Checked: the arithmetic, the measurement on a synthetic tone, the whole flow, a take nobody was heard in and Escape after the new settings went on, as journeys on the mock backend at 1040x700 and 860x600. Unproven: everything about a real voice. The targets (9 dB from whisper to raised voice, talk at -13 dBFS, noise at most -50 dBFS) are a first guess, not yet heard; they are constants at the top of `micsetup.ts`. Also unchecked: how much RNNoise and its gate take off a real whisper, and whether 50 ms peaks of a real voice give stable percentiles.
