@@ -2,7 +2,8 @@
 //! applies that channel's EQ and volume, mixes them, runs the output's EQ over the mix and plays
 //! the result on the target endpoint.
 
-use crate::engine::{AudioBackend, ChannelDsp, DeviceInfo, Dsp, Mix};
+use crate::denoise::{self, ChannelDenoise};
+use crate::engine::{AudioBackend, ChannelDsp, DeviceInfo, Dsp, Mix, CHAT};
 use crate::effects::Compressor;
 use crate::eq::{limit, Eq};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -319,6 +320,7 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
         let channel: Arc<ChannelDsp> = dsp.channel(&source.channel);
         let mut eq = Eq::new(&channel.eq.get(), rate as f64, out_ch);
         let mut compressor = Compressor::new(&channel.compressor.get(), rate as f32, out_ch);
+        let mut denoise: Option<Box<ChannelDenoise>> = (source.channel == CHAT && rate == denoise::RATE as usize).then(Box::default);
         let mut scratch: Vec<f32> = Vec::new();
         let shared = dsp.clone();
         let capture = from.build_input_stream(
@@ -326,7 +328,8 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
             move |data: &[f32], _: &_| {
                 join_pro_audio();
                 let now = started.elapsed().as_millis() as u64;
-                if now - last_packet_ms.load(Relaxed) >= SILENT_AFTER_MS {
+                let waking = now - last_packet_ms.load(Relaxed) >= SILENT_AFTER_MS;
+                if waking {
                     woke_ms.store(now, Relaxed);
                 }
                 last_packet_ms.store(now, Relaxed);
@@ -345,6 +348,10 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
                 let analysing = shared.analysing();
                 if analysing {
                     channel.tap(false, &scratch, out_ch, rate as f32);
+                }
+                // Before the compressor, as in `native.rs`.
+                if let Some(d) = denoise.as_mut() {
+                    d.process(&mut scratch, out_ch, channel.noise_removal(), waking);
                 }
                 channel.reduction.feed(&[compressor.process(&mut scratch)]);
                 if !shared.bypassed() {

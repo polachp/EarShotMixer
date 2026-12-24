@@ -11,7 +11,7 @@ use crate::native::{at_rate, device, enumerator, format_of, CAPTURE_BUFFER_HNS, 
 use crate::spectrum::Tap;
 use crate::effects::{Compressor, CompressorSettings, Pitch, PitchSettings};
 use crate::wasapi::{join_pro_audio, Feed, Tuning};
-use nnnoiseless::DenoiseState;
+use crate::denoise::{Denoiser, Gate, FRAME, RATE as RNNOISE_RATE};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
@@ -24,10 +24,6 @@ use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::{CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ};
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
-const FRAME: usize = DenoiseState::FRAME_SIZE; // 480 samples, 10 ms at 48 kHz
-const RNNOISE_RATE: u32 = 48000;
-/// Samples RNNoise's output lags its input: one frame, its overlap-add window (see the test).
-const RNNOISE_DELAY: usize = 480;
 /// "Hear yourself" plays the cleaned-up voice on the user's own output. Its buffer is kept this
 /// far ahead (three 10 ms periods); more than this much voice waiting for it is dropped.
 const MONITOR_BUFFER_HNS: i64 = 1_000_000;
@@ -100,39 +96,6 @@ impl Settings {
 }
 
 /// The mic stream ends when this is dropped.
-/// Turns the voice down further in the pauses, where RNNoise leaves a floor of residue and lets
-/// keyboard and mouse clicks through (its voice detector does not call them voice). Opens at once
-/// on voice, stays open `HOLD` after it so the gaps between words are left alone, then eases down.
-pub struct Gate {
-    gain: f32,
-    hold: usize,
-}
-
-impl Gate {
-    const OPEN_AT: f32 = 0.5; // RNNoise's voice probability
-    const HOLD: usize = 25; // frames: 250 ms
-    const DEPTH_DB: f32 = 15.0; // at full strength
-    const RELEASE: f32 = 0.9995; // per sample: about 60 ms to close
-
-    pub fn new() -> Gate {
-        Gate { gain: 1.0, hold: 0 }
-    }
-
-    /// One frame, given RNNoise's voice probability for it; `strength` scales the depth like it scales the denoising.
-    pub fn process(&mut self, frame: &mut [f32], voice: f32, strength: f32) {
-        if voice >= Self::OPEN_AT {
-            self.hold = Self::HOLD;
-        } else {
-            self.hold = self.hold.saturating_sub(1);
-        }
-        let floor = 10f32.powf(-Self::DEPTH_DB * strength / 20.0);
-        for x in frame.iter_mut() {
-            self.gain = if self.hold > 0 { 1.0 } else { (self.gain * Self::RELEASE).max(floor) };
-            *x *= self.gain;
-        }
-    }
-}
-
 pub struct Session {
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
@@ -312,11 +275,9 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
     // queue on its own, the cable came up 10 ms short, the mic was stretched back, every 10-30 s).
     let mut least_lead = usize::MAX;
     let mut pending: Vec<f32> = Vec::with_capacity(FRAME * 4); // mono, waiting for a whole RNNoise frame
-    let mut denoiser = DenoiseState::new();
+    let mut denoiser = Denoiser::default();
     let mut gate = Gate::new();
     let mut clean = [0f32; FRAME];
-    let mut scaled = [0f32; FRAME];
-    let mut dry: VecDeque<f32> = std::iter::repeat_n(0.0, RNNOISE_DELAY).collect(); // the raw voice, lined up with RNNoise's output
     let mut pitch = Pitch::new(&settings.pitch.get());
     let mut compressor = Compressor::new(&settings.compressor.get(), s.rate as f32, 1);
     let mut eq = Eq::new(&settings.eq.get(), s.rate as f64, 1);
@@ -376,20 +337,7 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
         let mut q = queue.lock().unwrap();
         let mut taken = 0;
         for frame in pending.chunks_exact(FRAME) {
-            if strength > 0.0 {
-                for (s, x) in scaled.iter_mut().zip(frame) {
-                    *s = x * 32767.0;
-                }
-                let voice = denoiser.process_frame(&mut clean, &scaled);
-                for (c, &x) in clean.iter_mut().zip(frame) {
-                    dry.push_back(x);
-                    let raw = dry.pop_front().unwrap_or(0.0);
-                    *c = raw + strength * (*c / 32767.0 - raw);
-                }
-                gate.process(&mut clean, voice, strength);
-            } else {
-                clean.copy_from_slice(frame);
-            }
+            clean_frame(&mut denoiser, &mut gate, frame, &mut clean, strength);
             pitch.process(&mut clean);
             settings.reduction.feed(&[compressor.process(&mut clean)]);
             settings.input.feed(&[compressor.take_input()]);
@@ -509,6 +457,16 @@ unsafe fn play_back(m: &Monitor, voice: &mut Vec<f32>) {
     }
 }
 
+/// RNNoise and the gate on one frame of the voice; at strength 0 the frame as it is.
+fn clean_frame(denoiser: &mut Denoiser, gate: &mut Gate, frame: &[f32], clean: &mut [f32; FRAME], strength: f32) {
+    if strength > 0.0 {
+        let voice = denoiser.process(frame, clean, strength);
+        gate.process(clean, voice, strength);
+    } else {
+        clean.copy_from_slice(frame);
+    }
+}
+
 #[derive(Debug, PartialEq)]
 enum Steer {
     Hold,
@@ -539,30 +497,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_gate_leaves_voice_alone_and_closes_in_pauses() {
-        let mut gate = Gate::new();
-        let mut frame = [1f32; FRAME];
-        gate.process(&mut frame, 0.9, 1.0);
-        assert!(frame.iter().all(|&x| x == 1.0), "voice passes untouched");
-        for _ in 1..Gate::HOLD {
-            frame = [1.0; FRAME];
-            gate.process(&mut frame, 0.1, 1.0);
-        }
-        assert_eq!(frame[FRAME - 1], 1.0, "open through the hold: the gaps between words");
-        for _ in 0..20 {
-            frame = [1.0; FRAME];
-            gate.process(&mut frame, 0.1, 1.0);
-        }
-        assert!((frame[FRAME - 1] - 10f32.powf(-15.0 / 20.0)).abs() < 1e-4, "down 15 dB in a pause");
-        let mut off = Gate::new();
-        for _ in 0..100 {
-            frame = [1.0; FRAME];
-            off.process(&mut frame, 0.0, 0.0);
-        }
-        assert_eq!(frame[0], 1.0, "strength 0 gates nothing");
-    }
-
-    #[test]
     fn the_lead_is_steered_from_one_number() {
         let (ahead, slack, period) = (1440, 96, 480);
         assert_eq!(steer(1440, ahead, slack, period), Steer::Hold);
@@ -572,33 +506,46 @@ mod tests {
         assert_eq!(steer(1440 + 10_000, ahead, slack, period), Steer::Cut(10_000), "a backlog is cut, not played 2 % fast for seconds");
     }
 
-    /// RNNoise's output lags its input by a fixed number of samples. The strength mix adds the dry
-    /// voice back in, delayed by exactly that, or it would comb-filter against the cleaned one.
-    #[test]
-    fn rnnoise_delay() {
-        let mut denoiser = DenoiseState::new();
-        let n = FRAME * 60;
-        // A voiced sound: 210 Hz and its harmonics, on for 100 ms, off for 100 ms.
-        let input: Vec<f32> = (0..n)
+    /// A voice in a noisy room, deterministic: 210 Hz and harmonics in bursts over xorshift noise.
+    fn noisy_voice(frames: usize) -> Vec<f32> {
+        let mut seed = 0x2545F4914F6CDD1Du64;
+        (0..frames * FRAME)
             .map(|i| {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                let noise = (seed as f32 / u64::MAX as f32 - 0.5) * 0.02;
                 let t = i as f32 / RNNOISE_RATE as f32;
-                let on = (i / (FRAME * 10)) % 2 == 1;
-                if !on { return 0.0; }
-                (1..6).map(|h| (2.0 * std::f32::consts::PI * 210.0 * h as f32 * t).sin() / h as f32).sum::<f32>() * 8000.0
+                let on = (i / (FRAME * 25)) % 2 == 1;
+                let voice = if on { (1..6).map(|h| (2.0 * std::f32::consts::PI * 210.0 * h as f32 * t).sin() / h as f32).sum::<f32>() * 0.2 } else { 0.0 };
+                voice + noise
             })
-            .collect();
-        let mut output = vec![0f32; n];
-        for (i, frame) in input.chunks_exact(FRAME).enumerate() {
-            denoiser.process_frame(&mut output[i * FRAME..(i + 1) * FRAME], frame);
+            .collect()
+    }
+
+    /// The strength over the run: full, half, off (raw), back on, so every branch of the frame step runs.
+    fn strength_at(frame: usize) -> f32 {
+        match frame {
+            0..100 => 1.0,
+            100..150 => 0.5,
+            150..180 => 0.0,
+            _ => 0.7,
         }
-        // Best lag by cross-correlation over the second half, once the network has settled.
-        let from = n / 2;
-        let best = (0..2 * FRAME)
-            .map(|lag| (lag, (from..n).map(|i| output[i] * input[i - lag]).sum::<f32>()))
-            .max_by(|a, b| a.1.total_cmp(&b.1))
-            .unwrap();
-        // The band gains and the pitch filter pull the peak a couple of samples off the structural delay.
-        println!("rnnoise delay: {} samples (correlation {:.3e})", best.0, best.1);
-        assert!((best.0 as i64 - RNNOISE_DELAY as i64).abs() <= 4, "lag {} is not near {RNNOISE_DELAY}", best.0);
+    }
+
+    /// The mic's frame step must give exactly what it gave before it moved to `denoise.rs`. The hash was
+    /// taken from the code as it stood in `run` before the move (2026-12-24), on this same input.
+    #[test]
+    fn the_mic_sounds_the_same_after_the_move() {
+        let input = noisy_voice(300);
+        let mut output = Vec::with_capacity(input.len());
+        let (mut denoiser, mut gate, mut clean) = (Denoiser::default(), Gate::new(), [0f32; FRAME]);
+        for (i, frame) in input.chunks_exact(FRAME).enumerate() {
+            clean_frame(&mut denoiser, &mut gate, frame, &mut clean, strength_at(i));
+            output.extend_from_slice(&clean);
+        }
+        let hash = output.iter().fold(0xcbf29ce484222325u64, |h, x| (h ^ x.to_bits() as u64).wrapping_mul(0x100000001b3));
+        println!("mic output hash {hash:#018x}");
+        assert_eq!(hash, 0x9f2d72e2d4877be3);
     }
 }

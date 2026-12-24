@@ -55,6 +55,9 @@ pub struct Channel {
     /// Before the EQ.
     #[serde(default)]
     pub compressor: CompressorSettings,
+    /// RNNoise strength, 0 (off) to 1, before the compressor. Only the Chat channel (`CHAT`) uses it.
+    #[serde(default)]
+    pub noise_removal: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -169,11 +172,17 @@ impl PeakMeter {
     }
 }
 
+/// The channel the audio backends run noise removal on (`ChannelDsp::noise_removal`): the voices
+/// of a call. Game and Media carry sounds RNNoise would take for noise.
+pub const CHAT: &str = "chat";
+
 /// One channel's settings, shared with its capture callback.
 pub struct ChannelDsp {
     pub eq: PresetCell,
     pub compressor: PresetCell<CompressorSettings>,
     volume: AtomicU32,
+    /// RNNoise strength, 0 to 1, as f32 bits.
+    noise_removal: AtomicU32,
     pub meter: PeakMeter,
     /// How many dB the compressor turned the channel down by, at most, since someone last looked.
     pub reduction: PeakMeter,
@@ -188,6 +197,7 @@ impl Default for ChannelDsp {
             eq: PresetCell::default(),
             compressor: PresetCell::default(),
             volume: AtomicU32::new(1f32.to_bits()),
+            noise_removal: AtomicU32::new(0f32.to_bits()),
             meter: PeakMeter::default(),
             reduction: PeakMeter::default(),
             before: Mutex::default(),
@@ -203,6 +213,14 @@ impl ChannelDsp {
 
     pub fn volume(&self) -> f32 {
         f32::from_bits(self.volume.load(Relaxed))
+    }
+
+    pub fn set_noise_removal(&self, strength: f32) {
+        self.noise_removal.store(strength.clamp(0.0, 1.0).to_bits(), Relaxed);
+    }
+
+    pub fn noise_removal(&self) -> f32 {
+        f32::from_bits(self.noise_removal.load(Relaxed))
     }
 
     /// For the audio callback, like `Dsp::tap`: `after_eq` picks which of the two taps.
@@ -385,6 +403,7 @@ impl Engine {
                                 if c.compressor != live.compressor.get() {
                                     live.compressor.set(c.compressor);
                                 }
+                                live.set_noise_removal(c.noise_removal);
                             }
                             // The playing output may have a new preset in this plan.
                             if let Some(o) = session.as_ref().and_then(|(_, active)| p.outputs.iter().find(|o| &o.id == active)) {
@@ -553,7 +572,7 @@ mod tests {
     }
 
     fn plan() -> Plan {
-        let channel = |id: &str, from: &str| Channel { id: id.into(), from: from.into(), volume: 1.0, preset: Preset::default(), compressor: Default::default() };
+        let channel = |id: &str, from: &str| Channel { id: id.into(), from: from.into(), volume: 1.0, preset: Preset::default(), compressor: Default::default(), noise_removal: 0.0 };
         Plan { channels: vec![channel("main", "virtual"), channel("chat", "virtual-chat")], outputs: vec![Output { id: "headset".into(), preset: preset(1.0) }, Output { id: "monitor".into(), preset: preset(2.0) }] }
     }
 
@@ -603,11 +622,14 @@ mod tests {
         quieter.channels[1].volume = 0.25;
         quieter.channels[1].preset = preset(3.0);
         quieter.channels[1].compressor.on = true;
+        quieter.channels[1].noise_removal = 0.4;
         engine.set_plan(Some(quieter));
         wait_for("chat volume", || engine.dsp.channel("chat").volume() == 0.25);
         assert_eq!(engine.dsp.channel("chat").eq.get(), preset(3.0));
         wait_for("chat compressor", || engine.dsp.channel("chat").compressor.get().on);
         assert!(!engine.dsp.channel("main").compressor.get().on, "each channel has its own compressor");
+        assert_eq!(engine.dsp.channel("chat").noise_removal(), 0.4, "noise removal belongs to the channel and applies live");
+        assert_eq!(engine.dsp.channel("main").noise_removal(), 0.0);
         assert_eq!(engine.dsp.channel("main").volume(), 1.0);
         assert_eq!(fake.opened.lock().unwrap().len(), 1, "a volume or EQ change must not interrupt the audio");
 
@@ -617,6 +639,16 @@ mod tests {
         engine.set_plan(Some(solo));
         wait_for("reopen with one channel", || fake.mixes.lock().unwrap().len() == 2);
         assert_eq!(fake.mixes.lock().unwrap()[1].sources.len(), 1);
+    }
+
+    #[test]
+    fn noise_removal_defaults_to_off_and_stays_in_range() {
+        let live = ChannelDsp::default();
+        assert_eq!(live.noise_removal(), 0.0);
+        live.set_noise_removal(3.0);
+        assert_eq!(live.noise_removal(), 1.0);
+        live.set_noise_removal(-1.0);
+        assert_eq!(live.noise_removal(), 0.0);
     }
 
     #[test]

@@ -10,10 +10,8 @@
 //! `noise` adds white noise at that level first, so a clean recording stands in for a real room.
 
 use freeseries::effects::{Compressor, CompressorSettings, Pitch, PitchSettings};
-use nnnoiseless::DenoiseState;
+use freeseries::denoise::{Denoiser, Gate, FRAME, RNNOISE_DELAY as DELAY};
 
-const FRAME: usize = DenoiseState::FRAME_SIZE;
-const DELAY: usize = 480;
 const RATE: usize = 48000;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -33,26 +31,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let gated = std::env::var("GATE").map_or(true, |v| v != "0"); // GATE=0: RNNoise alone, to compare
-    let mut gate = freeseries::mic::Gate::new();
+    let mut gate = Gate::new();
     let cents: f32 = std::env::var("PITCH").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
     let mut pitch = Pitch::new(&PitchSettings { on: cents != 0.0, cents });
     let mut compressor = Compressor::new(&CompressorSettings { on: std::env::var("COMPRESS").is_ok_and(|v| v == "1"), ..Default::default() }, RATE as f32, 1);
     let mut most = 0f32;
-    let mut state = DenoiseState::new();
+    let mut denoiser = Denoiser::default();
     let mut out = Vec::with_capacity(raw.len());
     let mut clean = [0f32; FRAME];
-    let mut dry = std::collections::VecDeque::from(vec![0f32; DELAY]);
     let mut voiced = 0usize;
     for frame in raw.chunks_exact(FRAME) {
-        let scaled: Vec<f32> = frame.iter().map(|x| x * 32767.0).collect();
-        let voice = state.process_frame(&mut clean, &scaled);
+        let voice = denoiser.process(frame, &mut clean, strength);
         if voice > 0.5 {
             voiced += 1;
-        }
-        for (c, &x) in clean.iter_mut().zip(frame) {
-            dry.push_back(x);
-            let r = dry.pop_front().unwrap();
-            *c = r + strength * (*c / 32767.0 - r);
         }
         if gated {
             gate.process(&mut clean, voice, strength);
