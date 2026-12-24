@@ -539,16 +539,55 @@ import { dropBalanceWith } from "./store.ts";
 console.log("balance ok");
 
 // Settings saved while the compressor's ranges were wider come in clamped, the mic's and a channel's; a channel without one stays without.
-import { clampCompressors } from "./store.ts";
+import { loadCompressors } from "./store.ts";
 {
   const wild = { ...DEFAULT_COMPRESSOR, on: true, thresholdDb: -48, ratio: 1000, makeupDb: 24 };
   const tamed = { ...wild, thresholdDb: -40, ratio: 10, makeupDb: 10 };
   const before = { mic: { compressor: wild, strength: 0.5 }, channels: { main: { volume: 1, compressor: wild }, chat: { volume: 0.5 } } as Record<string, { volume: number; compressor?: typeof wild }> };
-  const loaded = clampCompressors(before);
+  const loaded = loadCompressors(before);
   if (JSON.stringify(loaded.mic.compressor) !== JSON.stringify(tamed) || loaded.mic.strength !== 0.5) throw new Error(`the mic's compressor: ${JSON.stringify(loaded.mic)}`);
   if (JSON.stringify(loaded.channels.main.compressor) !== JSON.stringify(tamed) || "compressor" in loaded.channels.chat) throw new Error(`the channels: ${JSON.stringify(loaded.channels)}`);
 }
 console.log("compressor ranges ok");
+
+// Issue #22: "Soften loud sounds" sets the threshold and ratio together. The table in the issue, every step reads
+// back as itself, a pair off the steps is "Custom" on the step that turns -6 dBFS down most alike, and the mic's
+// pair from the voice setup is "Your voice".
+import { SOFTEN_STEPS, curve as softCurve, soften, softenAt, softenLabel } from "./micsetup.ts";
+{
+  for (const [a, thresholdDb, ratio] of [[0, -18, 1], [0.25, -21, 1.8], [0.5, -24, 2.5], [1, -30, 4]]) {
+    if (JSON.stringify(soften(a)) !== JSON.stringify({ thresholdDb, ratio })) throw new Error(`soften(${a}): ${JSON.stringify(soften(a))}`);
+  }
+  if (SOFTEN_STEPS.length !== 21 || SOFTEN_STEPS[1] !== 0.05) throw new Error(`steps of 5 %: ${SOFTEN_STEPS}`);
+  for (const a of SOFTEN_STEPS) {
+    const at = softenAt(soften(a));
+    if (!at.exact || at.a !== a) throw new Error(`step ${a} reads back as ${JSON.stringify(at)}`);
+    if (softenLabel(soften(a)) !== (a === 0 ? "Off" : `${Math.round(a * 100)} %`)) throw new Error(`step ${a} reads ${softenLabel(soften(a))}`);
+  }
+  if (DEFAULT_COMPRESSOR.thresholdDb !== soften(0.5).thresholdDb || DEFAULT_COMPRESSOR.ratio !== soften(0.5).ratio || softenLabel(DEFAULT_COMPRESSOR) !== "50 %") throw new Error("the default is 50 %");
+  const odd = { thresholdDb: -15, ratio: 3 };
+  const at = softenAt(odd);
+  const off = (a: number) => Math.abs(softCurve(-6, soften(a).thresholdDb, soften(a).ratio) - softCurve(-6, -15, 3));
+  if (at.exact || softenLabel(odd) !== "Custom" || SOFTEN_STEPS.some((a) => off(a) < off(at.a))) throw new Error(`15 dB at 3:1: ${JSON.stringify(at)}`);
+  if (SOFTEN_STEPS.some((a) => a < at.a && off(a) === off(at.a))) throw new Error("a tie goes to the lower step");
+  if (softenLabel(odd, odd) !== "Your voice" || softenLabel(soften(0.5), odd) !== "50 %" || softenLabel(odd, { thresholdDb: -15, ratio: 3.1 }) !== "Custom") throw new Error("Your voice only for its own pair");
+}
+console.log("soften ok");
+
+// Issue #22: a saved compressor that is off with exactly the old defaults loads with the new ones, the mic's and a
+// channel's; one that is on, or off with anything changed, keeps its numbers.
+{
+  const old = { on: false, thresholdDb: -24, ratio: 4, attackMs: 5, releaseMs: 120, makeupDb: 6 };
+  const reordered = { makeupDb: 6, releaseMs: 120, attackMs: 5, ratio: 4, thresholdDb: -24, on: false };
+  const loaded = loadCompressors({ mic: { compressor: old }, channels: { main: { compressor: reordered }, chat: { compressor: { ...old, on: true } }, media: { compressor: { ...old, makeupDb: 7 } } } });
+  if (JSON.stringify(loaded.mic.compressor) !== JSON.stringify(DEFAULT_COMPRESSOR) || JSON.stringify(loaded.channels.main.compressor) !== JSON.stringify(DEFAULT_COMPRESSOR)) throw new Error(`old defaults, off: ${JSON.stringify(loaded)}`);
+  if (JSON.stringify(loaded.channels.chat.compressor) !== JSON.stringify({ ...old, on: true }) || softenLabel(loaded.channels.chat.compressor!) !== "Custom") throw new Error(`on, it sounds as it did: ${JSON.stringify(loaded.channels.chat)}`);
+  if (loaded.channels.media.compressor!.makeupDb !== 7 || loaded.channels.media.compressor!.ratio !== 4) throw new Error(`off but changed: ${JSON.stringify(loaded.channels.media)}`);
+  if (JSON.stringify(DEFAULT_COMPRESSOR) !== JSON.stringify({ on: false, thresholdDb: -24, ratio: 2.5, attackMs: 5, releaseMs: 120, makeupDb: 5 })) throw new Error(`the new defaults: ${JSON.stringify(DEFAULT_COMPRESSOR)}`);
+  // Settings from before the voice pair was saved load without it.
+  if ("voice" in migrateMic({ list: [], on: true, compressor: old })) throw new Error("no voice pair made up");
+}
+console.log("compressor defaults ok");
 
 // "Test mic" always starts off (issue #11): a saved `monitor` is dropped, the rest of the mic stays.
 {

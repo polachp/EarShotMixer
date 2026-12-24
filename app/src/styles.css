@@ -1085,11 +1085,15 @@ select.cell {
 }
 
 .compressor-head label {
+  white-space: nowrap;
+}
+
+/* The state takes what is left and gives way first; its tooltip says it all. */
+.compressor-head .compressor-state {
   flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 12px;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .compressor-head small {
@@ -1099,7 +1103,7 @@ select.cell {
 
 .compressor-sliders {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   padding: 10px 14px 12px;
   border-top: 1px solid var(--line);
@@ -2767,7 +2771,16 @@ li.row > .row-title:has(> small) {
   padding: 8px;
 }
 
-/* "Advanced" in Even out volume: Reaction and Recovery, closed until opened. */
+/* "Advanced" in Loudness equalization: Sensitivity, Ratio, Reaction and Recovery, closed until opened. Four side by side, 2 x 2 in a narrow window. */
+.compressor-sliders-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 980px) {
+  .compressor-sliders-four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .compressor-advanced {
   margin: 0 14px;
   padding: 8px 0 10px;
@@ -2876,4 +2889,95 @@ li.row > .row-title:has(> small) {
   flex: none;
   min-width: 5.5em;
   text-align: right;
+}
+
+/* A heading with its "i" right after it. */
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The round "i" that opens an explainer (InfoTip). 18 px, with a larger area to hit. */
+.info-button {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--line-3);
+  border-radius: 50%;
+  background: none;
+  color: var(--dim);
+  font: italic 600 11px/1 Georgia, "Times New Roman", serif;
+  cursor: pointer;
+}
+
+.info-button::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+
+.info-button:hover,
+.info-button[aria-expanded="true"] {
+  border-color: var(--dim);
+  color: var(--ink);
+}
+
+/* In the top layer, placed by InfoTip under or over its button. */
+.info-tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 270px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-panel);
+  background: #1a1b1e;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.55);
+}
+
+.info-rows {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 0;
+}
+
+.info-rows li {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 10px;
+}
+
+.info-rows output {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Before (grey) and after (white). */
+.info-bars {
+  display: grid;
+  gap: 3px;
+}
+
+.info-bars i,
+.info-bars b {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-3);
+}
+
+.info-bars b {
+  background: var(--ink);
 }
