@@ -704,13 +704,70 @@ kbd {
   grid-area: 1 / 1;
 }
 
-.graph {
-  position: relative;
-  min-height: 0;
+/* The graph and its footer are one card; the table opens inside it. */
+.eq-card {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
   background: var(--surface);
+}
+
+.graph {
+  position: relative;
+  min-height: 0;
+  border-radius: var(--r-panel) var(--r-panel) 0 0;
   overflow: hidden;
+}
+
+.eq-foot {
+  position: relative;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Like the compressor's Advanced; the summary's row is as tall as the Undo beside it. */
+.fold.eq-advanced {
+  padding: 0;
+  border-top: 0;
+  scroll-margin-bottom: 12px; /* opened, it comes into view with the card's edge, not half a pixel short of it */
+}
+
+.eq-advanced summary {
+  line-height: 48px;
+  padding: 0 150px 0 14px; /* clear of the "i" and Undo */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eq-preamp {
+  margin-left: 12px;
+  color: var(--faint);
+  font-weight: 400;
+}
+
+.eq-foot-actions {
+  position: absolute;
+  top: 8px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.eq-info li {
+  grid-template-columns: 56px minmax(0, 1fr);
+}
+
+.eq-info b {
+  font-weight: 500;
+}
+
+.eq-info span {
+  color: var(--dim);
 }
 
 .graph.is-morphing {
@@ -880,6 +937,54 @@ kbd {
   color: var(--dim);
 }
 
+/* A point's right-click menu. Fixed on the body; EqGraph places it inside the window. */
+.graph-menu {
+  position: fixed;
+  z-index: 30;
+  display: grid;
+  min-width: 150px;
+  padding: 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-panel);
+  background: #1a1b1e;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.55);
+  font-size: 13px;
+}
+
+.graph-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px 0 28px;
+  border-radius: var(--r-control);
+  color: var(--dim);
+  text-align: left;
+}
+
+.graph-menu button:hover,
+.graph-menu button:focus-visible {
+  background: var(--raise);
+  color: var(--ink);
+  outline: none;
+}
+
+.graph-menu [aria-checked="true"] {
+  color: var(--ink);
+}
+
+.graph-menu [aria-checked="true"]::before {
+  content: "\2713";
+  margin-left: -18px;
+  width: 10px;
+}
+
+.graph-menu hr {
+  margin: 4px 2px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
 .eq-notice {
   min-height: 44px;
   padding: 8px 0;
@@ -893,9 +998,11 @@ kbd {
 .bands {
   display: flex;
   min-width: 0; /* a flex item: without it ten bands widen the whole page instead of scrolling */
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+.eq-advanced > .bands {
+  margin-top: 0;
 }
 
 .bands-scroll {
@@ -1064,8 +1171,8 @@ select.cell {
   overflow-y: auto;
 }
 
-.main > .eq > .eq-stage {
-  flex-shrink: 0;
+/* The graph takes the height Advanced leaves it, never under 200 px; below that the page scrolls. */
+.main > .eq > .eq-card > .eq-stage {
   min-height: 200px;
 }
 
@@ -1168,12 +1275,6 @@ select.cell {
   grid-column: 1 / -1;
   width: 100%;
   min-width: 0;
-}
-
-.eq-help {
-  margin-top: 10px;
-  font-size: 12px;
-  color: var(--faint);
 }
 
 /* The preset picker in the channel toolbar. */

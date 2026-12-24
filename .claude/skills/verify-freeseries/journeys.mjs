@@ -14,6 +14,23 @@ const micOn = [...playing, "click button.nav::Mic", "click button.link::Add", "c
 // Settings from before issue #18: PSense Game on the channel and in the first output's rule.
 const psenseSeed = `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.channels = { ...s.channels, main: { volume: 1, muted: false, presetName: "PSense Game", preset: { preampDb: -4.5, bands: [{ kind: "peak", fc: 62, gainDb: 4.5, q: 1.41 }] } } }; s.outputs[0].presets = { main: "PSense Game" }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
 
+// Three bands on the mic EQ, the last low in the far right corner of the graph.
+const micBands = `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.mic.eq = { preampDb: 0, bands: [{ kind: "peak", fc: 120, gainDb: -3, q: 1.41 }, { kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }, { kind: "highShelf", fc: 16000, gainDb: -11, q: 0.71 }] }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
+const micEq = [...micOn, `call ${micBands}`, "go /", "click button.nav::Mic", "see .handle[aria-label=\"Band 3\"]"];
+// Where the page is scrolled, kept on <body> to compare after a wheel notch.
+const keepScroll = "call document.body.dataset.scroll = document.querySelector('.page').scrollTop";
+const scrolled = (how) => `call document.body.dataset.scrolled = String(document.querySelector('.page').scrollTop ${how} Number(document.body.dataset.scroll))`;
+
+// One band added, dragged, narrowed and made a high shelf on the graph, with Advanced shut all along.
+const graphOnly = ["dblclick .graph .grid-zero", "see .handle[aria-label=\"Band 1\"]", "drag .handle[aria-label=\"Band 1\"] >> .graph .tick::5k", "see .handle[aria-label=\"Band 1\"][aria-valuetext*=\"−18.0 dB\"]",
+  "wheel .handle[aria-label=\"Band 1\"] >> -100", "see .handle[aria-label=\"Band 1\"][aria-valuetext$=\"Q 1.55\"]",
+  "rclick .handle[aria-label=\"Band 1\"]", "click [role=menu] button::High shelf", "gone [role=menu]", "see .eq-advanced:not([open])"];
+const tableShows = ["value select[aria-label=\"Band 1 type\"] >> highShelf", "see input[aria-label=\"Band 1 gain\"]", "value input[aria-label=\"Band 1 gain\"] >> −18.0 dB", "value input[aria-label=\"Band 1 width (Q)\"] >> 1.55"];
+const removeAndUndo = ["wait 800", "rclick .handle[aria-label=\"Band 1\"]", "click [role=menu] button::Remove", "gone .handle", "click .eq-foot-actions button::Undo", "see .handle[aria-label=\"Band 1\"][aria-valuetext$=\"Q 1.55\"]"];
+// Ten bands from 30 Hz up, for a table wider than its box. `set` puts P where it belongs.
+const tenBands = (set) => `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); const P = { preampDb: -2, bands: [30, 60, 120, 250, 500, 1000, 2000, 4000, 8000, 16000].map((fc, i) => ({ kind: "peak", fc, gainDb: i % 2 ? 2 : -2, q: 1.41 })) }; ${set}; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
+const columnShown = "call (() => { const box = document.querySelector('.bands-scroll').getBoundingClientRect(); const th = document.querySelector('.bands th.is-selected').getBoundingClientRect(); document.body.dataset.column = box.width > 0 && th.left >= box.left && th.right <= box.right + 0.5 ? 'yes' : JSON.stringify([box.left, box.right, th.left, th.right]); })()";
+
 export const journeys = {
   // Issue #18: the PSense presets are gone from "Built in"; a channel that had one keeps the curve, unsaved, and its rule goes.
   "psense-retired": [...playing, `call ${psenseSeed}`, "go /", "see button.status::Playing on", "click button.nav::Everything",
@@ -75,7 +92,7 @@ export const journeys = {
   "preset-own": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Bass boost", "click button.preset-trigger",
     "click input[aria-label=\"Preset name\"]", "type A name nobody should type but somebody will anyway, 60 lo", "click .row-form button::Save", "inview .row-form button", "inview .popover .icon-button", "shot long-name",
     "key Escape", "click button.nav::Mixer", "inview .strip-out", "shot long-mixer", "click button.nav::Everything",
-    "click input[aria-label=\"Band 1 gain\"]", "type 3", "click button.preset-trigger", "click .popover > button::Save changes", "see .preset-trigger-name::60 lo", "gone .preset-trigger-name::(edited)"],
+    "click .eq-advanced summary", "click input[aria-label=\"Band 1 gain\"]", "type 3", "click button.preset-trigger", "click .popover > button::Save changes", "see .preset-trigger-name::60 lo", "gone .preset-trigger-name::(edited)"],
   // Picking a preset in the Mixer used to throw you onto the channel's page.
   "mixer-preset": ["go /?media&chat", ...playing.slice(1), "click section[aria-label=\"Chat channel\"] .preset-trigger", "see [role=dialog][aria-label=\"Presets for Chat\"]", "inview .popover", "shot mixer-picker",
     "click button.preset-row::Footsteps", "gone .popover", "see h2.toolbar-title::Mixer", "see section[aria-label=\"Chat channel\"] .preset-trigger:focus", "see section[aria-label=\"Chat channel\"] .preset-trigger::Footsteps", "see section[aria-label=\"Game channel\"] .preset-trigger::Flat",
@@ -93,11 +110,58 @@ export const journeys = {
     "call apps.close('VALORANT-Win64-Shipping')", "wait 11000", "see section[aria-label=\"Game channel\"] .preset-trigger::Bass boost", "shot app-closed",
     "click section[aria-label=\"Game channel\"] .preset-trigger", "click button[aria-label=\"Stop loading Footsteps for VALORANT-Win64-Shipping\"]", "gone .app-rules"],
   undo: [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "wait 500",
-    "click button[aria-label=\"Select band 5\"]", "click button[aria-label=\"Remove band 5\"]", "gone button[aria-label=\"Select band 5\"]", "key Ctrl+z", "see button[aria-label=\"Select band 5\"]",
+    "click .eq-advanced summary", "click button[aria-label=\"Select band 5\"]", "click button[aria-label=\"Remove band 5\"]", "gone button[aria-label=\"Select band 5\"]", "key Ctrl+z", "see button[aria-label=\"Select band 5\"]",
     "click button::Undo", "see .preset-trigger-name::Flat", "see button:disabled::Undo", "shot undone"],
+  // Issue #23: a point's type and Remove on a right-click, without the table; both undo. Keeps Freq, Gain and Q.
+  "graph-menu": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "wait 800",
+    "rclick .handle[aria-label=\"Band 2\"]", "see [role=menu][aria-label=\"Band 2\"] [aria-checked=true]::Peak", "see .handle.is-selected[aria-label=\"Band 2\"]", "gone .readout", "inview [role=menu]", "shot graph-menu",
+    "click [role=menu] button::High shelf", "gone [role=menu]", "value select[aria-label=\"Band 2 type\"] >> highShelf", "value input[aria-label=\"Band 2 frequency\"] >> 250 Hz",
+    "value input[aria-label=\"Band 2 gain\"] >> −2.0 dB", "value input[aria-label=\"Band 2 width (Q)\"] >> 1.00", "see .handle[aria-label=\"Band 2\"]:focus", "see .readout",
+    "click button::Undo", "value select[aria-label=\"Band 2 type\"] >> peak", "wait 800",
+    "rclick .handle[aria-label=\"Band 5\"]", "see [role=menu] [aria-checked=true]::High shelf", "inview [role=menu]", "shot graph-menu-edge", "click [role=menu] button::Remove", "gone .handle[aria-label=\"Band 5\"]", "gone [role=menu]",
+    "click button::Undo", "see .handle[aria-label=\"Band 5\"]",
+    // Closes on a scroll of the page and on a click elsewhere; a click on another point selects that one.
+    "rclick .handle[aria-label=\"Band 1\"]", "see [role=menu]", "call document.querySelector('.eq').dispatchEvent(new Event('scroll'))", "gone [role=menu]",
+    "rclick .handle[aria-label=\"Band 1\"]", "see [role=menu]", "click .preset-trigger-name", "gone [role=menu]", "key Escape",
+    "rclick .handle[aria-label=\"Band 1\"]", "click .handle[aria-label=\"Band 3\"]", "gone [role=menu]", "see .handle.is-selected[aria-label=\"Band 3\"]"],
+  "graph-menu-keys": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "wait 800",
+    "call document.querySelector('.handle[aria-label=\"Band 1\"]').focus()", "key Shift+F10", "see [role=menu] button:focus::Low shelf",
+    "key ArrowDown", "key ArrowDown", "see [role=menu] button:focus::High shelf", "key Enter", "gone [role=menu]", "value select[aria-label=\"Band 1 type\"] >> highShelf", "see .handle[aria-label=\"Band 1\"]:focus",
+    "key ContextMenu", "see [role=menu] button:focus::High shelf", "key Escape", "gone [role=menu]", "see .handle[aria-label=\"Band 1\"]:focus", "value select[aria-label=\"Band 1 type\"] >> highShelf", "wait 800",
+    "key ContextMenu", "key ArrowDown", "see [role=menu] button:focus::Remove", "key ArrowDown", "see [role=menu] button:focus::Low shelf", "key ArrowUp", "see [role=menu] button:focus::Remove", "key Home", "see [role=menu] button:focus::Low shelf", "key End", "see [role=menu] button:focus::Remove", "shot graph-menu-keys",
+    "key Enter", "gone [role=menu]", "gone .handle[aria-label=\"Band 5\"]", "see .handle[aria-label=\"Band 1\"]:focus",
+    "key Ctrl+z", "see .handle[aria-label=\"Band 5\"]", "value select[aria-label=\"Band 1 type\"] >> highShelf"],
+  "graph-menu-mic": [...micEq, "rclick .handle[aria-label=\"Band 1\"]", "see [role=menu][aria-label=\"Band 1\"]", "inview [role=menu]", "shot graph-menu-mic",
+    "click [role=menu] button::Low shelf", "value select[aria-label=\"Band 1 type\"] >> lowShelf", "value input[aria-label=\"Band 1 frequency\"] >> 120 Hz", "click button::Undo", "value select[aria-label=\"Band 1 type\"] >> peak", "wait 800",
+    "rclick .handle[aria-label=\"Band 3\"]", "see [role=menu] [aria-checked=true]::High shelf", "inview [role=menu]", "shot graph-menu-mic-edge", "key Escape", "gone [role=menu]", "see .handle[aria-label=\"Band 3\"]:focus",
+    "call document.querySelector('.handle[aria-label=\"Band 2\"]').focus()", "key ContextMenu", "key End", "key Enter", "gone .handle[aria-label=\"Band 3\"]", "see .handle[aria-label=\"Band 2\"]:focus",
+    "click button::Undo", "see .handle[aria-label=\"Band 3\"]"],
+  // The wheel over a point changes its Q and leaves the page where it was; off a point it scrolls the page.
+  "graph-wheel-mic": [...micEq, "call document.querySelector('.graph').scrollIntoView({ block: 'center' })", "wait 300", keepScroll, "call document.body.dataset.scrolled = String(Number(document.body.dataset.scroll) > 0)", "see body[data-scrolled=true]",
+    "wheel .handle[aria-label=\"Band 2\"] >> -100", "see .handle[aria-label=\"Band 2\"][aria-valuetext$=\"Q 1.55\"]", "wait 500", scrolled("=="), "see body[data-scrolled=true]",
+    "wheel .graph .tick >> -100", "wait 500", scrolled("<"), "see body[data-scrolled=true]", "see .handle[aria-label=\"Band 2\"][aria-valuetext$=\"Q 1.55\"]"],
+  // Issue #23: only the graph until Advanced is opened. Add, drag, width, type and remove all work on the graph alone,
+  // a click on a point leaves Advanced shut, and the table it opens holds what the graph did.
+  "eq-graph-only": [...playing, "click button.nav::Everything", "see .eq-advanced:not([open])", "gone .bands-scroll", "gone .eq-help", "gone .eq-preamp", "see .eq-foot-actions button:disabled::Undo", "shot eq-flat",
+    ...graphOnly, "shot eq-closed", "click .eq-advanced summary", ...tableShows, "inview .eq-advanced", "shot eq-open",
+    "click .eq-advanced summary", "see .eq-advanced:not([open])", ...removeAndUndo],
+  "mic-eq-graph-only": [...micOn, "see .eq-advanced:not([open])", "gone .bands-scroll", "shot mic-eq-flat",
+    ...graphOnly, "shot mic-eq-closed", "click .eq-advanced summary", ...tableShows, "inview .eq-advanced", "shot mic-eq-open",
+    "click .eq-advanced summary", ...removeAndUndo],
+  // Closed, the preamp is said beside Advanced; "Lower preamp" works without opening it. The "i" says how to use the graph.
+  "eq-footer": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .eq-preamp::Preamp −4.7 dB",
+    "hover button[aria-label=\"How to use the graph\"]", "see .info-tip::Right-click a point", "inview .info-tip", "shot eq-info", "key Escape", "gone .info-tip",
+    "click .eq-advanced summary", "gone .eq-preamp", "see .bands-side button::Add band", "gone .bands-side button::Undo", "value input[aria-label=Preamp] >> −4.7 dB"],
+  "mic-eq-footer": [...micEq, "see .eq-notice::Loudest point", "gone .eq-preamp", "hover .eq-notice button", "shot mic-eq-loudest", "click .eq-notice button::Lower preamp", "see .eq-preamp::Preamp −3.0 dB", "see .eq-advanced:not([open])",
+    "click button[aria-label=\"How to use the graph\"]", "see .info-tip::Double-click a point", "inview .info-tip", "shot mic-eq-info", "key Escape", "gone .info-tip"],
+  // Ten bands: the one picked on the graph before opening is the column in view after it.
+  "eq-ten": [...playing, `call ${tenBands("s.channels.main = { ...s.channels.main, presetName: 'Ten', preset: P }")}`, "go /", "click button.nav::Everything", "see .handle[aria-label=\"Band 10\"]",
+    "click .handle[aria-label=\"Band 10\"]", "see .eq-advanced:not([open])", "click .eq-advanced summary", columnShown, "see body[data-column=yes]", "shot eq-ten"],
+  "mic-eq-ten": [...micOn, `call ${tenBands("s.mic.eq = P")}`, "go /", "click button.nav::Mic", "see .handle[aria-label=\"Band 10\"]",
+    "click .handle[aria-label=\"Band 10\"]", "click .eq-advanced summary", columnShown, "see body[data-column=yes]", "inview .eq-advanced", "shot mic-eq-ten"],
   // What the field shows can be typed into it; Escape means no.
   typing: [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "wait 500",
-    "click input[aria-label=\"Band 2 frequency\"]", "wait 100", "type 1.2k", "key Enter", "value input[aria-label=\"Band 2 frequency\"] >> 1.2 kHz", "wait 800", "type 700", "key Escape", "value input[aria-label=\"Band 2 frequency\"] >> 1.2 kHz", "shot typed"],
+    "click .eq-advanced summary", "click input[aria-label=\"Band 2 frequency\"]", "wait 100", "type 1.2k", "key Enter", "value input[aria-label=\"Band 2 frequency\"] >> 1.2 kHz", "wait 800", "type 700", "key Escape", "value input[aria-label=\"Band 2 frequency\"] >> 1.2 kHz", "shot typed"],
   "balance-keys": ["go /?media&chat", ...playing.slice(1), "click .crossfade input", "key ArrowRight", "key ArrowRight", "value .crossfade input >> 0.1", "key ArrowLeft", "key ArrowLeft", "value .crossfade input >> 0",
     "click li.app::Discord", "key ArrowRight", "see li.app[aria-label^=\"Discord, in Media\"]:focus", "shot app-focus", "key ArrowRight", "see li.app[aria-label^=\"Discord, in Chat\"]:focus"],
   "output-back": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "click button.preset-trigger", "click .device-rule input", "key Escape",

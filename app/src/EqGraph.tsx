@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { Band, Preset } from "./api";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { Band, Kind, Preset } from "./api";
 import { DB_RANGE, F_MAX, F_MIN, bandGainDb, clamp, formatDb, formatHz, frequencies, totalGainDb } from "./eqmath";
 
 // A log grid the way analysers draw it: every step of the leading digit, decades emphasised.
@@ -9,6 +10,7 @@ const LABEL_HZ = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
 const GRID_DB = [-12, -6, 0, 6, 12];
 const PAD = { left: 36, right: 14, top: 14, bottom: 24 };
 const FREQS = frequencies(240);
+const KINDS: [Kind, string][] = [["lowShelf", "Low shelf"], ["peak", "Peak"], ["highShelf", "High shelf"]];
 
 // Analyser. Levels are tilted 4.5 dB/octave around 1 kHz, the usual analyser convention, so music
 // (which falls off towards the treble) fills the display instead of sagging to the right.
@@ -82,6 +84,86 @@ export default function EqGraph({ preset, base, selected, bypass, accent, intera
     else if (e.key === "Delete" || e.key === "Backspace") onRemove(i);
     else return;
     e.preventDefault();
+  };
+
+  // React listens to wheel passively, so its onWheel can't stop the page scrolling under a point.
+  const onWheel = useRef<(e: WheelEvent) => void>(null);
+  onWheel.current = (e) => {
+    const i = Number((e.target as Element).closest<SVGGElement>(".handle")?.dataset.index ?? -1);
+    const b = preset.bands[i];
+    if (!b || !interactive) return; // off a point the page scrolls as usual
+    e.preventDefault();
+    onChange(i, round({ ...b, q: clamp(b.q * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.1, 10) }));
+  };
+  useEffect(() => {
+    const wheel = (e: WheelEvent) => onWheel.current?.(e);
+    const el = box.current!;
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
+
+  // A point's own menu: its type, and Remove. On the body so neither the card nor the window edge cuts it.
+  const [menu, setMenu] = useState<{ i: number; x: number; y: number } | null>(null);
+  const menuBox = useRef<HTMLDivElement>(null);
+  const handleAt = (i: number) => box.current?.querySelectorAll<SVGGElement>(".handle")[i];
+  const openMenu = (i: number, x: number, y: number) => {
+    onSelect(i);
+    setMenu({ i, x, y });
+  };
+  const closeMenu = (refocus: boolean) => {
+    if (refocus && menu) handleAt(menu.i)?.focus({ preventScroll: true });
+    setMenu(null);
+  };
+  useLayoutEffect(() => {
+    const el = menuBox.current;
+    if (!menu || !el) return;
+    // Opens below and right of the pointer, flips when that would leave the window, and stays inside it.
+    const { width, height } = el.getBoundingClientRect();
+    const left = menu.x + width + 4 > innerWidth ? menu.x - width : menu.x;
+    const top = menu.y + height + 4 > innerHeight ? menu.y - height : menu.y;
+    el.style.left = `${clamp(left, 4, innerWidth - width - 4)}px`;
+    el.style.top = `${clamp(top, 4, innerHeight - height - 4)}px`;
+    (el.querySelector<HTMLElement>("[aria-checked=true]") ?? el.querySelector("button"))?.focus({ preventScroll: true });
+  }, [menu]);
+  useEffect(() => {
+    if (!menu) return;
+    if (selected !== menu.i || !preset.bands[menu.i] || !interactive) return setMenu(null);
+    const outside = (e: PointerEvent) => menuBox.current?.contains(e.target as Node) || setMenu(null);
+    const scrolled = (e: Event) => menuBox.current?.contains(e.target as Node) || setMenu(null);
+    const away = () => setMenu(null);
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("scroll", scrolled, true);
+    window.addEventListener("resize", away);
+    window.addEventListener("blur", away);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("scroll", scrolled, true);
+      window.removeEventListener("resize", away);
+      window.removeEventListener("blur", away);
+    };
+  }, [menu, selected, preset.bands, interactive]);
+  const menuKey = (e: React.KeyboardEvent) => {
+    const items = [...menuBox.current!.querySelectorAll<HTMLElement>("button")];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const go = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key];
+    if (go !== undefined) items[(go + items.length) % items.length].focus();
+    else if (e.key === "Escape" || e.key === "Tab") closeMenu(true);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const pickKind = (kind: Kind) => {
+    const { i } = menu!;
+    if (preset.bands[i].kind !== kind) onChange(i, { ...preset.bands[i], kind });
+    closeMenu(true);
+  };
+  const removeFromMenu = () => {
+    const { i } = menu!;
+    const left = preset.bands.length - 1;
+    onRemove(i);
+    setMenu(null);
+    // Onto the point that took its place, else the one before it, else the graph itself.
+    requestAnimationFrame(() => (left > 0 ? handleAt(Math.min(i, left - 1)) : box.current)?.focus({ preventScroll: true }));
   };
 
   // The analyser paints straight onto a canvas, outside React: 30 frames a second must not
@@ -159,10 +241,12 @@ export default function EqGraph({ preset, base, selected, bypass, accent, intera
   return (
     <div
       ref={box}
+      tabIndex={-1}
       className={`graph${bypass ? " is-bypassed" : ""}${interactive ? "" : " is-morphing"}`}
-      onPointerDown={(e) => (e.target as Element).closest(".handle") || onSelect(null)}
+      // The menu is portalled out of this box, but its events still bubble here through React.
+      onPointerDown={(e) => !e.currentTarget.contains(e.target as Node) || (e.target as Element).closest(".handle") || onSelect(null)}
       onDoubleClick={(e) => {
-        if ((e.target as Element).closest(".handle")) return;
+        if (!e.currentTarget.contains(e.target as Node) || (e.target as Element).closest(".handle")) return;
         const { px, py } = local(e);
         onAdd(round({ kind: "peak", fc: hzAt(px), gainDb: dbAt(py), q: 1.41 }));
       }}
@@ -205,9 +289,20 @@ export default function EqGraph({ preset, base, selected, bypass, accent, intera
               onSelect(i);
             }}
             onPointerMove={drag(i)}
-            onKeyDown={nudge(i)}
+            onKeyDown={(e) => {
+              if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+                e.preventDefault();
+                const r = e.currentTarget.getBoundingClientRect();
+                openMenu(i, r.left + r.width / 2, r.bottom);
+              } else nudge(i)(e);
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              if (menu?.i === i) return; // the contextmenu that follows the key, or a second right-click
+              openMenu(i, e.clientX, e.clientY);
+            }}
             onDoubleClick={() => onRemove(i)}
-            onWheel={(e) => onChange(i, round({ ...b, q: clamp(b.q * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 0.1, 10) }))}
+            data-index={i}
           >
             <rect className="handle-hit" x="-16" y="-16" width="32" height="32" />
             <rect className="handle-ring" x="-11" y="-11" width="22" height="22" />
@@ -216,7 +311,7 @@ export default function EqGraph({ preset, base, selected, bypass, accent, intera
         ))}
       </svg>
 
-      {focused && interactive && (
+      {focused && interactive && !menu && (
         <output
           className={`readout${y(focused.gainDb) < 64 ? " is-below" : ""}`}
           style={{ left: clamp(x(focused.fc), 86, size.w - 86), top: y(focused.gainDb) }}
@@ -227,6 +322,22 @@ export default function EqGraph({ preset, base, selected, bypass, accent, intera
           <span>Q {focused.q.toFixed(2)}</span>
         </output>
       )}
+
+      {menu &&
+        createPortal(
+          <div ref={menuBox} className="graph-menu" role="menu" aria-label={`Band ${menu.i + 1}`} onKeyDown={menuKey} onContextMenu={(e) => e.preventDefault()}>
+            {KINDS.map(([kind, label]) => (
+              <button key={kind} role="menuitemradio" aria-checked={preset.bands[menu.i].kind === kind} tabIndex={-1} onClick={() => pickKind(kind)}>
+                {label}
+              </button>
+            ))}
+            <hr />
+            <button role="menuitem" tabIndex={-1} onClick={removeFromMenu}>
+              Remove
+            </button>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
