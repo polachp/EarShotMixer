@@ -360,3 +360,9 @@ Checked: the examples, both reasons, the limits, the correction within 10 and 12
 A "Reset" button puts the numbers back to `DEFAULT_COMPRESSOR` / `DEFAULT_PITCH`: on the Mic page under Pitch and next to "Set it up for my voice", and in each channel's compressor strip, before the switch and outside its label so a click can't switch it. It leaves the switch, the mic volume, the EQ and the other channels alone, shows only while the effect is on, and is disabled when there is nothing to put back; a click that disables it moves the focus to the panel's first control. One component, `ResetButton`, shared with the balance (#4). Sliders' tooltips read "Double-click to reset (4:1)", also on Mic volume and noise removal.
 
 Checked: journeys for a channel and the mic at 1040x700 and 860x600 (default, changed, Reset, disabled, still on, the other channel untouched, after a reload). Nothing here changes the sound path.
+
+## The compressor says what it does: Even out volume (2026-12-24, issue #8)
+
+In the app the compressor is "Even out volume", "Quiet parts louder, loud parts softer (compressor)". Sensitivity stays; Ratio is Strength, Makeup is Boost, Attack is Reaction (Attack) and Release is Recovery (Release), each with a line saying what it does. The last two sit in a closed "Advanced" fold that says "(changed)" when either differs from its default; Reset puts them back too. On the Mic page "Set it up for my voice" is now the primary button "Tune to my voice" at the top of the section; on a channel the strip shows three sliders and the fold. The names come from `COMPRESSOR_SLIDERS`, the voice setup's result included. The saved keys and the MCP parameters are unchanged; their descriptions say what the app calls them.
+
+Checked: the journeys at 1040x700 and 860x600, with `advanced-channel` and `advanced-mic` new and the others' selectors renamed. No sound change.

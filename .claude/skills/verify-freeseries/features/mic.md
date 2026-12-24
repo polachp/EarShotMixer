@@ -7,6 +7,7 @@ Turn the cleaned-up mic on, or be told VB-CABLE is missing.
 - `mic-on` adds a microphone and switches it on: "Live in FreeSeries Mic".
 - `mic-effects` switches the pitch and the compressor on, moves a slider and finds both again after a restart.
 - `mic-nocable` offers VB-CABLE and shows no switch.
+- `advanced-mic` opens Advanced under Even out volume, moves Reaction, sees "(changed)", and Reset brings it back.
 - `reset-mic` changes the pitch and the compressor, Reset puts each back without switching it off or touching the mic volume.
 - `rail-mic` switches the microphone from its icon in the sidebar.
 - `mic-setup` walks "Set it up for my voice" through all five takes (39 dB, 3.7:1, +10 dB, mic volume +12 dB, "Your voice is quiet"), keeps the result and finds it again after a restart.
