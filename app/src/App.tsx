@@ -931,6 +931,7 @@ export default function App(p: {
             headsetAway={headsetAway}
             status={micStatus}
             level={p.mic.level}
+            inputLevel={p.mic.inputLevel}
             reduction={p.mic.reduction}
             onMic={(next) => {
               if (next.eq !== mic.eq) remember("mic", { presetName: "", preset: mic.eq });

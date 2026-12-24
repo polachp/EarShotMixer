@@ -9,6 +9,7 @@ export const app = {
 // A fresh profile lands on Devices. Add the first two outputs and start.
 // With one virtual device the channel is called "Everything"; it becomes "Game" once Media exists.
 const playing = ["go /", "click button.link::Add", "click button.link::Add", "click button.button-primary::Start", "see button.status::Playing on"];
+const micOn = [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in FreeSeries Mic"];
 
 export const journeys = {
   start: [...playing, "see section[aria-label=\"Output\"]", "shot start-mixer", "go /", "see button.status::Playing on"],
@@ -93,6 +94,26 @@ export const journeys = {
   // The mic is live whether or not anything plays: "Stopped" alone read as "nobody hears me".
   "mic-alone": ["go /", "click button.nav::Mic", "click button.link::Add", "see input[role=switch]:disabled", "click input[aria-label=\"Mic on\"]", "see button.status::Mic live", "see button.status::Playback stopped", "shot mic-alone",
     "click input[aria-label=\"Mic on\"]", "see .mic-level .hint::hear silence", "gone button.status::Mic live"],
+  // The voice setup on the mock: window.mockVoice holds the voice at a level per take. 3 + 6 + 6 + 6 + 4 s of listening.
+  // -80 / -45 / -25 / -12 is the first worked example in issue #2: 48 dB, 3.7:1, +24 dB makeup, +4.5 dB mic volume.
+  "mic-setup": [...micOn, "click button::Set it up for my voice", "see .voice-setup::Stay silent", "inview .voice-setup button::Start", "shot mic-setup-start",
+    "call window.mockVoice(-80)", "click .voice-setup button::Start", "see .voice-setup [role=timer]", "wait 3300",
+    "see .voice-setup::Whisper", "call window.mockVoice(-45)", "click .voice-setup button::Go", "wait 1500", "shot mic-setup-listening", "wait 4800",
+    "see .voice-setup::Talk as you normally do", "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 6300",
+    "see .voice-setup::Raise your voice", "call window.mockVoice(-12)", "click .voice-setup button::Go", "wait 6300",
+    "see .voice-setup::Talk normally again", "see .mic-top output::+4.5 dB", "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 4300",
+    "see .voice-setup output::48 dB", "see .voice-setup output::3.7:1", "see .voice-setup output::+24.0 dB", "inview .voice-setup button::Keep", "shot mic-setup-result",
+    "click .voice-setup button::Keep", "gone .voice-setup", "see .mic-effects output::3.7:1", "see .mic-effects output::+24.0 dB",
+    "go /", "click button.nav::Mic", "see .mic-effects output::3.7:1", "see .mic-top output::+4.5 dB"],
+  // Nobody heard in the whisper take is said and repeated; Escape after the new settings went on puts back the old ones.
+  "mic-setup-cancel": [...micOn, "click button::Set it up for my voice",
+    "call window.mockVoice(-80)", "click .voice-setup button::Start", "wait 3300",
+    "click .voice-setup button::Go", "wait 6300", "see .voice-setup .notice::We didn't hear you", "see .voice-setup .notice::Remove background noise", "inview .voice-setup button::Try again", "shot mic-setup-error",
+    "call window.mockVoice(-45)", "click .voice-setup button::Try again", "wait 6300",
+    "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 6300",
+    "call window.mockVoice(-12)", "click .voice-setup button::Go", "wait 6300",
+    "see .voice-setup::Talk normally again", "see .mic-top output::+4.5 dB", "key Escape", "gone .voice-setup",
+    "see .mic-top output::0.0 dB", "gone .mic-effects section:nth-child(2) output", "see button::Set it up for my voice"],
   "mic-nocable": ["go /?nocable", "click button.nav::Mic", "see button::Get VB-CABLE", "gone .toolbar-switch", "shot mic-nocable"],
   // Long pages have failed to scroll, and clicks have been swallowed, before.
   log: ["go /", "click button.nav::Settings", "click button.button::View log", "see h2.toolbar-title::Log", "shot log"],

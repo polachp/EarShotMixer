@@ -48,6 +48,9 @@ pub struct Settings {
     pub meter: PeakMeter,
     /// How many dB the compressor turned the voice down by, at most, since someone last looked.
     pub reduction: PeakMeter,
+    /// The voice at the compressor's input, as its detector sees it (above 80 Hz), whether or not it
+    /// is on: noise removed and pitch shifted, before the EQ and the volume. The voice setup reads it.
+    pub input: PeakMeter,
     /// The analyser (an agent's `listen_mic`) only costs anything while someone is looking.
     analysing: AtomicBool,
     tap: Mutex<Tap>,
@@ -55,7 +58,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { strength: AtomicU32::new(1f32.to_bits()), gain: AtomicU32::new(1f32.to_bits()), pitch: PresetCell::default(), compressor: PresetCell::default(), eq: PresetCell::default(), meter: PeakMeter::default(), reduction: PeakMeter::default(), analysing: AtomicBool::new(false), tap: Mutex::new(Tap::default()) }
+        Settings { strength: AtomicU32::new(1f32.to_bits()), gain: AtomicU32::new(1f32.to_bits()), pitch: PresetCell::default(), compressor: PresetCell::default(), eq: PresetCell::default(), meter: PeakMeter::default(), reduction: PeakMeter::default(), input: PeakMeter::default(), analysing: AtomicBool::new(false), tap: Mutex::new(Tap::default()) }
     }
 }
 
@@ -389,6 +392,7 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
             }
             pitch.process(&mut clean);
             settings.reduction.feed(&[compressor.process(&mut clean)]);
+            settings.input.feed(&[compressor.take_input()]);
             if gain != 1.0 {
                 clean.iter_mut().for_each(|x| *x *= gain);
             }

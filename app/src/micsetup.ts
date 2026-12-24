@@ -1,0 +1,127 @@
+// Sets the mic's compressor from the person's own voice: a stretch of silence, a whisper, normal
+// talk and a raised voice, each measured at the compressor's input. Even but not flat: a whisper
+// stays a little quieter than talk and a raised voice a little louder. Everything in dB.
+
+import type { Compressor } from "./api";
+import { DEFAULT_COMPRESSOR } from "./store.ts";
+
+// The three targets are a first guess, not yet checked against real voices (issue #2).
+/** Whisper to raised voice, after the compressor. */
+export const SPREAD_DB = 9;
+/** Where the peaks of normal talk land, dBFS. */
+export const TALK_DB = -13;
+/** The room's noise, once lifted, at most this, dBFS. */
+export const NOISE_DB = -50;
+
+/** Mirrors KNEE_DB in effects.rs. */
+const KNEE_DB = 6;
+const MAX_GAIN_DB = 36; // makeup and mic volume together
+const MAX_MAKEUP_DB = 24;
+const MIN_VOLUME_DB = -12;
+const MAX_VOLUME_DB = 12;
+/** A sample counts as voice this far above the silence. */
+export const ABOVE_QUIET_DB = 6;
+/** Half a second of voice, at one sample per 50 ms. */
+export const MIN_SAMPLES = 10;
+/** Whisper, talk and raised voice have to be at least this far apart. */
+export const MIN_STEP_DB = 3;
+/** A raised voice this loud at the input is close to clipping before FreeSeries sees it. */
+export const CLIP_DB = -1;
+/** The check step leaves talk alone between these, dBFS, the meter's "Good". */
+export const GOOD_DB: [number, number] = [-18, -6];
+const MAX_CORRECTION_DB = 6;
+
+export type Take = "quiet" | "whisper" | "talk" | "loud" | "check";
+export const STEPS: { take: Take; say: string; line?: string; seconds: number }[] = [
+  { take: "quiet", say: "Stay silent", seconds: 3 },
+  { take: "whisper", say: "Whisper", line: "I'm whispering so nobody else in the room wakes up.", seconds: 6 },
+  { take: "talk", say: "Talk as you normally do", line: "This is how I sound when I talk to my team.", seconds: 6 },
+  { take: "loud", say: "Raise your voice", line: "Behind you, on the left, get out of there now!", seconds: 6 },
+  { take: "check", say: "Talk normally again", line: "One more time, the way I usually talk.", seconds: 4 },
+];
+
+export interface Levels { quiet: number; whisper: number; talk: number; loud: number }
+export interface Tuned {
+  compressor: Compressor;
+  volumeDb: number;
+  /** The most makeup and mic volume may add together before the room's noise passes NOISE_DB. */
+  gainMaxDb: number;
+  /** The noise held the gain back: a whisper stays quiet. */
+  noisy: boolean;
+  /** Where the three voices land, dBFS, with the settings as rounded. */
+  out: { whisper: number; talk: number; loud: number };
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const half = (v: number) => Math.round(v * 2) / 2;
+
+/** The nearest-rank percentile, `p` from 0 to 1. */
+export function percentile(values: number[], p: number): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)];
+}
+
+/** dB of a linear peak, with a floor so a silent sample isn't -Infinity. */
+export const toDb = (peak: number) => 20 * Math.log10(Math.max(peak, 1e-6));
+
+/** The silence: its 90th percentile, so a single click doesn't count but the room's hum does. */
+export const quietLevel = (samples: number[]) => percentile(samples, 0.9);
+
+/** A voice: the 80th percentile of the samples at least ABOVE_QUIET_DB over the silence. Null: too few of them, nobody was heard. */
+export function voiceLevel(samples: number[], quiet: number): number | null {
+  const voice = samples.filter((x) => x >= quiet + ABOVE_QUIET_DB);
+  return voice.length < MIN_SAMPLES ? null : percentile(voice, 0.8);
+}
+
+/** A level after the compressor, before its makeup: the same soft knee as Compressor::wanted. */
+export function curve(x: number, thresholdDb: number, ratio: number): number {
+  const over = x - thresholdDb;
+  const slope = 1 - 1 / ratio;
+  if (over <= -KNEE_DB / 2) return x;
+  if (over < KNEE_DB / 2) return x - (slope * (over + KNEE_DB / 2) ** 2) / (2 * KNEE_DB);
+  return x - slope * over;
+}
+
+/** Which take to say again when the three are not each MIN_STEP_DB apart, or null when they are. */
+export function outOfOrder(l: Levels): "whisper" | "loud" | null {
+  if (l.talk - l.whisper < MIN_STEP_DB) return "whisper";
+  if (l.loud - l.talk < MIN_STEP_DB) return "loud";
+  return null;
+}
+
+/** The formula from issue #2 as written; only the results are rounded, to the sliders' steps. */
+export function tune(l: Levels): Tuned {
+  const ratio = clamp((l.loud - l.whisper) / SPREAD_DB, 1.5, 8);
+  const slope = 1 - 1 / ratio;
+  const gainMaxDb = clamp(NOISE_DB - l.quiet, 0, MAX_GAIN_DB);
+  let threshold = Math.max(l.whisper - 3, l.quiet + ABOVE_QUIET_DB);
+  const noisy = TALK_DB - curve(l.talk, threshold, ratio) > gainMaxDb;
+  // Too much noise for the whole lift: compress down to where the gain that is allowed reaches TALK_DB.
+  if (noisy) threshold = l.talk - Math.max(0, (l.talk + gainMaxDb - TALK_DB) / slope);
+  threshold = clamp(threshold, -60, -6);
+  const gain = clamp(TALK_DB - curve(l.talk, threshold, ratio), 0, gainMaxDb);
+  const makeup = half(Math.min(MAX_MAKEUP_DB, gain));
+  const volumeDb = half(Math.min(MAX_VOLUME_DB, gain - makeup));
+  const [thresholdDb, rounded] = [Math.round(threshold), Number(ratio.toFixed(1))];
+  const at = (x: number) => curve(x, thresholdDb, rounded) + makeup + volumeDb;
+  return {
+    compressor: { ...DEFAULT_COMPRESSOR, on: true, thresholdDb, ratio: rounded, makeupDb: makeup },
+    volumeDb,
+    gainMaxDb,
+    noisy,
+    out: { whisper: at(l.whisper), talk: at(l.talk), loud: at(l.loud) },
+  };
+}
+
+/**
+ * The one correction after the check step, which measures the real output (EQ and all). Talk outside
+ * GOOD_DB moves toward TALK_DB by at most MAX_CORRECTION_DB, never past `gainMaxDb`: makeup first,
+ * then the mic volume. Null: talk is already fine.
+ */
+export function correct(t: { makeupDb: number; volumeDb: number; gainMaxDb: number }, talkOutDb: number): { makeupDb: number; volumeDb: number } | null {
+  if (talkOutDb >= GOOD_DB[0] && talkOutDb <= GOOD_DB[1]) return null;
+  const now = t.makeupDb + t.volumeDb;
+  const total = clamp(now + clamp(TALK_DB - talkOutDb, -MAX_CORRECTION_DB, MAX_CORRECTION_DB), MIN_VOLUME_DB, Math.max(now, t.gainMaxDb));
+  const makeupDb = half(clamp(total, 0, MAX_MAKEUP_DB));
+  return { makeupDb, volumeDb: half(clamp(total - makeupDb, MIN_VOLUME_DB, MAX_VOLUME_DB)) };
+}

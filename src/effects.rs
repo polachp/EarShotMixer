@@ -173,6 +173,8 @@ pub struct Compressor {
     rumble: Vec<f32>,
     channels: usize,
     wet: f32,
+    /// The loudest the detector saw since `take_input` last ran, linear: measured whether or not it is on.
+    input: f32,
 }
 
 /// The share of the way a one-pole filter goes per sample to settle within `ms`.
@@ -182,7 +184,7 @@ fn per_sample(ms: f32, rate: f32) -> f32 {
 
 impl Compressor {
     pub fn new(settings: &CompressorSettings, rate: f32, channels: usize) -> Compressor {
-        let mut c = Compressor { s: *settings, rate, attack: 0.0, release: 0.0, held: 0.0, reduction: 0.0, makeup: 0.0, rumble: vec![0.0; channels], channels, wet: 0.0 };
+        let mut c = Compressor { s: *settings, rate, attack: 0.0, release: 0.0, held: 0.0, reduction: 0.0, makeup: 0.0, rumble: vec![0.0; channels], channels, wet: 0.0, input: 0.0 };
         c.retune(settings);
         (c.wet, c.makeup) = (c.target(), c.s.makeup_db);
         c
@@ -218,23 +220,32 @@ impl Compressor {
         }
     }
 
+    /// The loudest peak its detector saw (above DETECT_FROM_HZ, at its input) since the last call,
+    /// linear. Measured when off too: the mic's voice setup reads it before it switches anything on.
+    pub fn take_input(&mut self) -> f32 {
+        std::mem::take(&mut self.input)
+    }
+
     /// Returns the most the sound was turned down in this stretch, in dB.
     pub fn process(&mut self, interleaved: &mut [f32]) -> f32 {
         let (target, detect) = (self.target(), 1.0 - (-2.0 * std::f32::consts::PI * DETECT_FROM_HZ / self.rate).exp());
-        if target == 0.0 && self.wet == 0.0 {
+        let off = target == 0.0 && self.wet == 0.0;
+        if off {
             (self.held, self.reduction) = (0.0, 0.0);
-            self.rumble.fill(0.0);
-            return 0.0;
         }
         let mut most = 0f32;
         for frame in interleaved.chunks_exact_mut(self.channels) {
-            self.wet += (target - self.wet).clamp(-SMOOTH, SMOOTH);
-            self.makeup += (self.s.makeup_db - self.makeup) * SMOOTH;
             let mut peak = 1e-6f32;
             for (x, low) in frame.iter().zip(&mut self.rumble) {
                 *low += (*x - *low) * detect;
                 peak = peak.max((*x - *low).abs());
             }
+            self.input = self.input.max(peak);
+            if off {
+                continue; // only measured: the sound is left as it is
+            }
+            self.wet += (target - self.wet).clamp(-SMOOTH, SMOOTH);
+            self.makeup += (self.s.makeup_db - self.makeup) * SMOOTH;
             let wanted = self.wanted(20.0 * peak.log10());
             // The release first, then the attack over it, so a wave's zero crossings don't let go.
             self.held = if wanted > self.held { wanted } else { self.held + (wanted - self.held) * self.release };
@@ -395,6 +406,42 @@ mod tests {
         assert!((settled(CompressorSettings { ratio: 1000.0, ..s }, 1000.0, -8.0) + 24.0).abs() < 0.7, "a wall");
         assert!((settled(CompressorSettings { ratio: 1.0, ..s }, 1000.0, -8.0) + 8.0).abs() < 0.1, "1:1 does nothing");
         assert!((settled(CompressorSettings { makeup_db: 6.0, ..s }, 1000.0, -40.0) + 34.0).abs() < 0.1, "makeup lifts the quiet parts");
+    }
+
+    /// The voice setup's measurement: a known tone reads its own level, on or off, below 80 Hz less,
+    /// and reading it changes nothing in the sound.
+    #[test]
+    fn the_input_is_measured_on_or_off() {
+        let tone = |hz: f32| -> Vec<f32> { (0..RATE).map(|i| 0.1 * (2.0 * PI * hz * i as f32 / RATE as f32).sin()).collect() };
+        let read = |s: CompressorSettings, hz: f32| {
+            let mut c = Compressor::new(&s, RATE as f32, 1);
+            let (mut out, mut most, mut n) = (tone(hz), 0f32, 0);
+            in_frames(&mut out, |f| {
+                c.process(f);
+                n += 1;
+                let peak = c.take_input();
+                if n > 10 {
+                    most = most.max(peak); // after the detector's own onset, 100 ms
+                }
+            });
+            (20.0 * most.log10(), out)
+        };
+        let off = CompressorSettings::default();
+        let on = CompressorSettings { on: true, threshold_db: -40.0, ratio: 8.0, makeup_db: 12.0, ..off };
+        let (off_db, off_out) = read(off, 1000.0);
+        let (on_db, on_out) = read(on, 1000.0);
+        assert!((off_db + 20.0).abs() < 0.2, "-20 dBFS at 1 kHz reads {off_db} with the compressor off");
+        assert!((on_db + 20.0).abs() < 0.2, "and {on_db} with it on: measured before it acts");
+        assert_eq!(off_out, tone(1000.0), "off, measuring leaves the sound bit for bit as it was");
+        let mut unread = tone(1000.0);
+        let mut c = Compressor::new(&on, RATE as f32, 1);
+        in_frames(&mut unread, |f| { c.process(f); });
+        assert_eq!(on_out, unread, "on, reading the measurement doesn't change what it does");
+        assert!(read(off, 50.0).0 < -23.0, "50 Hz, below the detector, reads lower: {}", read(off, 50.0).0);
+        let mut c = Compressor::new(&off, RATE as f32, 1);
+        c.process(&mut tone(1000.0));
+        c.take_input();
+        assert_eq!(c.take_input(), 0.0, "reading starts it over");
     }
 
     #[test]

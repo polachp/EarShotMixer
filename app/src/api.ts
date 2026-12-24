@@ -1,5 +1,6 @@
 import type { ExtraChannel } from "./devices";
 import type { TrayItem } from "./tray";
+import { curve } from "./micsetup";
 export type { TrayItem } from "./tray";
 // Everything the UI needs from outside the webview goes through these interfaces. The Tauri
 // implementations are built in main.tsx; a browser preview (plain `npm run dev`) gets the mocks.
@@ -205,6 +206,8 @@ export interface MicApi {
   snapshot(): Promise<MicSnapshot>;
   /** Peak of the cleaned-up voice since the last call, linear: 1 is full scale. */
   level(): Promise<number>;
+  /** Peak of the voice at the compressor's input (above 80 Hz, before the EQ and the volume) since the last call, linear, whether or not the compressor is on. */
+  inputLevel(): Promise<number>;
   /** The most the compressor turned the voice down by since the last call, in dB. */
   reduction(): Promise<number>;
   openCableSite(): Promise<void>;
@@ -527,14 +530,27 @@ export async function tauriMic(): Promise<MicApi> {
     spectrum: (bands) => invoke("mic_spectrum", { bands }),
     snapshot: () => invoke("mic_snapshot"),
     level: () => invoke("mic_level"),
+    inputLevel: () => invoke("mic_input_level"),
     reduction: () => invoke("mic_reduction"),
     openCableSite: () => invoke("open_cable_site"),
   };
 }
 
-/** Browser preview: the mics of this PC and a voice that moves. `?nocable` previews a PC without VB-CABLE. */
+/**
+ * Browser preview: the mics of this PC and a voice that moves. `?nocable` previews a PC without VB-CABLE.
+ * `window.mockVoice(db)` holds the voice at the compressor's input near `db` dBFS (null: moving again),
+ * and the output follows the compressor and volume set, so the voice setup can be walked through.
+ */
 export function mockMic(): MicApi {
   let running = false;
+  let voiceDb: number | null = null;
+  let compressor: Compressor | null = null;
+  let volumeDb = 0;
+  (window as unknown as { mockVoice(db: number | null): void }).mockVoice = (db) => void (voiceDb = db);
+  const moving = () => 0.03 + 0.6 * Math.abs(Math.sin(performance.now() / 300)) * Math.abs(Math.sin(performance.now() / 1700));
+  // A dip of 3 dB about 14 % of the time: the meter moves, and the setup's 80th and 90th percentiles land on voiceDb exactly.
+  const held = () => voiceDb! - (Math.sin(performance.now() / 90) > 0.9 ? 3 : 0);
+  const out = (db: number) => 10 ** (((compressor?.on ? curve(db, compressor.thresholdDb, compressor.ratio) + compressor.makeupDb : db) + volumeDb) / 20);
   return {
     listMics: async () => [
       { id: "mic:cable", name: "FreeSeries Mic (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 },
@@ -543,15 +559,16 @@ export function mockMic(): MicApi {
     ],
     setMic: async (route) => void (running = route !== null),
     setStrength: async () => {},
-    setVolume: async () => {},
+    setVolume: async (db) => void (volumeDb = db),
     setPitch: async () => {},
-    setCompressor: async () => {},
+    setCompressor: async (c) => void (compressor = c),
     setEq: async () => {},
     setAnalysing: async () => {},
     // A voice: energy from 100 Hz to 4 kHz, a room below and hiss above.
     spectrum: async (bands) => (running ? Array.from({ length: bands }, (_, i) => -70 + 30 * Math.exp(-(((i / bands) * 10 - 4) ** 2) / 4) + 6 * Math.sin(i * 1.3 + performance.now() / 150)) : null),
     snapshot: async () => ({ running, error: null }),
-    level: async () => (running ? 0.03 + 0.6 * Math.abs(Math.sin(performance.now() / 300)) * Math.abs(Math.sin(performance.now() / 1700)) : 0),
+    level: async () => (!running ? 0 : voiceDb === null ? moving() : out(held())),
+    inputLevel: async () => (!running ? 0 : voiceDb === null ? moving() : 10 ** (held() / 20)),
     reduction: async () => (running ? 8 * Math.abs(Math.sin(performance.now() / 500)) : 0),
     openCableSite: async () => void window.open("https://vb-audio.com/Cable/", "_blank"),
   };

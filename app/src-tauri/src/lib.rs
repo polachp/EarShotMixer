@@ -457,6 +457,12 @@ fn mic_level(mic: State<Mic>) -> f32 {
     mic.0.settings.meter.take()
 }
 
+/// Peak of the voice at the compressor's input since the last call, linear, measured whether or not it is on.
+#[tauri::command]
+fn mic_input_level(mic: State<Mic>) -> f32 {
+    mic.0.settings.input.take()
+}
+
 /// VB-CABLE's home: the virtual microphone comes from there.
 #[tauri::command]
 fn open_cable_site(app: tauri::AppHandle) -> Result<(), String> {
@@ -849,6 +855,7 @@ pub fn run() {
             mic_spectrum,
             mic_snapshot,
             mic_level,
+            mic_input_level,
             open_cable_site
         ])
         .setup(move |app| {
