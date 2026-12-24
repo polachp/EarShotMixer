@@ -56,6 +56,8 @@ export interface WindowApi {
   minimize(): void;
   toggleMaximize(): void;
   close(): void;
+  /** Called when the window goes to the tray (closed, not minimized). Resolves to the unsubscribe. */
+  onHidden(callback: () => void): Promise<() => void>;
 }
 
 export interface SetupApi {
@@ -345,7 +347,8 @@ export async function tauriLog(): Promise<LogApi> {
 export async function tauriWindow(): Promise<WindowApi> {
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   const w = getCurrentWindow();
-  return { minimize: () => void w.minimize(), toggleMaximize: () => void w.toggleMaximize(), close: () => void w.close() };
+  const { listen } = await import("@tauri-apps/api/event");
+  return { minimize: () => void w.minimize(), toggleMaximize: () => void w.toggleMaximize(), close: () => void w.close(), onHidden: (callback) => listen("window-hidden", () => callback()) };
 }
 
 // Browser preview state. `?fresh` previews a PC where nothing is set up yet.
@@ -521,7 +524,7 @@ export const mockLog = (): LogApi => ({
   openFolder: async () => {},
 });
 
-export const mockWindow = (): WindowApi => ({ minimize() {}, toggleMaximize() {}, close() {} });
+export const mockWindow = (): WindowApi => ({ minimize() {}, toggleMaximize() {}, close() {}, onHidden: async () => () => {} });
 
 export async function tauriMic(): Promise<MicApi> {
   const { invoke } = await import("@tauri-apps/api/core");

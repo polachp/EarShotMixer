@@ -153,7 +153,17 @@ export default function App(p: {
   }, [p.setup, p.mic, engine, cable?.name]);
   // "Hear yourself" plays on the output in use, or the first one when the engine is not running.
   const listening = status.state === "running" ? status.output : (outputs.find((o) => o.id === chosenOutput) ?? outputs[0])?.id;
-  const monitor = mic.monitor ? listening ?? null : null;
+  // "Test mic": the voice played back on the output in use. Never saved, and it stops when you leave
+  // the Mic page, switch the mic off or close the window to the tray (minimizing leaves it on).
+  const [micTesting, setMicTesting] = useState(false);
+  const monitor = micTesting ? listening ?? null : null;
+  useEffect(() => {
+    if (view !== "mic" || !mic.on) setMicTesting(false);
+  }, [view, mic.on]);
+  useEffect(() => {
+    const off = p.win.onHidden(() => setMicTesting(false));
+    return () => void off.then((unsubscribe) => unsubscribe());
+  }, [p.win]);
   const headsetAway = headset?.online === false && headset.model ? headset.model.replace(/ Wireless$/, "") : null;
   const micInUse = pickMic(mic, mics, headsetAway);
   const micName = mics.find((d) => d.id === micInUse)?.name ?? mic.list.find((m) => m.id === micInUse)?.name;
@@ -963,6 +973,8 @@ export default function App(p: {
             }}
             onUndoEq={undoSteps.mic?.length ? () => undo("mic") : null}
             listenOn={listening ? nameOf(listening) : null}
+            testing={micTesting}
+            onTesting={setMicTesting}
             onRefresh={() => {
               engine.listOutputs().then(setDevices);
               p.mic.listMics().then(setMics, () => {});

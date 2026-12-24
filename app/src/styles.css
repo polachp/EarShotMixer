@@ -2800,3 +2800,80 @@ li.row > .row-title:has(> small) {
 .actions-lead {
   margin: 0 0 12px;
 }
+
+/* "Test mic": its own row, stuck under the toolbar once the page scrolls. The dock's ground covers what scrolls under it. */
+.page-mic {
+  scroll-padding-top: 96px; /* a control reached with Tab doesn't end up behind the stuck row */
+}
+
+.mic-test-dock {
+  position: sticky;
+  top: -24px; /* the page's own top padding, which scrolls away with it */
+  z-index: 5;
+  margin-top: 4px;
+  padding: 24px 0 4px;
+  background: var(--ground);
+}
+
+.mic-test {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-panel);
+  background: var(--raise);
+}
+
+.mic-test.is-testing {
+  border-color: var(--mic);
+}
+
+/* Fixed, so "Test mic" and "Stop testing" don't move anything. */
+.mic-test-button {
+  flex: none;
+  width: 112px;
+}
+
+.mic-test-button.is-on,
+.mic-test-button.is-on:hover:not(:disabled) {
+  border-color: var(--mic);
+  background: var(--mic);
+  color: var(--ground);
+}
+
+.mic-test-button.is-on:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.mic-test-text {
+  flex: 1 0 auto; /* the meter gives way, not the text; only a very long output name is cut, at 45 % of the row */
+  max-width: 45%;
+  min-width: 0;
+  display: grid;
+}
+
+.mic-test-text b {
+  font-weight: 500;
+}
+
+.mic-test-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+/* In a narrow window the meter gives way before the text does. */
+.mic-test .level-meter {
+  flex: 0 100 200px; /* shrinks a hundred times faster than the text, down to its minimum */
+  width: auto;
+  min-width: 80px;
+}
+
+.mic-test output {
+  flex: none;
+  min-width: 5.5em;
+  text-align: right;
+}

@@ -489,6 +489,7 @@ fn show_main(app: &tauri::AppHandle) {
 /// and looks for lost devices on timers. `IntensiveWakeUpThrottling` is switched off in
 /// `additionalBrowserArgs` for that; those args replace wry's defaults, so they repeat them.
 fn hide_main(app: &tauri::AppHandle) {
+    let _ = app.emit("window-hidden", ()); // the UI stops things only worth doing while you look, like "Test mic"
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
         let webview: &tauri::Webview<_> = window.as_ref();
