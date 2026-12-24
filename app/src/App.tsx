@@ -177,6 +177,8 @@ export default function App(p: {
   }, [p.mic, micStatus.error]);
   useEffect(() => void p.mic.setStrength(strength).catch(() => {}), [p.mic, strength]);
   useEffect(() => void p.mic.setVolume(mic.volumeDb).catch(() => {}), [p.mic, mic.volumeDb]);
+  useEffect(() => void p.mic.setPitch(mic.pitch).catch(() => {}), [p.mic, mic.pitch]);
+  useEffect(() => void p.mic.setCompressor(mic.compressor).catch(() => {}), [p.mic, mic.compressor]);
   useEffect(() => void p.mic.setEq(mic.eq).catch(() => {}), [p.mic, mic.eq]);
   useEffect(() => {
     if (!mic.on) return;
@@ -546,7 +548,7 @@ export default function App(p: {
     },
     mic: async () => {
       const list = (await p.mic.listMics().catch(() => [])).filter((d) => !isCable(d));
-      return { cable: !!cable, on: mic.on, running: micStatus.running, error: micStatus.error, device: list.find((d) => d.id === micInUse)?.name ?? null, devices: list.map((d) => d.name), strength, eq: mic.eq };
+      return { cable: !!cable, on: mic.on, running: micStatus.running, error: micStatus.error, device: list.find((d) => d.id === micInUse)?.name ?? null, devices: list.map((d) => d.name), strength, pitch: mic.pitch, compressor: mic.compressor, eq: mic.eq };
     },
     setMic: (change) => setMicSettings((m) => ({ ...m, ...change })),
     micSpectrum: async (bands) => {
@@ -921,6 +923,7 @@ export default function App(p: {
             headsetAway={headsetAway}
             status={micStatus}
             level={p.mic.level}
+            reduction={p.mic.reduction}
             onMic={(next) => {
               if (next.eq !== mic.eq) remember("mic", { presetName: "", preset: mic.eq });
               setMicSettings(next);

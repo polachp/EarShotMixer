@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { About, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, InfoApi, Kind, LogEntry, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
+import type { About, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, InfoApi, Kind, LogEntry, MicCompressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, totalGainDb } from "./eqmath";
@@ -7,7 +7,7 @@ import { EXTRA_CHANNELS, isBroadcast, isCable, isCableInput, isVirtualDevice, sh
 import type { ExtraChannel } from "./devices";
 import { EAR_BANDS, REFERENCE_DB, answer, earPreset, startEar } from "./eartest";
 import type { EarAnswer, EarPoint } from "./eartest";
-import { freeName, reservedName } from "./store";
+import { DEFAULT_COMPRESSOR, freeName, reservedName } from "./store";
 import type { Correction, NamedPreset, SavedChannel, SavedMic, SavedOutput } from "./store";
 import type { ScreenMode, ScreenSettings } from "./screen";
 
@@ -2167,6 +2167,37 @@ export function Plugins(p: {
   );
 }
 
+const percent = (v: number) => `${Math.round(v * 100)} %`;
+const semitones = (v: number) => (v === 0 ? "Off" : `${v > 0 ? "+" : "−"}${Math.abs(v)} st`);
+
+/** One slider of a mic effect. `log`: equal steps multiply the value, which is rounded to two digits. */
+function EffectRow(p: { title: string; detail?: string; value: number; min: number; max: number; step?: number; log?: boolean; reset: number; format(v: number): string; onChange(v: number): void }) {
+  const to = (v: number) => (p.log ? Math.log(v / p.min) / Math.log(p.max / p.min) : v);
+  const from = (v: number) => (p.log ? Number((p.min * (p.max / p.min) ** v).toPrecision(2)) : v);
+  return (
+    <li>
+      <label className="row">
+        <span className="row-title">
+          {p.title}
+          {p.detail && <small>{p.detail}</small>}
+        </span>
+        <input
+          type="range"
+          min={to(p.min)}
+          max={to(p.max)}
+          step={p.log ? 0.01 : p.step}
+          value={to(p.value)}
+          aria-valuetext={p.format(p.value)}
+          onChange={(e) => p.onChange(from(e.target.valueAsNumber))}
+          onDoubleClick={() => p.onChange(p.reset)}
+          title={`Double-click for ${p.format(p.reset)}`}
+        />
+        <output>{p.format(p.value)}</output>
+      </label>
+    </li>
+  );
+}
+
 /** Where the voice goes: a real microphone, background noise removed, into VB-CABLE, which apps see as a microphone. */
 export function Mic(p: {
   mics: Device[];
@@ -2179,6 +2210,8 @@ export function Mic(p: {
   headsetAway: string | null;
   status: MicSnapshot;
   level(): Promise<number>;
+  /** How far the compressor turned the voice down since the last call, in dB. */
+  reduction(): Promise<number>;
   onMic(mic: SavedMic): void;
   onRefresh(): void;
   onCableSite(): void;
@@ -2202,6 +2235,15 @@ export function Mic(p: {
     return () => clearInterval(poll);
   }, [p.level, running]);
   const db = Math.max(METER_FLOOR_DB, 20 * Math.log10(Math.max(peak, 1e-6)));
+  const { pitch, compressor } = p.mic;
+  const setPitch = (change: Partial<MicPitch>) => p.onMic({ ...p.mic, pitch: { ...pitch, ...change } });
+  const setCompressor = (change: Partial<MicCompressor>) => p.onMic({ ...p.mic, compressor: { ...compressor, ...change } });
+  const [reduction, setReduction] = useState(0);
+  useEffect(() => {
+    if (!running || !compressor.on) return void setReduction(0);
+    const poll = setInterval(() => p.reduction().then((v) => setReduction((held) => Math.max(v, held * 0.8)), () => {}), 100);
+    return () => clearInterval(poll);
+  }, [p.reduction, running, compressor.on]);
 
   if (!p.cable) {
     return (
@@ -2352,6 +2394,52 @@ export function Mic(p: {
             )}
           </p>
           {p.mic.on && p.status.error && <p className="notice">{p.status.error}</p>}
+        </section>
+      </div>
+
+      <div className="mic-effects">
+        <section>
+          <h2>Pitch</h2>
+          <ul className="group">
+            <li>
+              <label className="row">
+                <span className="row-title">
+                  Change your pitch
+                  <small>Lower also sounds bigger. Adds about 10 ms</small>
+                </span>
+                <input type="checkbox" role="switch" className="switch" checked={pitch.on} onChange={(e) => setPitch({ on: e.target.checked })} />
+              </label>
+            </li>
+            {pitch.on && (
+              <>
+                <EffectRow title="Shift" value={pitch.semitones} min={-12} max={12} step={0.5} reset={0} format={semitones} onChange={(v) => setPitch({ semitones: v })} />
+                <EffectRow title="Blend" detail="Below 100 % your own voice stays in" value={pitch.mix} min={0} max={1} step={0.05} reset={1} format={percent} onChange={(v) => setPitch({ mix: v })} />
+              </>
+            )}
+          </ul>
+        </section>
+        <section>
+          <h2>Compressor</h2>
+          <ul className="group">
+            <li>
+              <label className="row">
+                <span className="row-title">
+                  Even out loud and quiet
+                  <small>{!compressor.on ? "Quiet words come up, shouts stay down" : running ? `Turning down by ${Math.round(reduction)} dB` : "Works while the mic is on"}</small>
+                </span>
+                <input type="checkbox" role="switch" className="switch" checked={compressor.on} onChange={(e) => setCompressor({ on: e.target.checked })} />
+              </label>
+            </li>
+            {compressor.on && (
+              <>
+                <EffectRow title="Sensitivity" detail="Higher also turns down quieter sounds" value={-compressor.thresholdDb} min={0} max={60} step={1} reset={-DEFAULT_COMPRESSOR.thresholdDb} format={(v) => `${v} dB`} onChange={(v) => setCompressor({ thresholdDb: -v })} />
+                <EffectRow title="Ratio" detail="How firmly" log value={compressor.ratio} min={1} max={1000} reset={DEFAULT_COMPRESSOR.ratio} format={(v) => `${v}:1`} onChange={(v) => setCompressor({ ratio: v })} />
+                <EffectRow title="Attack" log value={compressor.attackMs} min={0.1} max={100} reset={DEFAULT_COMPRESSOR.attackMs} format={(v) => `${v} ms`} onChange={(v) => setCompressor({ attackMs: v })} />
+                <EffectRow title="Release" log value={compressor.releaseMs} min={10} max={1000} reset={DEFAULT_COMPRESSOR.releaseMs} format={(v) => `${v} ms`} onChange={(v) => setCompressor({ releaseMs: v })} />
+                <EffectRow title="Makeup" detail="Lifts everything, quiet sounds most" value={compressor.makeupDb} min={0} max={24} step={0.5} reset={DEFAULT_COMPRESSOR.makeupDb} format={formatDb} onChange={(v) => setCompressor({ makeupDb: v })} />
+              </>
+            )}
+          </ul>
         </section>
       </div>
 

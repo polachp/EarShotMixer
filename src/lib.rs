@@ -9,4 +9,5 @@ pub mod spectrum;
 pub mod mic;
 pub mod native;
 pub mod probe;
+pub mod voice;
 pub mod wasapi;

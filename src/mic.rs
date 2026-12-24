@@ -9,6 +9,7 @@ use crate::engine::{DeviceInfo, PeakMeter, PresetCell};
 use crate::eq::{self, Eq};
 use crate::native::{at_rate, device, enumerator, format_of, CAPTURE_BUFFER_HNS, ID_PREFIX};
 use crate::spectrum::Tap;
+use crate::voice::{Compressor, CompressorSettings, Pitch, PitchSettings};
 use crate::wasapi::{join_pro_audio, Feed, Tuning};
 use nnnoiseless::DenoiseState;
 use std::collections::VecDeque;
@@ -41,8 +42,12 @@ pub struct Settings {
     /// The mic's volume as a linear gain, as f32 bits: the level control Windows' slider on the
     /// virtual mic used to be, before `hold_at_unity` took that slider over.
     gain: AtomicU32,
+    pub pitch: PresetCell<PitchSettings>,
+    pub compressor: PresetCell<CompressorSettings>,
     pub eq: PresetCell,
     pub meter: PeakMeter,
+    /// How many dB the compressor turned the voice down by, at most, since someone last looked.
+    pub reduction: PeakMeter,
     /// The analyser (an agent's `listen_mic`) only costs anything while someone is looking.
     analysing: AtomicBool,
     tap: Mutex<Tap>,
@@ -50,7 +55,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { strength: AtomicU32::new(1f32.to_bits()), gain: AtomicU32::new(1f32.to_bits()), eq: PresetCell::default(), meter: PeakMeter::default(), analysing: AtomicBool::new(false), tap: Mutex::new(Tap::default()) }
+        Settings { strength: AtomicU32::new(1f32.to_bits()), gain: AtomicU32::new(1f32.to_bits()), pitch: PresetCell::default(), compressor: PresetCell::default(), eq: PresetCell::default(), meter: PeakMeter::default(), reduction: PeakMeter::default(), analysing: AtomicBool::new(false), tap: Mutex::new(Tap::default()) }
     }
 }
 
@@ -76,7 +81,7 @@ impl Settings {
         self.analysing.store(on, Relaxed);
     }
 
-    /// dBFS per log-spaced band of the voice as it leaves (noise removed, EQ applied), or `None` while the analyser is off.
+    /// dBFS per log-spaced band of the voice as it leaves (noise removed, pitch, compressor and EQ applied), or `None` while the analyser is off.
     pub fn spectrum(&self, bands: usize) -> Option<Vec<f32>> {
         self.analysing.load(Relaxed).then(|| self.tap.lock().unwrap().spectrum(bands))
     }
@@ -309,6 +314,8 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
     let mut clean = [0f32; FRAME];
     let mut scaled = [0f32; FRAME];
     let mut dry: VecDeque<f32> = std::iter::repeat_n(0.0, RNNOISE_DELAY).collect(); // the raw voice, lined up with RNNoise's output
+    let mut pitch = Pitch::new(&settings.pitch.get());
+    let mut compressor = Compressor::new(&settings.compressor.get(), s.rate as f32);
     let mut eq = Eq::new(&settings.eq.get(), s.rate as f64, 1);
     let mut monitor_q: Vec<f32> = Vec::new(); // mono, waiting for the monitor
     // Evidence for a voice that sounds wrong, once a second: packets the mic reported losing, and
@@ -350,10 +357,18 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
             }
         }
         // Whole frames through RNNoise (it counts in 16-bit units), the strength's share of the raw
-        // voice added back (delayed to line up), the mic EQ, then out to every cable channel.
+        // voice added back (delayed to line up), the pitch, the compressor, the mic EQ, then out to
+        // every cable channel. The compressor sits before the EQ so a bass boost doesn't set it off, and
+        // the volume comes after it, or turning the mic up would mostly be turned back down.
         let (strength, gain) = (settings.strength(), settings.gain());
         if let Some(preset) = settings.eq.take_changed() {
             eq.retune(&preset);
+        }
+        if let Some(changed) = settings.pitch.take_changed() {
+            pitch.retune(&changed);
+        }
+        if let Some(changed) = settings.compressor.take_changed() {
+            compressor.retune(&changed);
         }
         let mut q = queue.lock().unwrap();
         let mut taken = 0;
@@ -372,6 +387,8 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
             } else {
                 clean.copy_from_slice(frame);
             }
+            pitch.process(&mut clean);
+            settings.reduction.feed(&[compressor.process(&mut clean)]);
             if gain != 1.0 {
                 clean.iter_mut().for_each(|x| *x *= gain);
             }

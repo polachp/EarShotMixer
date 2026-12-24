@@ -1,4 +1,4 @@
-import type { Preset } from "./api";
+import type { MicCompressor, MicPitch, Preset } from "./api";
 import { BUILTIN } from "./builtin.ts";
 import { isBroadcast, sameDevice } from "./devices.ts";
 import type { ExtraChannel } from "./devices.ts";
@@ -41,6 +41,8 @@ export interface SavedMic {
   strength: number;
   /** The mic's volume in dB, -12 to +12. Windows' slider on the virtual mic is held at 100 %. */
   volumeDb: number;
+  pitch: MicPitch;
+  compressor: MicCompressor;
   eq: Preset;
   /** Play the voice back on the output in use. */
   monitor: boolean;
@@ -57,6 +59,9 @@ export interface SavedChannel {
 }
 
 export const FLAT: Preset = { preampDb: 0, bands: [] };
+/** Off, but set to something you can hear when it is switched on. */
+export const DEFAULT_PITCH: MicPitch = { on: false, semitones: -3, mix: 1 };
+export const DEFAULT_COMPRESSOR: MicCompressor = { on: false, thresholdDb: -24, ratio: 4, attackMs: 5, releaseMs: 120, makeupDb: 6 };
 export const DEFAULT_CHANNEL: SavedChannel = { volume: 1, muted: false, presetName: "Flat", preset: FLAT };
 
 export interface Saved {
@@ -108,7 +113,7 @@ export interface SettingsStore {
   save(saved: Saved): void;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, channels: {}, balance: 0, balanceWith: "chat", bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, eq: FLAT, monitor: false } };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, channels: {}, balance: 0, balanceWith: "chat", bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT, monitor: false } };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {

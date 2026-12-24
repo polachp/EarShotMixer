@@ -4,8 +4,12 @@
 //!
 //! cargo run --release --example micfile -- in.wav out.wav [strength 0..1] [noise dBFS]
 //!
+//! PITCH=-3 shifts it by that many semitones and COMPRESS=1 runs it through the compressor at its
+//! default settings, both the way the mic path does. Then the band table is about more than the noise.
+//!
 //! `noise` adds white noise at that level first, so a clean recording stands in for a real room.
 
+use freeseries::voice::{Compressor, CompressorSettings, Pitch, PitchSettings};
 use nnnoiseless::DenoiseState;
 
 const FRAME: usize = DenoiseState::FRAME_SIZE;
@@ -30,6 +34,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let gated = std::env::var("GATE").map_or(true, |v| v != "0"); // GATE=0: RNNoise alone, to compare
     let mut gate = freeseries::mic::Gate::new();
+    let semitones: f32 = std::env::var("PITCH").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    let mut pitch = Pitch::new(&PitchSettings { on: semitones != 0.0, semitones, mix: 1.0 });
+    let mut compressor = Compressor::new(&CompressorSettings { on: std::env::var("COMPRESS").is_ok_and(|v| v == "1"), ..Default::default() }, RATE as f32);
+    let mut most = 0f32;
     let mut state = DenoiseState::new();
     let mut out = Vec::with_capacity(raw.len());
     let mut clean = [0f32; FRAME];
@@ -49,6 +57,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if gated {
             gate.process(&mut clean, voice, strength);
         }
+        pitch.process(&mut clean);
+        most = most.max(compressor.process(&mut clean));
+        freeseries::eq::limit(&mut clean);
         out.extend_from_slice(&clean);
     }
     // Line the two up (the output lags by DELAY) and skip the first frame, which fades in.
@@ -58,6 +69,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let rms = |s: &[f32]| (s.iter().map(|x| x * x).sum::<f32>() / s.len().max(1) as f32).sqrt();
     println!("{:.1} s, strength {strength}, voice detected in {:.0}% of frames", a.len() as f32 / RATE as f32, 100.0 * voiced as f32 / (raw.len() / FRAME) as f32);
     println!("level: in {:.1} dBFS, out {:.1} dBFS", db(rms(a)), db(rms(b)));
+    if most > 0.0 {
+        println!("compressor: turned down by {most:.1} dB at most");
+    }
     // Speech-only frames: the loudest third, where the voice is. What the bands lose there is what
     // the listener hears as muffled; what the quiet third loses is the noise removal working.
     let mut by_level: Vec<(f32, usize)> = a.chunks_exact(FRAME).enumerate().map(|(i, f)| (rms(f), i)).collect();

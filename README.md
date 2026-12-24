@@ -16,7 +16,7 @@ The EQ sits after Dolby Atmos for Headphones or DTS Headphone:X, so you keep the
 - **Outputs that follow you**: an ordered list of headphones and speakers. Headset off, audio moves to the monitor and its EQ; headset back, audio moves back. An output can also load a preset of its own into a channel whenever it starts playing ("On this device" in the preset menu).
 - **Blind A/B**: two presets as 1 and 2 in a random order, the louder one turned down to match, swapped with Space. Louder nearly always sounds better, so this is the fair way to pick.
 - **Ear test** (Devices): noise bands against a 1 kHz reference, matched by ear, compared with how a typical ear hears (ISO 226). It measures your headset on your ears, pads and all, and the result can be saved as a preset.
-- **Microphone**: the same ordered list as the outputs. Pin the one you want, or let it fall to the next when a headset goes off. RNNoise removes background noise, with a strength slider, mic volume from -12 to +12 dB (Windows' slider on FreeSeries Mic stays at 100 %), a mic EQ and "hear yourself". Discord and games read a virtual microphone called FreeSeries Mic.
+- **Microphone**: the same ordered list as the outputs. Pin the one you want, or let it fall to the next when a headset goes off. RNNoise removes background noise, with a strength slider, mic volume from -12 to +12 dB (Windows' slider on FreeSeries Mic stays at 100 %), a pitch shifter (an octave down to an octave up), a compressor, a mic EQ and "hear yourself". Discord and games read a virtual microphone called FreeSeries Mic.
 - **Headset plugins**: the Arctis Nova Pro Wireless base station shows battery, mute and the dial, and its OLED can show the time, the battery and the preset you have on.
 - **Tray, hotkeys, start with Windows.** Switch outputs, presets or microphone from the tray icon without opening the window.
 - **An AI agent can tune it.** A local MCP endpoint, off by default, lets Claude Code read the spectrum (the whole mix, or one channel before or after its EQ), hear the mic as a spectrum, work out and save curves without applying them, run a blind A/B, read your ear test, and set the EQ with you. `get_state` shows whether spatial sound is on and the headset's settings.
@@ -43,7 +43,7 @@ The names stay hidden until you have picked.
 games and apps → "FreeSeries" virtual device (Atmos / DTS on, if you use it)
               → WASAPI loopback → Rust engine: per-channel EQ and volume, mix, correction, limiter
               → your headphones or speakers
-real mic → RNNoise → EQ → VB-CABLE → "FreeSeries Mic" in Discord
+real mic → RNNoise → pitch → compressor → EQ → VB-CABLE → "FreeSeries Mic" in Discord
 ```
 
 The virtual device is FxSound's Microsoft-signed driver, unmodified, so there is no test-signing and no driver of our own. The engine is a user-mode Rust process; the window is Tauri and React, and closing it leaves the audio running in the tray. While audio runs FreeSeries is the Windows default output, and it hands the default back when it stops, quits or crashes.
@@ -68,7 +68,7 @@ Run the installer, open FreeSeries and let Setup install the virtual audio devic
 ## Develop
 
 ```
-cargo test                            # 28 tests: EQ math, mixing, routing, headset protocol, mic
+cargo test                            # 35 tests: EQ math, mixing, routing, headset protocol, mic, voice effects
 cd app && npm run check               # curve math, agent protocol, tray menu, device order, ear test
 cd app/src-tauri && cargo test --lib  # 5 tests: token auth, elevation, handing the Windows default back
 cd app && npm run tauri:dev           # a "FreeSeries dev" build that runs next to the installed app

@@ -301,3 +301,16 @@ Open: no rename or paste for presets; Tab goes across the bands, not down one; t
 - "Open" means the app has an audio session, looked at every 5 s while audio runs. One missed look is forgiven, so closing shows after 5 to 10 s. A game loads its preset when it first opens its audio, not when its process starts.
 
 Checked: the rules in `eqmath.check.ts`, both flows as journeys on the mock backend at 1040x700 and 860x600. Unproven: a real game. In particular whether some games drop their audio session for more than 5 s while running (loading, alt-tab), which would take the preset away and load it again.
+
+## Pitch and compressor on the mic (2026-12-24)
+
+Asked for by the user, with PitchProof and Rough Rider 3 as the examples. `src/voice.rs`, between the noise removal and the mic EQ. Both are off by default, and off is bit for bit the voice as it came in.
+
+- **Pitch**: -12 to +12 semitones and Blend (how much of your own voice stays in). A delay line read slower or faster, which jumps by a stretch in which the voice repeats itself, crossfaded. Formants move with the pitch, so lower also sounds bigger. No harmonies or keys.
+- **Compressor**: Sensitivity (the threshold without its minus), Ratio, Attack, Release, Makeup. The user wanted it no bigger than that: no mix, sidechain, input or output level. It listens above 80 Hz, so rumble doesn't pump the voice.
+- The compressor sits before the EQ, so a bass boost doesn't set it off. The mic volume moved behind the EQ; with the compressor off that changes nothing.
+- An agent sets both through `set_mic` and reads them with `get_mic`. Not in the tray and not on a hotkey.
+
+Measured offline, not on hardware: the pitch shifter reads 6 to 11 ms behind on average, 20 ms at most (`the_shift_stays_inside_its_delay` prints it), on top of the mic path's own delay. The compressor adds none. On synthetic Czech speech (espeak-ng, 93 Hz) a shift of -3 and -5 semitones landed within 0.03 of a semitone, and the compressor at its defaults brought the gap between the loudest and the quiet parts from 19 to 13 dB. Both together took 35 microseconds per 10 ms frame in a release build on a cloud machine.
+
+Unproven: how it sounds on a real voice, hiss and consonants above all, and the delay through the real cable with the pitch on.

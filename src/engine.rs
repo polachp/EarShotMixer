@@ -116,25 +116,25 @@ impl Default for Timing {
     }
 }
 
-/// A preset the UI sets and an audio callback picks up, without the callback ever blocking.
+/// A preset (or other settings) the UI sets and an audio callback picks up, without the callback ever blocking.
 #[derive(Default)]
-pub struct PresetCell {
-    preset: Mutex<Preset>,
+pub struct PresetCell<T = Preset> {
+    preset: Mutex<T>,
     dirty: AtomicBool,
 }
 
-impl PresetCell {
-    pub fn set(&self, preset: Preset) {
+impl<T: Clone> PresetCell<T> {
+    pub fn set(&self, preset: T) {
         *self.preset.lock().unwrap() = preset;
         self.dirty.store(true, Relaxed);
     }
 
-    pub fn get(&self) -> Preset {
+    pub fn get(&self) -> T {
         self.preset.lock().unwrap().clone()
     }
 
     /// For the audio callback: the preset, if it changed since the last call.
-    pub fn take_changed(&self) -> Option<Preset> {
+    pub fn take_changed(&self) -> Option<T> {
         if !self.dirty.swap(false, Relaxed) {
             return None;
         }

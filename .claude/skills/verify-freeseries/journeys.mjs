@@ -23,6 +23,11 @@ export const journeys = {
     "go /?media", "see li.app[aria-label^=\"Spotify, in Media\"]"],
   mic: [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]",
     "see .toolbar-switch::Live in FreeSeries Mic", "shot mic-live"],
+  // Pitch and compressor open their sliders when switched on, and both survive a restart.
+  "mic-effects": [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in FreeSeries Mic", "gone .mic-effects input[type=range]",
+    "click .mic-effects section:nth-child(1) input[role=switch]", "see .mic-effects output::−3 st", "click .mic-effects section:nth-child(2) input[role=switch]", "see .mic-effects output::4:1", "see .mic-effects small::Turning down by",
+    "shot mic-effects", "click .mic-effects section:nth-child(1) input[type=range]", "key ArrowLeft", "see .mic-effects output::−0.5 st", "hover .mic-effects section:nth-child(2) li:last-child", "shot mic-effects-end",
+    "go /", "click button.nav::Mic", "see .mic-effects output::−0.5 st", "see .mic-effects output::4:1", "click .mic-effects section:nth-child(1) input[role=switch]", "gone .mic-effects output::−0.5 st"],
   // Pinning the second mic with switching off used to leave "Only the first one is used." on the page.
   "mic-pinned": [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in FreeSeries Mic",
     "click .group-below input[role=switch]",

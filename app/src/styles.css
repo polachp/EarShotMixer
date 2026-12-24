@@ -1428,6 +1428,7 @@ select.cell {
 }
 
 .page > .mic-top,
+.page > .mic-effects,
 .page > .eq,
 .page-wide > * {
   max-width: 1040px;
@@ -2140,12 +2141,25 @@ select.cell {
   align-items: start;
 }
 
-.mic-top .row-title {
+/* Pitch and compressor: two short panels beside each other, each as tall as what is switched on. */
+.mic-effects {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.mic-top .row-title,
+.mic-effects .row-title {
   white-space: normal;
 }
 
 .mic-top .row input[type="range"] {
   width: 140px;
+}
+
+.mic-effects .row input[type="range"] {
+  width: 120px;
 }
 
 .mic-level {
@@ -2340,7 +2354,8 @@ select.cell {
     grid-template-columns: minmax(0, 9fr) minmax(0, 5fr);
   }
 
-  .mic-top .row input[type="range"] {
+  .mic-top .row input[type="range"],
+  .mic-effects .row input[type="range"] {
     width: 96px;
   }
 }

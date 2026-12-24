@@ -3,7 +3,7 @@ import { bandGainDb, combine, formatPreset, levelMatch, loudnessDb, totalGainDb,
 import { FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
 import { trayMenu, trayPick } from "./tray.ts";
 import { adoptRenamed, balanceChannel, pickMic, sameDevice, shortName, straysInto, virtualChannels } from "./devices.ts";
-import { migrateMic } from "./store.ts";
+import { DEFAULT_COMPRESSOR, DEFAULT_PITCH, migrateMic } from "./store.ts";
 
 const near = (actual: number, expected: number, what: string) => {
   if (Math.abs(actual - expected) >= 0.1) throw new Error(`${what}: got ${actual.toFixed(2)}, expected ${expected}`);
@@ -163,7 +163,7 @@ const appRules: [string, string | null][] = [];
 let comparing: [string, string, string] | null = null;
 let ended: unknown;
 let earOpened = false;
-let mic = { strength: 1, eq: { preampDb: 0, bands: [] } as ReturnType<typeof toPreset> };
+let mic = { strength: 1, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: { preampDb: 0, bands: [] } as ReturnType<typeof toPreset> };
 const host = {
   state: () => ({ running: true, bypass: false, channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, volume: 1, muted: false }], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] } }, device: { name: "FreeSeries", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" } }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null }),
   preset: (name: string) => (name === "Footsteps" ? { preampDb: -3, bands: [{ kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }] } : null),
@@ -216,6 +216,14 @@ if (!(await tool("get_mic", {})).virtual_microphone.startsWith("running")) throw
 const micSet = await tool("set_mic", { strength: 0.6, bands: [{ type: "high_shelf", fc: 3000, gain_db: 3 }] });
 if (micSet.error || mic.strength !== 0.6 || mic.eq.bands.length !== 1 || mic.eq.preampDb >= 0) throw new Error(`set_mic: ${JSON.stringify(micSet)}`);
 if (!(await tool("set_mic", {})).error || !(await tool("set_mic", { strength: "loud" })).error) throw new Error("set_mic refuses nothing and nonsense");
+// Pitch and compressor: only what is given changes, giving something switches it on, out of range is clamped, a wrong name is refused.
+const deep = await tool("set_mic", { pitch: { semitones: -40 }, compressor: { threshold_db: -30 } });
+if (deep.error || JSON.stringify(mic.pitch) !== JSON.stringify({ on: true, semitones: -12, mix: 1 })) throw new Error(`set_mic pitch: ${JSON.stringify(mic.pitch)}`);
+if (!mic.compressor.on || mic.compressor.thresholdDb !== -30 || mic.compressor.ratio !== DEFAULT_COMPRESSOR.ratio || mic.strength !== 0.6) throw new Error(`set_mic compressor: ${JSON.stringify(mic.compressor)}`);
+if ((await tool("get_mic", {})).compressor.threshold_db !== -30) throw new Error("get_mic shows the compressor");
+await tool("set_mic", { pitch: { on: false } });
+if (mic.pitch.on || mic.pitch.semitones !== -12) throw new Error("switching the pitch off keeps its setting");
+for (const bad of [{ pitch: -3 }, { pitch: { semitone: -3 } }, { compressor: { ratio: "hard" } }, { compressor: { on: 1 } }]) if (!(await tool("set_mic", bad)).error) throw new Error(`set_mic should refuse ${JSON.stringify(bad)}`);
 const heard = await tool("listen_mic", { seconds: 1 });
 if (heard.error || heard.bands.length !== 30 || heard.bands[10].db !== -20) throw new Error(`listen_mic: ${JSON.stringify(heard)}`);
 near(heard.level_db, -17, "two -20 dB bands make a -17 dB level");
