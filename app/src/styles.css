@@ -880,6 +880,54 @@ kbd {
   color: var(--dim);
 }
 
+/* A point's right-click menu. Fixed on the body; EqGraph places it inside the window. */
+.graph-menu {
+  position: fixed;
+  z-index: 30;
+  display: grid;
+  min-width: 150px;
+  padding: 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-panel);
+  background: #1a1b1e;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.55);
+  font-size: 13px;
+}
+
+.graph-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px 0 28px;
+  border-radius: var(--r-control);
+  color: var(--dim);
+  text-align: left;
+}
+
+.graph-menu button:hover,
+.graph-menu button:focus-visible {
+  background: var(--raise);
+  color: var(--ink);
+  outline: none;
+}
+
+.graph-menu [aria-checked="true"] {
+  color: var(--ink);
+}
+
+.graph-menu [aria-checked="true"]::before {
+  content: "\2713";
+  margin-left: -18px;
+  width: 10px;
+}
+
+.graph-menu hr {
+  margin: 4px 2px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
 .eq-notice {
   min-height: 44px;
   padding: 8px 0;
