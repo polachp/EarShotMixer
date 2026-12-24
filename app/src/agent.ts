@@ -99,8 +99,8 @@ const PITCH_ARGS: EffectArgs = {
 };
 const limit = (key: keyof typeof COMPRESSOR_LIMITS, description: string) => ({ key, min: COMPRESSOR_LIMITS[key][0], max: COMPRESSOR_LIMITS[key][1], description });
 const COMPRESSOR_ARGS: EffectArgs = {
-  threshold_db: limit("thresholdDb", "dBFS of the peaks above which the sound is turned down. The app shows it as Sensitivity, without the minus."),
-  ratio: limit("ratio", "Called Strength in the app. 3 to 4 for speech, 10 the firmest there is."),
+  threshold_db: limit("thresholdDb", "dBFS of the peaks above which the sound is turned down. With ratio it is \"Soften loud sounds\" in the app; on its own it is Sensitivity under Advanced, without the minus."),
+  ratio: limit("ratio", "With threshold_db it is \"Soften loud sounds\" in the app; on its own it is Ratio under Advanced. 3 to 4 for speech, 10 the firmest there is."),
   attack_ms: limit("attackMs", "Called Reaction (Attack) in the app, under Advanced."),
   release_ms: limit("releaseMs", "Called Recovery (Release) in the app, under Advanced."),
   makeup_db: limit("makeupDb", "Called Boost in the app. Added after compressing."),
@@ -239,7 +239,7 @@ export const TOOLS = [
   {
     name: "set_compressor",
     title: "Set a channel's compressor",
-    description: "The compressor, called \"Even out volume\" in the app. Evens out loud and quiet on one channel (Game, Media or Chat), before its EQ: quiet sounds come up by the makeup, loud ones are held down. Each channel has its own. Give only the values to change; that switches it on, on: false switches it off. Applies at once. The mic's compressor is in set_mic.",
+    description: "The compressor, called \"Loudness equalization (compressor)\" in the app. Evens out loud and quiet on one channel (Game, Media or Chat), before its EQ: quiet sounds come up by the makeup, loud ones are held down. Each channel has its own. Give only the values to change; that switches it on, on: false switches it off. Applies at once. The mic's compressor is in set_mic.",
     inputSchema: { type: "object", required: ["channel"], properties: { channel: channelArg, ...effectArg(COMPRESSOR_ARGS).properties } },
   },
   {
@@ -257,7 +257,7 @@ export const TOOLS = [
   {
     name: "set_mic",
     title: "Set noise removal, pitch, compressor and the mic EQ",
-    description: `Changes the noise removal strength (0 none, 1 all RNNoise can), the pitch shifter and the compressor (\"Even out volume\" in the app; give only the values to change; that switches it on, on: false switches it off), and/or replaces the mic EQ (at most ${MAX_BANDS} bands, clamped like set_eq; an empty list removes it). Applies at once. Leave out what should stay.`,
+    description: `Changes the noise removal strength (0 none, 1 all RNNoise can), the pitch shifter and the compressor (\"Loudness equalization (compressor)\" in the app; give only the values to change; that switches it on, on: false switches it off), and/or replaces the mic EQ (at most ${MAX_BANDS} bands, clamped like set_eq; an empty list removes it). Applies at once. Leave out what should stay.`,
     inputSchema: {
       type: "object",
       properties: {
