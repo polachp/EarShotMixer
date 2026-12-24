@@ -8,6 +8,7 @@ Channels with their own volume and EQ, and apps sorted onto them.
 - `mixer-balance` moves the balance (Game and Media against Chat), shows what it turned down on each channel, and Reset brings it back.
 - `advanced-channel` (on a channel's page): the same for the strip.
 - `reset-channel` (on a channel's page): the compressor's Reset puts its numbers back, leaves it on, and leaves Chat's alone.
+- `loudness-channel` (on a channel's page): "Loudness equalization (compressor)". Soften loud sounds moves Sensitivity and Ratio together, a hand-set Ratio reads "Custom" with "Advanced (changed)", Reset puts it back; the "i" opens on hover, on a click (the switch stays) and from the keyboard, and its numbers follow Boost.
 - `mixer-move` moves an app to another channel.
 - `mixer-keep` remembers where the app was.
 

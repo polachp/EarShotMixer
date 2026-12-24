@@ -171,7 +171,7 @@ A dark audio tool where the sound itself is the picture. The EQ curve in its cha
 
 It is an Operate surface, opened for a minute between games or calls. Density is moderate: 34-50px rows, one 208px rail on a darker tone and a 56px toolbar framing a single work area of rounded panels. Colour is rationed by meaning. Ink and greys do the work; each channel owns exactly one hue and that hue appears only where that channel is (its swatch, its curve, its meter, its selected band). Amber means "act on this", red means "failed or clipping", green means "running".
 
-Depth is tonal: rail below ground, ground below surface, surface below raise. The one floating thing, the preset popover, carries the only soft shadow. Motion is short colour and background fades (0.15s) and one eased translate on switches; the analyser is the only thing that moves on its own.
+Depth is tonal: rail below ground, ground below surface, surface below raise. The floating things, the preset popover and the explainer, carry the only soft shadow. Motion is short colour and background fades (0.15s) and one eased translate on switches; the analyser is the only thing that moves on its own.
 
 **Key Characteristics:**
 - Cool near-black ground (#111214) with a darker rail; groups sit on rounded surface panels (#17181b, 1px Line border, 10px radius).
@@ -205,7 +205,7 @@ A hue appears on: the 10px swatch beside the channel's name (rail, toolbar title
 - **Ground** (#111214): the work area behind the panels.
 - **Rail** (#0d0e10): the sidebar, one step below Ground.
 - **Surface** (#17181b): panels: settings groups, the graph, the band table, mixer strips, the crossfade, the mic level, the setup steps. Also the hover fill for rail entries.
-- **Popover** (#1a1b1e): the preset popover only.
+- **Popover** (#1a1b1e): the preset popover and the explainer (`InfoTip`).
 - **Raise** (#1f2125): button and select fill, app rows, the current rail entry, readout, hover fill for quiet buttons, icon buttons and preset rows. Hovered buttons and app rows go one step lighter (#272a2f).
 - **Well** (#0c0d0f): inside fields: text inputs, band cells, the segmented control's tray, the mixer EQ thumbnail, meter and fader tracks.
 - **Line** (#26282c): panel borders, row dividers inside panels, rail edge, toolbar base, band-cell border.
@@ -246,16 +246,18 @@ The rail, top to bottom: the wordmark (14px/650) with an amber "dev" tag when ap
 
 Presets are not a page. They live in the channel page's toolbar preset picker; each Mixer strip's preset button opens the same picker in place, floating over the strips and clamped to the window.
 
-The work area: pages pad 24px 28px 40px and cap content at 720px; the channel EQ and wide pages (Log) cap at 1040px. The channel page is the graph panel filling the height, then the band-table panel, then the "Even out volume" strip (the compressor: Sensitivity, Strength and Boost side by side while it is on, and under them a closed "Advanced" fold with Reaction and Recovery). The Mixer is one panel per channel (170-250px wide, 16px padding, 12px gaps) plus a 200px Output panel, with the Game/Media crossfade panel beneath. The Mic page is one 720px column like Settings: You talk into, the "Test mic" row, Your voice, Pitch, Even out volume, then the Mic EQ. The Test mic row is a panel on Raise with a Line 2 border (the mic's hue while testing), stuck under the toolbar as the page scrolls (its dock has the Ground behind it): a 112px button ("Test mic" primary, "Stop testing" on the mic's hue with Ground text, about 7:1), the text and its line, a 200px meter with "Good" under -18 to -6 dBFS that gives way first in a narrow window, the value in a 5.5em column. Pitch and Even out volume carry their Reset on the heading's line, which is as tall without it. Values are 5.5em wide everywhere, so sliders and meters start and end in one place. Settings rows are 50px min with 16px gaps inside a panel padded 0 16px; table rows 38px.
+The work area: pages pad 24px 28px 40px and cap content at 720px; the channel EQ and wide pages (Log) cap at 1040px. The channel page is the graph panel filling the height, then the band-table panel, then the "Loudness equalization (compressor)" strip (its head: the title, a round "i", the state in Dim that gives way first; while it is on, Soften loud sounds and Boost side by side, and under them a closed "Advanced" fold with Sensitivity, Ratio, Reaction and Recovery, four across or 2 x 2 under 980px). Slider names carry no caption: what a slider does is its tooltip, over the name and over the slider. The Mixer is one panel per channel (170-250px wide, 16px padding, 12px gaps) plus a 200px Output panel, with the Game/Media crossfade panel beneath. The Mic page is one 720px column like Settings: You talk into, the "Test mic" row, Your voice, Pitch, Loudness equalization (compressor), then the Mic EQ. The Test mic row is a panel on Raise with a Line 2 border (the mic's hue while testing), stuck under the toolbar as the page scrolls (its dock has the Ground behind it): a 112px button ("Test mic" primary, "Stop testing" on the mic's hue with Ground text, about 7:1), the text and its line, a 200px meter with "Good" under -18 to -6 dBFS that gives way first in a narrow window, the value in a 5.5em column. Pitch and Loudness equalization carry their Reset on the heading's line, which is as tall without it. Values are 5.5em wide everywhere, so sliders and meters start and end in one place. Settings rows are 50px min with 16px gaps inside a panel padded 0 16px; table rows 38px.
 
 Spacing rhythm is 4/8/12/16/20/28px, with 2, 10 and 14px used inside dense components (nav gaps, segmented tray, popover padding).
 
 ## Elevation & Depth
 
-Tonal, with one shadow. Depth is four steps of tone (Rail, Ground, Surface, Raise) plus a 1px Line border on every panel. The preset popover is the only floating surface and the only thing with a drop shadow.
+Tonal, with one shadow. Depth is four steps of tone (Rail, Ground, Surface, Raise) plus a 1px Line border on every panel. The preset popover and the explainer are the only floating surfaces and the only things with a drop shadow.
 
 ### Shadow Vocabulary
-- **Popover** (`box-shadow: 0 12px 32px rgb(0 0 0 / 0.55)`): the preset popover.
+- **Popover** (`box-shadow: 0 12px 32px rgb(0 0 0 / 0.55)`): the preset popover and the explainer.
+
+The explainer (`InfoTip`): an 18px round "i" (Line 3 ring, Dim, an italic serif "i"; Ink on hover or while open) right after a heading, with 7px more to hit around it. It opens a 270px popover in the top layer (Popover fill, Line 2 border, 10px radius, 12px 14px padding, 12px text), under the button or over it when there is no room, kept 8px inside the window. Hover opens it, a click keeps it open, Escape or a click elsewhere closes it. For the compressor it holds one sentence and two rows: a name, a grey "before" bar over a white "after" bar (-60 to 0 dBFS), and the change in whole dB.
 - **Thumb** (`box-shadow: 0 1px 3px rgb(0 0 0 / 0.5)`): slider thumbs and fader caps, so they read as grabbable.
 - **Drop rule** (`box-shadow: inset 0 2px 0 var(--ink)`, top or bottom): a row drop target while reordering. A marker, not elevation.
 
@@ -300,7 +302,7 @@ Line art on a 16px grid, drawn 18px with a 1.3 stroke in currentColor (`deviceic
 The trigger is a default button reading "Preset" (12px Faint) then the preset name and a chevron. It opens a 380px popover (Popover fill, Line 2 border, 10px radius, 14px padding, the soft shadow): group labels "Built in" and "Yours", 34px rounded rows with the band count right-aligned, Raise on hover, the current row filled Line 2 with weight 600; then a name field with Save, Import file / Copy as text, and a one-line hint linking Devices. The Mixer strips use the same trigger at full strip width.
 
 ### Balance (Mixer)
-A full-width panel under the strips. First row: "Balance" (13px/600), then on the right the state in words (Dim) and a 28px "Reset" button, disabled in the middle. Second row: "Game + Media" in Ink (or "Game" in its hue), the slider, "Chat" in its hue. Under the slider a scale: ticks at -24, -12 and -6 dB each side, placed at 1 - 10^(-dB/40), "Off" at the ends, "0" in the middle (12px/600 Ink), labels 11px Dim, kept 8px in from each end like the 16px thumb's centre. A 2x26px Ink mark stands in the middle, longer than the thumb. The fill runs from the middle to the thumb: Chat's hue towards Chat, Ink towards Game + Media (Game's hue without Media). A channel that is turned down says "Balance -6 dB" or "Balance: off" in 12px Dim under its level; the line is always reserved. The same Reset button (`ResetButton`, a 28px `button` reading "Reset") is the app's one way back to the defaults: on the balance, on the mic's Pitch and Even out volume (on their heading's line, at the panel's right edge) and in a channel's compressor strip (in its head, before the switch, outside the label). It shows only while its effect is on, puts back the numbers and not the switch, and is disabled, not hidden, when everything is at its default. Sliders say "Double-click to reset (4:1)".
+A full-width panel under the strips. First row: "Balance" (13px/600), then on the right the state in words (Dim) and a 28px "Reset" button, disabled in the middle. Second row: "Game + Media" in Ink (or "Game" in its hue), the slider, "Chat" in its hue. Under the slider a scale: ticks at -24, -12 and -6 dB each side, placed at 1 - 10^(-dB/40), "Off" at the ends, "0" in the middle (12px/600 Ink), labels 11px Dim, kept 8px in from each end like the 16px thumb's centre. A 2x26px Ink mark stands in the middle, longer than the thumb. The fill runs from the middle to the thumb: Chat's hue towards Chat, Ink towards Game + Media (Game's hue without Media). A channel that is turned down says "Balance -6 dB" or "Balance: off" in 12px Dim under its level; the line is always reserved. The same Reset button (`ResetButton`, a 28px `button` reading "Reset") is the app's one way back to the defaults: on the balance, on the mic's Pitch and Loudness equalization (on their heading's line, at the panel's right edge) and in a channel's compressor strip (in its head, before the switch, outside the label). It shows only while its effect is on, puts back the numbers and not the switch, and is disabled, not hidden, when everything is at its default. Sliders say "Double-click to reset (50 %)".
 
 ### Notice
 Something to act on: an amber-tinted box (0.07 amber fill, 0.3 amber border, 8px radius, 10px 14px padding) with pale amber text and an optional link. No icon.
@@ -331,7 +333,7 @@ One panel; 24px round step marks (Line 2 fill with the number in Dim; done fills
 ### Don't:
 - **Don't** uppercase or letter-space labels, or put a small label above a heading that already says the same thing.
 - **Don't** nest panels, or tint a panel with a channel hue except as a drop-target state.
-- **Don't** add drop shadows to panels; the popover and slider thumbs are the only shadows.
+- **Don't** add drop shadows to panels; the popovers and slider thumbs are the only shadows.
 - **Don't** invert the selected segment; it is a lighter fill.
 - **Don't** use a channel hue as a general accent, or Amber, Red or Green for decoration.
 - **Don't** introduce a display face or a fifth hue without a fifth channel.

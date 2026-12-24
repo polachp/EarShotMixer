@@ -151,7 +151,7 @@ pub struct CompressorSettings {
 
 impl Default for CompressorSettings {
     fn default() -> Self {
-        CompressorSettings { on: false, threshold_db: -24.0, ratio: 4.0, attack_ms: 5.0, release_ms: 120.0, makeup_db: 6.0 }
+        CompressorSettings { on: false, threshold_db: -24.0, ratio: 2.5, attack_ms: 5.0, release_ms: 120.0, makeup_db: 5.0 }
     }
 }
 
@@ -447,7 +447,8 @@ mod tests {
 
     #[test]
     fn both_sides_are_turned_down_together() {
-        let s = CompressorSettings { on: true, makeup_db: 0.0, ..Default::default() };
+        // The settings until issue #22, so the numbers below still hold.
+        let s = CompressorSettings { on: true, threshold_db: -24.0, ratio: 4.0, makeup_db: 0.0, ..Default::default() };
         let mut out: Vec<f32> = (0..RATE).flat_map(|i| { let x = (2.0 * PI * 500.0 * i as f32 / RATE as f32).sin(); [0.8 * x, 0.02 * x] }).collect();
         Compressor::new(&s, RATE as f32, 2).process(&mut out);
         let peak = |side: usize| out[RATE..].iter().skip(side).step_by(2).fold(0f32, |m, x| m.max(x.abs()));
