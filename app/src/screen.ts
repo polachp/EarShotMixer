@@ -1,4 +1,4 @@
-// What FreeSeries shows on a headset's display (the Arctis Nova Pro's base station has a 128x64
+// What EarShotMixer shows on a headset's display (the Arctis Nova Pro's base station has a 128x64
 // OLED), and when it shows nothing. OLEDs burn in: whatever sits still for months stays forever.
 // So our own screen never sits still (it moves by a pixel every minute), goes dark while the
 // user is away. Its knobs are ours to show: the dial draws the balance, the volume knob the
@@ -8,7 +8,7 @@
 import { useEffect, useRef } from "react";
 import type { HeadsetApi, HeadsetFeatures, HeadsetState } from "./api";
 
-/** "stock": the device's own screen, ours only while the dial turns. "ours": the FreeSeries screen. "off": dark. */
+/** "stock": the device's own screen, ours only while the dial turns. "ours": the EarShotMixer screen. "off": dark. */
 export type ScreenMode = "stock" | "ours" | "off";
 export interface ScreenSettings {
   mode: ScreenMode;

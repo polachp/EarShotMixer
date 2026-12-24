@@ -173,7 +173,7 @@ fn respond(request: &Request, port: u16, token: &str, handler: &dyn Handler) -> 
     }
     if let Some(origin) = request.header("origin") {
         if !origin.strip_prefix("http://").is_some_and(|authority| is_us(authority, port)) {
-            return refuse("403 Forbidden", "web pages may not talk to freeseries");
+            return refuse("403 Forbidden", "web pages may not talk to EarShotMixer");
         }
     }
     if request.path != PATH {
@@ -183,7 +183,7 @@ fn respond(request: &Request, port: u16, token: &str, handler: &dyn Handler) -> 
         return ("405 Method Not Allowed", "Allow: POST\r\n", "freeseries answers POST only: it has no event stream".into());
     }
     if !request.header("authorization").and_then(|v| v.strip_prefix("Bearer ")).is_some_and(|given| same(given, token)) {
-        return ("401 Unauthorized", "WWW-Authenticate: Bearer\r\n", "copy the connection command from freeseries Settings: it carries the token".into());
+        return ("401 Unauthorized", "WWW-Authenticate: Bearer\r\n", "copy the connection command from EarShotMixer Settings: it carries the token".into());
     }
     if request.header("mcp-protocol-version").is_some_and(|v| !PROTOCOL_VERSIONS.contains(&v)) {
         return refuse("400 Bad Request", "unsupported MCP-Protocol-Version");

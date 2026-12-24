@@ -4,7 +4,7 @@ Turn the cleaned-up mic on, or be told VB-CABLE is missing.
 
 ## Sub-features
 
-- `mic-on` adds a microphone and switches it on: "Live in FreeSeries Mic".
+- `mic-on` adds a microphone and switches it on: "Live in EarShotMixer Mic".
 - `mic-effects` switches the pitch and the compressor on, moves a slider and finds both again after a restart.
 - `mic-nocable` offers VB-CABLE and shows no switch.
 - `mic-test` starts and stops Test mic, finds it off after leaving the page and after a reload, and measures that the row stays in view under the toolbar at the Mic EQ. `mic-test-nooutput` shows it disabled without an output.

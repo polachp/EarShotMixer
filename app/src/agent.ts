@@ -1,4 +1,4 @@
-// What an AI agent can do in freeseries, spoken as MCP (JSON-RPC). The Rust side (`agent.rs`) is
+// What an AI agent can do in EarShotMixer, spoken as MCP (JSON-RPC). The Rust side (`agent.rs`) is
 // only the HTTP door; every message lands here, next to the state the tools change, so an agent's
 // edit goes down the same path as a click in the UI.
 
@@ -21,9 +21,9 @@ export interface AgentHost {
       presets: Record<string, string>;
       earTest: { date: string; correction: string | null; points: { hz: number; deviationDb: number; limited: boolean }[] } | null;
     } | null;
-    /** The FreeSeries device apps play into. `spatial`: Windows spatial sound is on for it; null: unknown. */
+    /** The EarShotMixer device apps play into. `spatial`: Windows spatial sound is on for it; null: unknown. */
     device: { name: string; spatial: boolean | null } | null;
-    /** A headset FreeSeries has a plugin for, while it is connected. */
+    /** A headset EarShotMixer has a plugin for, while it is connected. */
     headset: { model: string; settings: Record<string, string> } | null;
     presets: string[];
     /** Apps that are open, and closed ones with a rule. `preset`: what the app loads into its channel while it is open. */
@@ -71,10 +71,10 @@ const MAX_BANDS = 20;
 const PEAK_FREQS = frequencies(120);
 const LISTEN_BANDS = 30; // about third-octave
 
-const INSTRUCTIONS = `freeseries is a system-wide equalizer for Windows. Audio is split into channels (Game, and optionally Media and Chat); each channel has its own sound: a parametric EQ that runs after Windows spatial sound (Dolby Atmos, DTS). The output device carries a separate headphone correction (AutoEq measurements).
+const INSTRUCTIONS = `EarShotMixer is a system-wide equalizer for Windows. Audio is split into channels (Game, and optionally Media and Chat); each channel has its own sound: a parametric EQ that runs after Windows spatial sound (Dolby Atmos, DTS). The output device carries a separate headphone correction (AutoEq measurements).
 You cannot hear. Ask what the person listens on and what bothers them, call get_state first, and use listen while their game or music is playing to see where the energy actually is. If they name their headphones and no correction is set, offer search_headphones and use_headphone_correction before shaping the sound: a sound curve on uncorrected headphones is guesswork.
-Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and FreeSeries keeps the loudest point at 0 dB so nothing clips. Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is kept in the presets as "(before agent)" when you replace it. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes.
-The microphone is separate: a real mic, RNNoise noise removal (strength 0 to 1), a pitch shifter, a compressor, a mic EQ, then a virtual microphone ("FreeSeries Mic") that Discord and games record from. get_mic shows it; listen_mic measures the voice as it leaves, so ask the person to speak normally while you listen, and to stay silent for a second measurement if you want to see what noise removal leaves. For a voice, cut below 80 Hz, tame 200 to 400 Hz if it is boomy, and add 2 to 3 dB around 3 kHz for clarity; never boost above 8 kHz on a cheap mic, that is hiss. For a deeper voice, shift the pitch by -50 to -200 cents before boosting bass, and put 2 to 3 dB back around 3 kHz if words get hard to make out. The compressor raises whatever noise is left by its makeup, so set the noise removal first.`;
+Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and EarShotMixer keeps the loudest point at 0 dB so nothing clips. Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is kept in the presets as "(before agent)" when you replace it. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes.
+The microphone is separate: a real mic, RNNoise noise removal (strength 0 to 1), a pitch shifter, a compressor, a mic EQ, then a virtual microphone ("EarShotMixer Mic") that Discord and games record from. get_mic shows it; listen_mic measures the voice as it leaves, so ask the person to speak normally while you listen, and to stay silent for a second measurement if you want to see what noise removal leaves. For a voice, cut below 80 Hz, tame 200 to 400 Hz if it is boomy, and add 2 to 3 dB around 3 kHz for clarity; never boost above 8 kHz on a cheap mic, that is hiss. For a deeper voice, shift the pitch by -50 to -200 cents before boosting bass, and put 2 to 3 dB back around 3 kHz if words get hard to make out. The compressor raises whatever noise is left by its makeup, so set the noise removal first.`;
 
 const channelArg = { type: "string", description: 'Channel key or label from get_state, e.g. "main" or "Game".' };
 const bandsArg = {
@@ -139,7 +139,7 @@ export const TOOLS = [
   {
     name: "get_state",
     title: "Read the current setup",
-    description: "Channels with their sound (bands, preamp, loudest point), compressor and volume; the output device, its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the FreeSeries device; the connected headset and what FreeSeries set on it; the names of all presets.",
+    description: "Channels with their sound (bands, preamp, loudest point), compressor and volume; the output device, its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarShotMixer device; the connected headset and what EarShotMixer set on it; the names of all presets.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -165,7 +165,7 @@ export const TOOLS = [
       properties: {
         channel: channelArg,
         name: { type: "string", description: 'Shown in the UI, e.g. "Footsteps for Valorant". Default "Agent".' },
-        preamp_db: { type: "number", description: "Leave out to have FreeSeries cancel the loudest boost, which is what you want unless you have a reason." },
+        preamp_db: { type: "number", description: "Leave out to have EarShotMixer cancel the loudest boost, which is what you want unless you have a reason." },
         bands: bandsArg,
       },
     },
@@ -173,7 +173,7 @@ export const TOOLS = [
   {
     name: "preview_eq",
     title: "Work out a curve without applying it",
-    description: `Takes bands like set_eq and returns the curve they make (dB at ${LISTEN_BANDS} frequencies, the same ones listen uses), the preamp FreeSeries would pick and the loudest point. Changes nothing anyone hears. With channel, the loudest point includes the output's headphone correction.`,
+    description: `Takes bands like set_eq and returns the curve they make (dB at ${LISTEN_BANDS} frequencies, the same ones listen uses), the preamp EarShotMixer would pick and the loudest point. Changes nothing anyone hears. With channel, the loudest point includes the output's headphone correction.`,
     inputSchema: { type: "object", required: ["bands"], properties: { channel: channelArg, preamp_db: { type: "number" }, bands: bandsArg } },
   },
   {
@@ -264,7 +264,7 @@ export const TOOLS = [
         strength: { type: "number", minimum: 0, maximum: 1 },
         pitch: effectArg(PITCH_ARGS),
         compressor: effectArg(COMPRESSOR_ARGS),
-        preamp_db: { type: "number", description: "Leave out to have FreeSeries cancel the loudest boost." },
+        preamp_db: { type: "number", description: "Leave out to have EarShotMixer cancel the loudest boost." },
         bands: bandsArg,
       },
     },
@@ -376,9 +376,9 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
           volume_db: c.muted || c.volume <= 0 ? "muted" : tidy(round(40 * Math.log10(c.volume))),
         })),
         output: state.output ? { device: state.output.name, headphone_correction: state.output.correction?.name ?? null, spatial_sound: spatial(state.output.spatial), presets: state.output.presets } : null,
-        freeseries_device: state.device ? { device: state.device.name, spatial_sound: spatial(state.device.spatial) } : null,
+        earshotmixer_device: state.device ? { device: state.device.name, spatial_sound: spatial(state.device.spatial) } : null,
         headset: state.headset
-          ? { model: state.headset.model, set_by_freeseries: state.headset.settings, own_eq: "unknown: FreeSeries can't read the headset's onboard EQ. Ask the person whether it is flat; with a correction on top it should be." }
+          ? { model: state.headset.model, set_by_earshotmixer: state.headset.settings, own_eq: "unknown: EarShotMixer can't read the headset's onboard EQ. Ask the person whether it is flat; with a correction on top it should be." }
           : null,
         presets: ["Flat", ...state.presets],
         apps: state.apps,
@@ -407,7 +407,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
       const mic = await host.mic();
       if (!mic.cable) return { virtual_microphone: "not available: VB-CABLE is not installed. The Mic page explains how to get it." };
       return {
-        virtual_microphone: !mic.on ? "off: switch it on in the Mic page" : mic.error ? `failing: ${mic.error}` : mic.running ? "running: apps record from FreeSeries Mic" : "starting",
+        virtual_microphone: !mic.on ? "off: switch it on in the Mic page" : mic.error ? `failing: ${mic.error}` : mic.running ? "running: apps record from EarShotMixer Mic" : "starting",
         microphone: mic.device,
         microphones: mic.devices,
         noise_removal_strength: mic.strength,
@@ -439,7 +439,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
       host.setMic(change);
       const eq = change.eq ?? mic.eq;
       const now = { pitch: effect(change.pitch ?? mic.pitch, PITCH_ARGS), compressor: effect(change.compressor ?? mic.compressor, COMPRESSOR_ARGS), eq: describe(eq), loudest_point_db: tidy(round(peakDb(eq))) };
-      if (change.strength && isBroadcast(mic.device ?? undefined)) return { noise_removal_strength: 0, note: "Saved for the other mics. NVIDIA Broadcast already removes the noise, so FreeSeries leaves this one alone.", ...now };
+      if (change.strength && isBroadcast(mic.device ?? undefined)) return { noise_removal_strength: 0, note: "Saved for the other mics. NVIDIA Broadcast already removes the noise, so EarShotMixer leaves this one alone.", ...now };
       return { noise_removal_strength: change.strength ?? mic.strength, ...now };
     }
     case "set_eq": {
@@ -495,7 +495,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
     }
     case "set_app_preset": {
       const app = state.apps.find((a) => a.name.toLowerCase() === text("app").toLowerCase());
-      if (!app) throw new ToolError(`no app "${args.app}". ${state.apps.length ? `There are: ${state.apps.map((a) => a.name).join(", ")}. ` : ""}An app shows up once it is open and has made sound while FreeSeries plays.`);
+      if (!app) throw new ToolError(`no app "${args.app}". ${state.apps.length ? `There are: ${state.apps.map((a) => a.name).join(", ")}. ` : ""}An app shows up once it is open and has made sound while EarShotMixer plays.`);
       const wanted = args.name === null ? null : text("name");
       if (wanted !== null && wanted !== "Flat" && !host.preset(wanted)) throw new ToolError(`no preset "${wanted}". There are: Flat, ${state.presets.join(", ")}`);
       host.setAppPreset(app.name, wanted);
@@ -543,7 +543,7 @@ export function createAgent(host: AgentHost, version: string): (message: string)
     switch (request.method) {
       case "initialize": {
         const asked = request.params?.protocolVersion;
-        return result({ protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "freeseries", title: "FreeSeries", version }, instructions: INSTRUCTIONS });
+        return result({ protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: "earshotmixer", title: "EarShotMixer", version }, instructions: INSTRUCTIONS });
       }
       case "ping":
         return result({});
@@ -556,7 +556,7 @@ export function createAgent(host: AgentHost, version: string): (message: string)
           return result({ content: [{ type: "text", text: JSON.stringify(await call(host, name, request.params?.arguments ?? {})) }], isError: false });
         } catch (e) {
           // The agent can fix a bad argument, so it gets to read why; anything else is ours.
-          return result({ content: [{ type: "text", text: e instanceof ToolError ? e.message : `freeseries failed: ${e instanceof Error ? e.message : e}` }], isError: true });
+          return result({ content: [{ type: "text", text: e instanceof ToolError ? e.message : `EarShotMixer failed: ${e instanceof Error ? e.message : e}` }], isError: true });
         }
       }
       default:

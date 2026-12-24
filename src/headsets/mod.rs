@@ -1,4 +1,4 @@
-//! The headsets FreeSeries knows beyond their audio. One file per headset, one line here.
+//! The headsets EarShotMixer knows beyond their audio. One file per headset, one line here.
 //! How to write one: `docs/headsets.md`.
 
 use crate::headset::Model;

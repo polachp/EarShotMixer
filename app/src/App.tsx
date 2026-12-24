@@ -3,7 +3,7 @@ import type { AgentApi, HeadsetApi, HeadsetFeatures, HeadsetState, AppsApi, Auto
 import { trayMenu, trayPick } from "./tray";
 import { unchanged } from "./api";
 import { iconOf } from "./deviceicons";
-import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, isBroadcast, isCable, isCableInput, isCableUnnamed, pickMic, shortName, virtualChannels } from "./devices";
+import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isVirtualDevice, pickMic, shortName, virtualChannels } from "./devices";
 import { BUILTIN } from "./builtin";
 import { createAgent } from "./agent";
 import { useScreen } from "./screen";
@@ -27,7 +27,7 @@ const NAV_ICONS = {
   settings: "M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M12.6 3.4l-1.4 1.4M4.8 11.2l-1.4 1.4",
 };
 
-const TITLES: Partial<Record<View, string>> = { mixer: "Mixer", devices: "Devices", ear: "Ear test", mic: "Mic", plugins: "Plugins", settings: "Settings", log: "Log", setup: "Set up FreeSeries" };
+const TITLES: Partial<Record<View, string>> = { mixer: "Mixer", devices: "Devices", ear: "Ear test", mic: "Mic", plugins: "Plugins", settings: "Settings", log: "Log", setup: "Set up EarShotMixer" };
 /** Pages reached from Settings keep it lit in the sidebar. */
 const UNDER_SETTINGS = new Set<View>(["log"]);
 
@@ -143,14 +143,16 @@ export default function App(p: {
     if (was >= 0 && moved[was].id !== chosenOutput) setChosenOutput(moved[was].id);
   }, [devices]); // eslint-disable-line react-hooks/exhaustive-deps
   const cable = devices.find(isCableInput);
-  // A cable still under VB-Audio's names gets ours: "FreeSeries Mic" to pick, "FreeSeries Mic Feed - do not pick" the other end.
+  // A cable still under VB-Audio's names gets ours: "EarShotMixer Mic" to pick, "EarShotMixer Mic Feed - do not pick" the other end.
+  // Devices named while the app was FreeSeries get today's names too (issue #21). No prompt either way.
+  const unnamed = devices.filter((d) => (isCableInput(d) && isCableUnnamed(d)) || (isVirtualDevice(d) && isOldName(d.name))).map((d) => d.name).join("|");
   useEffect(() => {
-    if (!cable || !isCableUnnamed(cable)) return;
+    if (!unnamed) return;
     p.setup.nameDevice().then(() => {
       engine.listOutputs().then(setDevices, () => {});
       p.mic.listMics().then(setMics, () => {});
     }, () => {});
-  }, [p.setup, p.mic, engine, cable?.name]);
+  }, [p.setup, p.mic, engine, unnamed]);
   // "Hear yourself" plays on the output in use, or the first one when the engine is not running.
   const listening = status.state === "running" ? status.output : (outputs.find((o) => o.id === chosenOutput) ?? outputs[0])?.id;
   // "Test mic": the voice played back on the output in use. Never saved, and it stops when you leave
@@ -211,7 +213,7 @@ export default function App(p: {
 
   // Every channel owns its sound; an output only carries the correction for the device itself.
   // A plan whose devices are unchanged retunes the running session, so editing a curve is just a new plan.
-  // One channel per freeseries virtual device. A manually picked cable (no freeseries device) is one channel too.
+  // One channel per EarShotMixer virtual device. A manually picked cable (no EarShotMixer device) is one channel too.
   const found = virtualChannels(devices);
   const channels = found.length ? found : virtual ? [{ key: "main", label: "Everything", device: devices.find((d) => d.id === virtual) ?? { id: virtual, name: "", channels: 2, sampleRate: 48000 } }] : [];
   const channelKeys = channels.map((c) => c.key);
@@ -262,7 +264,7 @@ export default function App(p: {
     engine.setPlan(shape ? { channels: now.plannedChannels, outputs: now.planned.map((o) => ({ id: o.id, preset: o.correction?.preset ?? FLAT })) } : null);
   }, [engine, shape]);
 
-  // Windows keeps an app pinned to a channel's device whether FreeSeries runs or not, and without the
+  // Windows keeps an app pinned to a channel's device whether EarShotMixer runs or not, and without the
   // engine that device is a dead end. So quitting hands every app back to the Windows default
   // (`release_apps` in lib.rs), and this puts them where they belong whenever audio is running:
   // apps that were there before the quit, and apps that start later.
@@ -281,7 +283,7 @@ export default function App(p: {
       setOpenApps(unchanged<string[] | null>(Object.keys(seenApps.current)));
       const now = placing.current;
       const extra = now.channels.slice(1);
-      // Pins from before FreeSeries kept track (or made in Windows' own volume mixer) are taken over once.
+      // Pins from before EarShotMixer kept track (or made in Windows' own volume mixer) are taken over once.
       if (!now.adopted && found.length) {
         now.adopted = true;
         const adopted = Object.fromEntries(found.flatMap((a) => (extra.find((c) => c.device.id === a.device) && !now.assignments[a.name] ? [[a.name, extra.find((c) => c.device.id === a.device)!.key]] : [])));
@@ -692,7 +694,7 @@ export default function App(p: {
     <div className="window">
       <aside className="sidebar">
         <h1 className="brand" data-tauri-drag-region>
-          FreeSeries
+          EarShotMixer
           {import.meta.env.DEV && <small>dev</small>}
         </h1>
         <div className="codes" aria-hidden="true" data-tauri-drag-region>
@@ -744,7 +746,7 @@ export default function App(p: {
         {mic.on && cable && (
           <StatusBlock
             className={micStatus.error ? "status-alert" : undefined}
-            title={micStatus.error ?? `Going out as FreeSeries Mic: ${micName}`}
+            title={micStatus.error ?? `Going out as EarShotMixer Mic: ${micName}`}
             onOpen={() => setView("mic")}
             devices={mic.list.map((m) => {
               const name = mics.find((d) => d.id === m.id)?.name ?? m.name;
@@ -815,7 +817,7 @@ export default function App(p: {
             <label className="toolbar-switch">
               <span className={`cap${micState === "on" && micStatus.running ? " is-live" : ""}`}>
                 {micState === "on" && micStatus.running && <i className="swatch" style={{ background: channelColor("mic") }} aria-hidden="true" />}
-                {micState === "on" && micStatus.running ? "Live in FreeSeries Mic" : micState === "error" ? "Mic failed" : micState === "on" ? "Starting" : "Mic off"}
+                {micState === "on" && micStatus.running ? "Live in EarShotMixer Mic" : micState === "error" ? "Mic failed" : micState === "on" ? "Starting" : "Mic off"}
               </span>
               <input type="checkbox" role="switch" className="switch" aria-label="Mic on" checked={mic.on} disabled={!micInUse} onChange={(e) => setMicSettings((m) => ({ ...m, on: e.target.checked }))} />
             </label>

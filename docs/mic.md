@@ -196,8 +196,8 @@ output list.
 
 VB-CABLE names its ends from the cable's point of view: "CABLE Input" is where sound goes in, "CABLE
 Output" is where it comes out, which reads backwards to everyone else. Setup renames them, the same
-property write it uses for the fxvad endpoints (no admin needed): "CABLE Output" becomes **FreeSeries
-Mic** (what to pick in Discord), "CABLE Input" becomes **FreeSeries Mic Feed - do not pick**. The
+property write it uses for the fxvad endpoints (no admin needed): "CABLE Output" becomes **EarShotMixer
+Mic** (what to pick in Discord), "CABLE Input" becomes **EarShotMixer Mic Feed - do not pick** (FreeSeries Mic until issue #21). The
 unused "CABLE In 16ch" is disabled through `IPolicyConfig::SetEndpointVisibility` (undocumented, the
 same call every device-disabling tool makes; state 0x2 afterwards, back via the Sound control panel's
 "Show disabled devices"). The app runs the rename by itself when it sees a cable still under

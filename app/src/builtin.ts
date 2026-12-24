@@ -6,7 +6,7 @@ const ls = (fc: number, gainDb: number): Band => ({ kind: "lowShelf", fc, gainDb
 const hs = (fc: number, gainDb: number): Band => ({ kind: "highShelf", fc, gainDb, q: 0.71 });
 
 /**
- * Presets that ship with the app: general-purpose starting points, written for freeseries. They shape
+ * Presets that ship with the app: general-purpose starting points, written for EarShotMixer. They shape
  * the sound rather than correct a headphone, so they work on top of any headphone correction; a
  * particular model is the correction's job (Devices, "Find yours"). Each preamp cancels that preset's
  * loudest point.

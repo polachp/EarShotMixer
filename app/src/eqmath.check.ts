@@ -166,7 +166,7 @@ let ended: unknown;
 let earOpened = false;
 let mic = { strength: 1, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: { preampDb: 0, bands: [] } as ReturnType<typeof toPreset> };
 const host = {
-  state: () => ({ running: true, bypass: false, channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, volume: 1, muted: false }], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] } }, device: { name: "FreeSeries", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" } }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null }),
+  state: () => ({ running: true, bypass: false, channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, volume: 1, muted: false }], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] } }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" } }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null }),
   preset: (name: string) => (name === "Footsteps" ? { preampDb: -3, bands: [{ kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }] } : null),
   saveCurve: (name: string, preset: ReturnType<typeof toPreset>) => void saved.push({ name, preset }),
   setSound: (channel: string, name: string, preset: ReturnType<typeof toPreset>) => void applied.push({ channel, name, preset }),
@@ -246,7 +246,7 @@ if (!(await tool("save_preset", { name: "Footsteps", bands: [] })).error || !(aw
 const read = await tool("get_preset", { name: "Footsteps" });
 if (read.error || read.bands[0].fc !== 3000 || !(await tool("get_preset", { name: "Nope" })).error) throw new Error(`get_preset: ${JSON.stringify(read)}`);
 const state = await tool("get_state", {});
-if (!state.freeseries_device.spatial_sound.startsWith("on") || state.output.spatial_sound !== "off" || state.headset.set_by_freeseries["Noise cancelling"] !== "On") throw new Error(`get_state: ${JSON.stringify(state)}`);
+if (!state.earshotmixer_device.spatial_sound.startsWith("on") || state.output.spatial_sound !== "off" || state.headset.set_by_earshotmixer["Noise cancelling"] !== "On") throw new Error(`get_state: ${JSON.stringify(state)}`);
 // set_device_preset: a known preset or null reaches the host by channel key; an unknown one doesn't.
 if ((await tool("set_device_preset", { channel: "Game", name: "Footsteps" })).error || (await tool("set_device_preset", { channel: "main", name: null })).error) throw new Error("set_device_preset");
 if (!(await tool("set_device_preset", { channel: "main", name: "Nope" })).error || JSON.stringify(rules) !== '[["main","Footsteps"],["main",null]]') throw new Error(`set_device_preset rules: ${JSON.stringify(rules)}`);
@@ -331,7 +331,7 @@ if (stray([]) || stray(["media"]) || stray(["game"], ["media"]) || stray(["headp
 // Channels: Chat can be added without Media, and Windows lists devices in any order.
 {
   const fx = (id: string, name: string) => ({ id, name: `${name} (FxSound Audio Enhancer)`, channels: 2, sampleRate: 48000 });
-  const [main, media, chat] = [fx("1", "FreeSeries"), fx("2", "FreeSeries Media"), fx("3", "FreeSeries Chat")];
+  const [main, media, chat] = [fx("1", "EarShotMixer"), fx("2", "EarShotMixer Media"), fx("3", "EarShotMixer Chat")];
   const keys = (...d: ReturnType<typeof fx>[]) => virtualChannels(d).map((c) => c.key).join();
   if (keys(chat, media, main) !== "main,media,chat") throw new Error(`channel order: ${keys(chat, media, main)}`);
   if (keys(chat, main) !== "main,chat") throw new Error("Chat without Media");
@@ -585,3 +585,18 @@ import { BUILTIN } from "./builtin.ts";
   if (BUILTIN.map((n) => n.name).join() !== "Footsteps,Bass boost,Voice clarity,Late night") throw new Error(`built in: ${BUILTIN.map((n) => n.name)}`);
 }
 console.log("retired presets ok");
+
+// Devices named while the app was FreeSeries (issue #21) are still ours until the app renames them, and they are the ones it renames.
+import { findVirtualDevice as findOurs, isCableUnnamed, isOldName, virtualChannels as ourChannels } from "./devices.ts";
+{
+  const dev = (id: string, name: string) => ({ id, name, channels: 2, sampleRate: 48000 });
+  const old = [dev("m", "FreeSeries Media (2- FxSound Audio Enhancer)"), dev("x", "FreeSeries (FxSound Audio Enhancer)"), dev("c", "FreeSeries Chat (3- FxSound Audio Enhancer)")];
+  if (findOurs(old)?.id !== "x") throw new Error("the main device under the old name");
+  if (ourChannels(old).map((c) => c.label).join() !== "Game,Media,Chat") throw new Error(`channels under the old names: ${ourChannels(old).map((c) => c.label)}`);
+  const mixed = [dev("m", "EarShotMixer Media (2- FxSound Audio Enhancer)"), dev("x", "FreeSeries (FxSound Audio Enhancer)")];
+  if (findOurs(mixed)?.id !== "x" || ourChannels(mixed).map((c) => c.label).join() !== "Game,Media") throw new Error("halfway renamed");
+  if (findOurs([dev("m", "EarShotMixer Media (2- FxSound Audio Enhancer)"), dev("x", "EarShotMixer (FxSound Audio Enhancer)")])?.id !== "x") throw new Error("the main device under the new name");
+  if (!isOldName("FreeSeries (FxSound Audio Enhancer)") || isOldName("EarShotMixer (FxSound Audio Enhancer)")) throw new Error("old names");
+  if (!isCableUnnamed(dev("c", "FreeSeries Mic Feed - do not pick (VB-Audio Virtual Cable)")) || !isCableUnnamed(dev("c", "CABLE Input (VB-Audio Virtual Cable)")) || isCableUnnamed(dev("c", "EarShotMixer Mic Feed - do not pick (VB-Audio Virtual Cable)"))) throw new Error("cable names");
+}
+console.log("old names ok");

@@ -166,8 +166,8 @@ impl AppRouting for WindowsRouting {
             }
             let Some(path) = executable_of(pid) else { continue };
             let name = std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            // Any freeseries (installed, dev build, CLI) plays the finished mix: moving it would break the chain.
-            if name.to_lowercase().starts_with("freeseries") {
+            // Any EarShotMixer (installed, dev build, the freeseries CLI) plays the finished mix: moving it would break the chain.
+            if ["earshotmixer", "freeseries"].iter().any(|n| name.to_lowercase().starts_with(n)) {
                 continue;
             }
             let name = description_of(&path).unwrap_or(name);

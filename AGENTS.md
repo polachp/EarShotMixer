@@ -1,4 +1,4 @@
-# FreeSeries
+# EarShotMixer
 
 A free Sonar alternative for Windows: parametric EQ that sits after the user's own Atmos or DTS, a Game / Media / Chat mixer with per-app routing, AutoEq headphone correction, an RNNoise mic through VB-CABLE, an Arctis Nova Pro plugin and a local MCP endpoint an agent can tune the sound through. AGPL-3.0. [README.md](README.md) is the user-facing description, [PRODUCT.md](PRODUCT.md) the audience and purpose, [DESIGN.md](DESIGN.md) the look.
 
@@ -15,11 +15,11 @@ A free Sonar alternative for Windows: parametric EQ that sits after the user's o
 
 ## Trying a change without touching the live setup
 
-The installed app is the user's live audio. It runs in the tray and owns the Windows default output. Never stop a FreeSeries process by name, and never assume the thing you started is the only one running.
+The installed app is the user's live audio. It runs in the tray and owns the Windows default output. Never stop a EarShotMixer process by name, and never assume the thing you started is the only one running.
 
 ```
 cd app && npm run dev          # the UI alone in a browser, mock backend, no audio. ?nocable fakes a PC without VB-CABLE.
-cd app && npm run tauri:dev    # "FreeSeries dev": a second app beside the installed one, its own identifier and settings
+cd app && npm run tauri:dev    # "EarShotMixer dev": a second app beside the installed one, its own identifier and settings
 ```
 
 The dev build never opens the mic path, because that would fight the installed app for the cable, and it does not register autostart.

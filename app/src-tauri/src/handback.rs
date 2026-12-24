@@ -50,7 +50,7 @@ impl<D: DefaultOutput, S: Store> Handback<D, S> {
         if let (Some(main), Some(moved_to)) = (main, saved.moved_to.take()) {
             let back = take_back(&self.defaults, &std::mem::take(&mut saved.moved), &moved_to, main);
             if !back.is_empty() {
-                log::info!("Windows plays into FreeSeries again ({back:?})");
+                log::info!("Windows plays into EarShotMixer again ({back:?})");
             }
         }
         saved.fallback = Some(output.to_string());

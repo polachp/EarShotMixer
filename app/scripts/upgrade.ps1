@@ -6,7 +6,7 @@
 #   /NS      leaves the shortcuts alone (passive mode would add one to the desktop)
 #   /R       starts the app afterwards
 #
-# The installer closes every freeseries-app.exe first, a running dev build included. Audio is
+# The installer closes every EarShotMixer.exe first, a running dev build included. Audio is
 # gone for the few seconds in between.
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)

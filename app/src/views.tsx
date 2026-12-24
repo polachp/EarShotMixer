@@ -3,7 +3,7 @@ import type { About, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, totalGainDb } from "./eqmath";
-import { EXTRA_CHANNELS, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullDb, tickAt, isBroadcast, isCable, isCableInput, isVirtualDevice, shortName, straysInto } from "./devices";
+import { EXTRA_CHANNELS, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullDb, tickAt, isBroadcast, isCable, isCableInput, isOurName, isVirtualDevice, shortName, straysInto } from "./devices";
 import { DEVICE_ICONS, iconOf, iconPath, railItems } from "./deviceicons";
 import type { DeviceIcon, DeviceKind } from "./deviceicons";
 import type { ExtraChannel } from "./devices";
@@ -121,7 +121,7 @@ function useMorph(preset: Preset, key: string): { shown: Preset; morphing: boole
       }
     };
     frame = requestAnimationFrame(step);
-    // A hidden window (freeseries lives in the tray) gets no animation frames, and the engine can
+    // A hidden window (EarShotMixer lives in the tray) gets no animation frames, and the engine can
     // switch outputs while it's hidden. The timer makes sure the morph always ends.
     const deadline = setTimeout(() => {
       cancelAnimationFrame(frame);
@@ -1300,11 +1300,11 @@ export function Devices(p: {
     const poll = setInterval(check, 3000);
     return () => clearInterval(poll);
   }, [p.setup]);
-  const extras = p.devices.filter((d) => isVirtualDevice(d) && d.id !== virtual && /^freeseries /i.test(d.name)).map((d) => d.name.replace(/ \(.*\)$/, ""));
+  const extras = p.devices.filter((d) => isVirtualDevice(d) && d.id !== virtual && isOurName(d.name)).map((d) => d.name.replace(/ \(.*\)$/, ""));
   const chosen = new Set(p.outputs.map((o) => o.id));
   const nameOf = (o: SavedOutput) => p.devices.find((d) => d.id === o.id)?.name ?? o.name;
   const online = (o: SavedOutput) => deviceOnline(o, p.devices, p.headsetAway);
-  // Spatial sound on the FreeSeries device and on an output too: everything goes through it twice.
+  // Spatial sound on the EarShotMixer device and on an output too: everything goes through it twice.
   const doubled = p.devices.find((d) => d.id === virtual)?.spatial ? p.devices.filter((d) => chosen.has(d.id) && d.spatial).map((d) => d.name.replace(/ \(.*\)$/, "")) : [];
   const available = p.devices.filter((d) => d.id !== virtual && !chosen.has(d.id) && !isVirtualDevice(d) && !isCableInput(d));
   // With switching off only the first output (or the one picked by hand) ever plays.
@@ -1325,7 +1325,7 @@ export function Devices(p: {
                 <span className="badge">Default</span>
               ) : p.status.state === "stopped" ? (
                 // Stopped, Windows plays straight to the user's own output. Start takes the default back only if
-                // FreeSeries had it before, so this doesn't promise it: on a new PC it is setup's second step.
+                // EarShotMixer had it before, so this doesn't promise it: on a new PC it is setup's second step.
                 <span className="row-detail">Not in use while audio is stopped</span>
               ) : (
                 <>
@@ -1338,7 +1338,7 @@ export function Devices(p: {
             </li>
           </ul>
           <p className="hint hint-below">
-            Everything plays into this device and FreeSeries passes it on to what you listen on. Turn spatial sound on for it if you use Atmos or DTS.
+            Everything plays into this device and EarShotMixer passes it on to what you listen on. Turn spatial sound on for it if you use Atmos or DTS.
             Stop, or Quit in the tray, gives Windows back the output it had before.
             {extras.length > 0 && ` ${extras.join(" and ")} ${extras.length === 1 ? "is a channel" : "are channels"} for the Mixer, not a default to pick.`}
           </p>
@@ -1346,7 +1346,7 @@ export function Devices(p: {
       ) : (
         <>
           <p className="notice">
-            The FreeSeries audio device isn't installed, so there's nothing for your apps to play into yet.
+            The EarShotMixer audio device isn't installed, so there's nothing for your apps to play into yet.
             <button className="link" onClick={p.onSetup}>
               Set it up
             </button>
@@ -1420,7 +1420,7 @@ export function Devices(p: {
       </div>
       {doubled.length > 0 && (
         <p className="notice">
-          Spatial sound is also switched on for {doubled.join(" and ")}. Sound that was already made spatial on the FreeSeries device goes
+          Spatial sound is also switched on for {doubled.join(" and ")}. Sound that was already made spatial on the EarShotMixer device goes
           through it a second time there, and comes out hollow. Set Spatial sound to Off for {doubled.length === 1 ? "it" : "them"}.
           <button className="link" onClick={p.setup.openSoundSettings}>
             Open Sound settings
@@ -1546,7 +1546,7 @@ export function Settings(p: {
   useEffect(() => void p.info.about().then(setAbout, () => {}), [p.info]);
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
-  const connect = p.agent.url && `claude mcp add --transport http freeseries ${p.agent.url} --header "Authorization: Bearer ${p.agent.token}"`;
+  const connect = p.agent.url && `claude mcp add --transport http earshotmixer ${p.agent.url} --header "Authorization: Bearer ${p.agent.token}"`;
   useEffect(() => {
     p.startup.startsWithWindows().then(setEnabled, (e) => setError(String(e)));
   }, [p.startup]);
@@ -1628,23 +1628,23 @@ export function Settings(p: {
       <h2>Audio device</h2>
       <ul className="group">
         <li className="row">
-          <span className="row-title">Install or repair the FreeSeries audio device</span>
+          <span className="row-title">Install or repair the EarShotMixer audio device</span>
           <button className="button" onClick={p.onSetup}>
             Open setup
           </button>
         </li>
       </ul>
 
-      <h2>Removing FreeSeries</h2>
+      <h2>Removing EarShotMixer</h2>
       <p className="hint">
-        Quit from the tray first: Windows gets back the output it had before. Then uninstall FreeSeries under Installed apps in Windows Settings. The audio device
+        Quit from the tray first: Windows gets back the output it had before. Then uninstall EarShotMixer under Installed apps in Windows Settings. The audio device
         stays until you remove it too: in Device Manager, under Sound, video and game controllers, uninstall each “FxSound Audio Enhancer”. That is the driver behind
-        the FreeSeries device and its channels.
+        the EarShotMixer device and its channels.
       </p>
 
       <h2>Closing the window</h2>
       <p className="hint">
-        Closing FreeSeries hides it in the tray next to the clock and your audio keeps running. Right-click the tray icon to switch the output,
+        Closing EarShotMixer hides it in the tray next to the clock and your audio keeps running. Right-click the tray icon to switch the output,
         the Game preset, the EQ or the mic without opening the window. To stop it completely, choose Quit there.
       </p>
 
@@ -1675,7 +1675,7 @@ export function Settings(p: {
         </li>
       </ul>
       <p className="hint hint-below">
-        No account and no telemetry. FreeSeries only goes online to fetch a headphone preset when you search for one.
+        No account and no telemetry. EarShotMixer only goes online to fetch a headphone preset when you search for one.
       </p>
     </div>
   );
@@ -1723,16 +1723,16 @@ export function Setup(p: { setup: SetupApi; detected: Device | undefined; hasOut
   return (
     <div className="page">
       <p className="hint">
-        FreeSeries sits between your apps and your headphones. Three steps get it there; the first one is the only one that needs your
+        EarShotMixer sits between your apps and your headphones. Three steps get it there; the first one is the only one that needs your
         permission.
       </p>
       <ol className="steps">
         {step(
           installed,
-          "Install the FreeSeries audio device",
+          "Install the EarShotMixer audio device",
           <>
             <p className="hint">
-              Your apps play into this device, and FreeSeries passes the sound on to your headphones with your EQ applied. It's a driver signed
+              Your apps play into this device, and EarShotMixer passes the sound on to your headphones with your EQ applied. It's a driver signed
               by Microsoft, so Windows will ask for permission once.
             </p>
             {installed ? (
@@ -1749,9 +1749,9 @@ export function Setup(p: { setup: SetupApi; detected: Device | undefined; hasOut
           isDefault,
           "Make it your default output",
           <>
-            <p className="hint">In Sound settings, under Output, choose the FreeSeries device. This page notices when you've done it. You do this once: from then on FreeSeries gives the default back when it stops and takes it again when it starts. Sound pauses until you press Start in step 3.</p>
+            <p className="hint">In Sound settings, under Output, choose the EarShotMixer device. This page notices when you've done it. You do this once: from then on EarShotMixer gives the default back when it stops and takes it again when it starts. Sound pauses until you press Start in step 3.</p>
             {isDefault ? (
-              <p className="step-state">Windows is playing into FreeSeries</p>
+              <p className="step-state">Windows is playing into EarShotMixer</p>
             ) : (
               <button className="button" onClick={() => p.setup.openSoundSettings()} disabled={!installed}>
                 Open Sound settings
@@ -1764,7 +1764,7 @@ export function Setup(p: { setup: SetupApi; detected: Device | undefined; hasOut
           "Choose what you listen on and press Start",
           <>
             <p className="hint">
-              Add your headphones in Devices, then press Start there. For surround in games, turn spatial sound on for the FreeSeries device
+              Add your headphones in Devices, then press Start there. For surround in games, turn spatial sound on for the EarShotMixer device
               and off for your headphones, so it's only applied once. Dolby Atmos and DTS Headphone:X work if you own them; Windows Sonic
               for Headphones is built in and free.
             </p>
@@ -1941,7 +1941,7 @@ export function Mixer(p: {
   appPresets: Record<string, string>;
   /** Open the output's headphone correction in Devices. */
   onOutput(): void;
-  /** The user moved an app: remembered, so it can be put back after FreeSeries was closed. */
+  /** The user moved an app: remembered, so it can be put back after EarShotMixer was closed. */
   onAssign(app: string, key: string): void;
   onRefresh(): void;
 }) {
@@ -2025,7 +2025,7 @@ export function Mixer(p: {
   if (p.channels.length === 0) {
     return (
       <div className="page">
-        <p className="hint">The mixer shows up once the FreeSeries audio device is installed.</p>
+        <p className="hint">The mixer shows up once the EarShotMixer audio device is installed.</p>
       </div>
     );
   }
@@ -2235,13 +2235,13 @@ export function Mixer(p: {
 }
 
 const SCREEN_MODES: { mode: ScreenMode; label: string; detail: string }[] = [
-  { mode: "stock", label: "The headset's own screen", detail: "FreeSeries only draws on it while you turn the dial." },
-  { mode: "ours", label: "FreeSeries screen", detail: "The time, the battery and the sound you have on." },
+  { mode: "stock", label: "The headset's own screen", detail: "EarShotMixer only draws on it while you turn the dial." },
+  { mode: "ours", label: "EarShotMixer screen", detail: "The time, the battery and the sound you have on." },
   { mode: "off", label: "Dark", detail: "Nothing, until you turn a knob." },
 ];
 
 /**
- * Plugins are what FreeSeries knows about particular hardware. One shows up here while its device
+ * Plugins are what EarShotMixer knows about particular hardware. One shows up here while its device
  * is plugged in, and its page is built from what that device's table says it can do.
  */
 export function Plugins(p: {
@@ -2265,7 +2265,7 @@ export function Plugins(p: {
   if (!p.headset) {
     return (
       <div className="page">
-        <p className="hint">Nothing FreeSeries has a plugin for is plugged in right now.</p>
+        <p className="hint">Nothing EarShotMixer has a plugin for is plugged in right now.</p>
       </div>
     );
   }
@@ -2289,7 +2289,7 @@ export function Plugins(p: {
           </li>
         </ul>
         <p className="hint hint-below">
-          Each plugin is a small table describing a device, written by someone who owns it and shipped with FreeSeries. A headset you'd like to
+          Each plugin is a small table describing a device, written by someone who owns it and shipped with EarShotMixer. A headset you'd like to
           see here can be added on GitHub.
         </p>
       </div>
@@ -2369,7 +2369,7 @@ export function Plugins(p: {
           <ul className="group">
             <li>
               <label className={`row${p.screen.mode === "ours" ? "" : " is-unused"}`}>
-                <span className="row-title">Move the FreeSeries screen by a pixel every minute</span>
+                <span className="row-title">Move the EarShotMixer screen by a pixel every minute</span>
                 <input type="checkbox" role="switch" className="switch" checked={p.screen.shift} onChange={(e) => p.onScreen({ ...p.screen, shift: e.target.checked })} />
               </label>
             </li>
@@ -2386,8 +2386,8 @@ export function Plugins(p: {
             </li>
           </ul>
           <p className="hint hint-below">
-            An OLED keeps a ghost of whatever sits still on it for months. FreeSeries can only protect the screen while it is the one drawing:
-            with the headset's own screen selected, that is up to the headset. The dial and the volume knob show up on the FreeSeries screen;
+            An OLED keeps a ghost of whatever sits still on it for months. EarShotMixer can only protect the screen while it is the one drawing:
+            with the headset's own screen selected, that is up to the headset. The dial and the volume knob show up on the EarShotMixer screen;
             anything else you do on the headset gives it its own screen back for ten seconds, so its menu stays usable.
           </p>
         </>
@@ -2658,7 +2658,7 @@ function VoiceSetup(p: {
         <p className="hint">Your normal voice now peaks around {Math.round(result.talkOut)} dBFS. A whisper comes out a little quieter, a raised voice a little louder.</p>
         {t.limited === "noise" && <p className="notice">Your room is noisy enough that lifting a whisper would lift the noise with it, so whispers stay quiet.</p>}
         {t.limited === "range" && <p className="notice">Your voice is quiet, so whispers stay quieter than they could. Turn the microphone up in Windows (Sound settings, your microphone, Input volume), then run this again.</p>}
-        {result.clipped && <p className="notice">Your raised voice nearly clipped before FreeSeries got it. Turn the microphone down in Windows (Sound settings, your microphone, Input volume), then run this again.</p>}
+        {result.clipped && <p className="notice">Your raised voice nearly clipped before EarShotMixer got it. Turn the microphone down in Windows (Sound settings, your microphone, Input volume), then run this again.</p>}
         <div className="actions actions-tight">
           <button
             className="button button-primary"
@@ -2690,7 +2690,7 @@ function VoiceSetup(p: {
       </div>
       <p className="voice-setup-say">{say}</p>
       {line && <p className="voice-setup-line">“{line}”</p>}
-      {take === "quiet" && !listening && <p className="hint">So FreeSeries hears your room on its own: fans, hum, whatever is always there.</p>}
+      {take === "quiet" && !listening && <p className="hint">So EarShotMixer hears your room on its own: fans, hum, whatever is always there.</p>}
       {take === "check" && !listening && <p className="hint">The new settings are on. This checks how you come out, mic EQ and all.</p>}
       <span className="meter meter-wide" role="meter" aria-label="Level now" aria-valuemin={METER_FLOOR_DB} aria-valuemax={0} aria-valuenow={Math.round(db)}>
         <span className="meter-bar" style={{ clipPath: `inset(0 ${(db / METER_FLOOR_DB) * 100}% 0 0)` }} />
@@ -2775,7 +2775,7 @@ export function Mic(p: {
       <div className="page">
         <h2>Virtual microphone</h2>
         <p className="hint">
-          FreeSeries cleans up your microphone and hands the result to Discord, Teams and your games as a microphone of its own. That needs a virtual audio cable: VB-CABLE, by VB-Audio Software,
+          EarShotMixer cleans up your microphone and hands the result to Discord, Teams and your games as a microphone of its own. That needs a virtual audio cable: VB-CABLE, by VB-Audio Software,
           from www.vb-cable.com. VB-CABLE is donationware; all participations are welcome.
         </p>
         <div className="actions">
@@ -2914,10 +2914,10 @@ export function Mic(p: {
       <p className="hint hint-below mic-hint">
         {running ? (
           <>
-            Talk normally: the loudest parts should reach “Good”. In Discord, Teams and your games, pick <strong>FreeSeries Mic</strong> as the microphone. “FreeSeries Mic Feed” is the cable's other end, not a microphone.
+            Talk normally: the loudest parts should reach “Good”. In Discord, Teams and your games, pick <strong>EarShotMixer Mic</strong> as the microphone. “EarShotMixer Mic Feed” is the cable's other end, not a microphone.
           </>
         ) : p.inUse ? (
-          "While this is off, apps that use FreeSeries Mic hear silence. Switch it on at the top, or pick your real microphone in the app."
+          "While this is off, apps that use EarShotMixer Mic hear silence. Switch it on at the top, or pick your real microphone in the app."
         ) : (
           "Add the microphone you talk into first."
         )}

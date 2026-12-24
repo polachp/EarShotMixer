@@ -41,7 +41,7 @@ export interface EngineApi {
   setAnalysing(on: boolean): Promise<void>;
   /** dBFS per log-spaced band from 20 Hz to 20 kHz of what is playing, or null while the analyser is off. */
   spectrum(bands: number): Promise<number[] | null>;
-  /** The same for one channel, before its own EQ or after it. Null while the analyser is off or the channel isn't playing through FreeSeries. */
+  /** The same for one channel, before its own EQ or after it. Null while the analyser is off or the channel isn't playing through EarShotMixer. */
   channelSpectrum(channel: string, afterEq: boolean, bands: number): Promise<number[] | null>;
   /** Plays the ear test's signal in place of everything else; null puts the audio back. Levels are RMS dBFS. */
   setProbe(tone: { hz: number; db: number; referenceDb: number } | null): Promise<void>;
@@ -63,7 +63,7 @@ export interface WindowApi {
 export interface SetupApi {
   /** Installs the virtual audio device. Windows asks for permission first; rejects with a readable reason. */
   installDevice(): Promise<string[]>;
-  /** Names the device's endpoint "FreeSeries". No prompt. */
+  /** Names the device's endpoint "EarShotMixer". No prompt. */
   nameDevice(): Promise<string[]>;
   /** Installs the virtual device for that channel. Windows asks for permission. */
   addChannelDevice(channel: ExtraChannel): Promise<string[]>;
@@ -359,13 +359,13 @@ export const mockSetup = (): SetupApi => ({
   installDevice: async () => {
     await wait(1400);
     preview.installed = true;
-    return ["driver installed", "endpoint: 'Speakers' -> 'FreeSeries'"];
+    return ["driver installed", "endpoint: 'Speakers' -> 'EarShotMixer'"];
   },
-  nameDevice: async () => ["endpoint: 'Speakers' -> 'FreeSeries'"],
+  nameDevice: async () => ["endpoint: 'Speakers' -> 'EarShotMixer'"],
   addChannelDevice: async (channel) => {
     await wait(1400);
     preview[channel] = true;
-    return ["driver installed", `endpoint: 'Speakers' -> 'FreeSeries ${channel === "chat" ? "Chat" : "Media"}'`];
+    return ["driver installed", `endpoint: 'Speakers' -> 'EarShotMixer ${channel === "chat" ? "Chat" : "Media"}'`];
   },
   openSoundSettings: async () => void wait(2500).then(() => (preview.isDefault = true)), // "the user" picks it
   defaultOutput: async () => (preview.installed && preview.isDefault ? "wasapi:fx" : "wasapi:rtk"),
@@ -377,9 +377,9 @@ export function mockEngine(): EngineApi {
   const kinds: Record<string, Kind> = { PK: "peak", LSC: "lowShelf", LS: "lowShelf", HSC: "highShelf", HS: "highShelf" };
   return {
     listOutputs: async () => [
-      ...(preview.installed ? [{ id: "wasapi:fx", name: "FreeSeries (FxSound Audio Enhancer)", channels: 2, sampleRate: 48000, spatial: true }] : []),
-      ...(preview.installed && preview.media ? [{ id: "wasapi:fx2", name: "FreeSeries Media (2- FxSound Audio Enhancer)", channels: 2, sampleRate: 48000 }] : []),
-      ...(preview.installed && preview.chat ? [{ id: "wasapi:fx3", name: "FreeSeries Chat (3- FxSound Audio Enhancer)", channels: 2, sampleRate: 48000 }] : []),
+      ...(preview.installed ? [{ id: "wasapi:fx", name: "EarShotMixer (FxSound Audio Enhancer)", channels: 2, sampleRate: 48000, spatial: true }] : []),
+      ...(preview.installed && preview.media ? [{ id: "wasapi:fx2", name: "EarShotMixer Media (2- FxSound Audio Enhancer)", channels: 2, sampleRate: 48000 }] : []),
+      ...(preview.installed && preview.chat ? [{ id: "wasapi:fx3", name: "EarShotMixer Chat (3- FxSound Audio Enhancer)", channels: 2, sampleRate: 48000 }] : []),
       { id: "wasapi:hdmi", name: "Odyssey G65B (NVIDIA High Definition Audio)", channels: 2, sampleRate: 48000, spatial: true },
       { id: "wasapi:rtk", name: "Speakers (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
       { id: "wasapi:arctis", name: "Headphones (Arctis Nova Pro Wireless)", channels: 2, sampleRate: 48000 },
@@ -390,7 +390,7 @@ export function mockEngine(): EngineApi {
             { id: "wasapi:bar", name: "Soundbar (Samsung HW-Q60)", channels: 2, sampleRate: 48000 },
           ]
         : []),
-      ...(location.search.includes("nocable") ? [] : [{ id: "wasapi:cable", name: "FreeSeries Mic Feed - do not pick (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 }]),
+      ...(location.search.includes("nocable") ? [] : [{ id: "wasapi:cable", name: "EarShotMixer Mic Feed - do not pick (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 }]),
     ],
     snapshot: async () => state,
     setPlan: async (plan) => void (state = { ...state, status: plan?.outputs.length ? { state: "running", output: plan.outputs[0].id } : { state: "stopped" } }),
@@ -563,7 +563,7 @@ export function mockMic(): MicApi {
   const out = (db: number) => 10 ** (((compressor?.on ? curve(db, compressor.thresholdDb, compressor.ratio) + compressor.makeupDb : db) + volumeDb) / 20);
   return {
     listMics: async () => [
-      { id: "mic:cable", name: "FreeSeries Mic (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 },
+      { id: "mic:cable", name: "EarShotMixer Mic (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 },
       { id: "mic:arctis", name: "Microphone (7- Arctis Nova Pro Wireless)", channels: 1, sampleRate: 48000 },
       { id: "mic:rtk", name: "Microphone Array (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
     ],

@@ -1,4 +1,4 @@
-# FreeSeries verification map
+# EarShotMixer verification map
 
 Baseline for every recipe: a fresh profile (the driver clears storage), mock backend, run from the repo root with `node .claude/skills/verify-freeseries/drive.mjs`. Prefer ARIA labels and visible text over position.
 

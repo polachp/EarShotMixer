@@ -161,7 +161,7 @@ struct Capture {
     /// Silence played into the channel's own device for as long as we capture it (see `keep_awake`).
     awake: Option<(IAudioClient, IAudioRenderClient, u32)>,
     /// The channel device's own volume and mute in Windows. Loopback hands us the sound before
-    /// Windows applies them, so muting "FreeSeries Main" or turning it down did nothing until we did.
+    /// Windows applies them, so muting "EarShotMixer Main" or turning it down did nothing until we did.
     windows_volume: Option<IAudioEndpointVolume>,
     /// The Windows volume last applied, to ramp from on a change instead of clicking.
     heard: f32,
@@ -184,7 +184,7 @@ pub(crate) fn ramp(samples: &mut [f32], frame: usize, from: f32, to: f32) {
     }
 }
 
-/// A stream opening or closing on an idle FreeSeries device (a notification sound, a Discord call
+/// A stream opening or closing on an idle EarShotMixer device (a notification sound, a Discord call
 /// starting) stalled all of Windows audio for a moment: our loopback, the mic, the cable
 /// (2026-11-16: every system sound, cold, three of three; with a silent stream held open, none of
 /// three). So the device is never idle: we play silence into it while we capture it.
@@ -270,7 +270,7 @@ unsafe fn start(mix: &Mix, dsp: &Arc<Dsp>) -> Result<Running, String> {
         log::info!("channel {}: {} ch -> {out_ch} ch at {rate} Hz (native, room for {room} ms of capture)", source.channel, input.channels);
     }
     if captures.is_empty() {
-        return Err("none of the FreeSeries audio devices can be captured".into());
+        return Err("none of the EarShotMixer audio devices can be captured".into());
     }
 
     let convert = at_rate(out_format, rate);
@@ -388,7 +388,7 @@ unsafe fn run(mut s: Running, dsp: &Arc<Dsp>, stop: &AtomicBool) -> Result<(), S
         for a in s.captures.iter().filter_map(|c| c.awake.as_ref()) {
             top_up(a);
         }
-        // ponytail: Main is assumed to be the Windows default (FreeSeries makes it so); follow the actual default if users move it.
+        // ponytail: Main is assumed to be the Windows default (EarShotMixer makes it so); follow the actual default if users move it.
         let master = s.captures.iter().find(|c| c.channel == MAIN).and_then(|c| c.windows_volume.as_ref()).map_or(1.0, |v| windows_gain(v));
         if let Some(e) = s.captures.iter_mut().find_map(|c| drain(c, dsp, s.out_ch, now_ms, gap_ms, max_queued, master, s.rate as f32).err().map(|e| format!("{} capture: {e}", c.channel))) {
             break Err(e);

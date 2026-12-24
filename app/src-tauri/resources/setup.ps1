@@ -1,4 +1,4 @@
-# freeseries setup: installs the Microsoft-signed fxvad virtual audio device and names its endpoint.
+# EarShotMixer setup: installs the Microsoft-signed fxvad virtual audio device and names its endpoint.
 # When VB-CABLE (the virtual microphone) is installed, its two ends get names that say which one to
 # pick, and its unused 16-channel input is hidden.
 # Runs elevated, started by the app. Windows PowerShell 5.1 compatible (that is what every PC has).
@@ -13,7 +13,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Pkg,
     [Parameter(Mandatory = $true)][string]$Result,
     # One name per driver instance, handed out in this order to endpoints that don't have one yet.
-    [string[]]$Names = @("FreeSeries", "FreeSeries Media", "FreeSeries Chat"),
+    [string[]]$Names = @("EarShotMixer", "EarShotMixer Media", "EarShotMixer Chat"),
     [switch]$DryRun,
     [switch]$RenameOnly,
     [switch]$AddInstance,
@@ -30,7 +30,7 @@ function Plain([string]$path) {
 $Pkg = Plain $Pkg
 $Result = Plain $Result
 # The main device comes first: until it is named, nothing else may take its place.
-$Names = @($Names[0], "FreeSeries $Channel") + @($Names | Select-Object -Skip 1 | Where-Object { $_ -ne "FreeSeries $Channel" })
+$Names = @($Names[0], "EarShotMixer $Channel") + @($Names | Select-Object -Skip 1 | Where-Object { $_ -ne "EarShotMixer $Channel" })
 $log = New-Object System.Collections.Generic.List[string]
 function Say([string]$line) { $log.Add($line); Write-Output $line }
 function Finish([string]$status) {
@@ -131,8 +131,9 @@ public static class Endpoint {
   }
 
   /// Gives every active render endpoint of `driver` one of `names`: endpoints that already carry
-  /// one keep it, one that carries it in an older spelling ("freeseries Media") gets today's, and
-  /// the others get the first name still free. With `apply` off it only reports.
+  /// one keep it, one that carries it in an older spelling ("freeseries Media") or under the app's old
+  /// name ("FreeSeries Media" becomes "EarShotMixer Media") gets today's, and the others get the first
+  /// name still free. With `apply` off it only reports.
   /// (A bool rather than null names: PowerShell hands C# an empty string for $null, and an empty
   /// name is a valid rename.)
   public static string[] Rename(string driver, string[] names, bool apply) {
@@ -148,11 +149,17 @@ public static class Endpoint {
       if (Read(read, InterfaceName).IndexOf(driver, StringComparison.OrdinalIgnoreCase) < 0) continue;
       ours.Add(device); current.Add(Read(read, DeviceDesc));
     }
-    var free = new List<string>(names);
-    foreach (var name in current) free.RemoveAll(n => String.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+    var targets = new string[ours.Count];
     for (int i = 0; i < ours.Count; i++) {
       string old = current[i];
-      string newName = Array.Find(names, n => String.Equals(n, old, StringComparison.OrdinalIgnoreCase));
+      string renamed = old.StartsWith("FreeSeries", StringComparison.OrdinalIgnoreCase) ? names[0] + old.Substring("FreeSeries".Length) : old;
+      targets[i] = Array.Find(names, n => String.Equals(n, old, StringComparison.OrdinalIgnoreCase) || String.Equals(n, renamed, StringComparison.OrdinalIgnoreCase));
+    }
+    var free = new List<string>(names);
+    foreach (var name in targets) if (name != null) free.Remove(name);
+    for (int i = 0; i < ours.Count; i++) {
+      string old = current[i];
+      string newName = targets[i];
       if (newName == old) { done.Add("'" + old + "' (already named)"); continue; }
       if (newName == null) {
         if (free.Count == 0) { done.Add("'" + old + "' (no name left for it)"); continue; }
@@ -236,8 +243,11 @@ public static class Endpoint {
     # which reads backwards to everyone else. Ours say what to pick in Discord and what never to.
     try {
         $cable = 'VB-Audio Virtual Cable'
-        Say "cable: $([Endpoint]::Name(1, $cable, 'CABLE Output', 'FreeSeries Mic', (-not $DryRun)))"
-        Say "cable: $([Endpoint]::Name(0, $cable, 'CABLE Input', 'FreeSeries Mic Feed - do not pick', (-not $DryRun)))"
+        # Named by FreeSeries first, so a cable it named isn't taken for one nobody did.
+        Say "cable: $([Endpoint]::Name(1, $cable, 'FreeSeries Mic', 'EarShotMixer Mic', (-not $DryRun)))"
+        Say "cable: $([Endpoint]::Name(1, $cable, 'CABLE Output', 'EarShotMixer Mic', (-not $DryRun)))"
+        Say "cable: $([Endpoint]::Name(0, $cable, 'FreeSeries Mic Feed - do not pick', 'EarShotMixer Mic Feed - do not pick', (-not $DryRun)))"
+        Say "cable: $([Endpoint]::Name(0, $cable, 'CABLE Input', 'EarShotMixer Mic Feed - do not pick', (-not $DryRun)))"
         Say "cable: $([Endpoint]::Hide(0, $cable, 'CABLE In 16ch', (-not $DryRun)))"
     } catch { Say "cable not renamed: $($_.Exception.Message)" }
 
