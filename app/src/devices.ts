@@ -85,6 +85,12 @@ export function virtualChannels(devices: Device[]): VirtualChannel[] {
 /** The same device under Windows' re-detection counter: "Microphone (7- Arctis ...)" and "Microphone (8- Arctis ...)". */
 export const sameDevice = (a: string, b: string): boolean => a.replace(/\(\d+- /, "(") === b.replace(/\(\d+- /, "(");
 
+/** A saved device is online when Windows lists it, unless it is the headset's mic or output while the headset is off (Windows still lists those). */
+export function deviceOnline(item: { id: string }, devices: { id: string; name: string }[], headsetAway: string | null): boolean {
+  const here = devices.find((d) => d.id === item.id);
+  return !!here && !(headsetAway && here.name.includes(headsetAway));
+}
+
 export function adoptRenamed<T extends { id: string; name: string }>(outputs: T[], devices: Device[]): T[] {
   const saved = new Set(outputs.map((o) => o.id));
   let moved = false;

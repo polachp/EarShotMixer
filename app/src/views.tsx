@@ -3,7 +3,9 @@ import type { About, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, totalGainDb } from "./eqmath";
-import { EXTRA_CHANNELS, isBroadcast, isCable, isCableInput, isVirtualDevice, shortName, straysInto } from "./devices";
+import { EXTRA_CHANNELS, deviceOnline, isBroadcast, isCable, isCableInput, isVirtualDevice, shortName, straysInto } from "./devices";
+import { DEVICE_ICONS, iconOf, iconPath, railItems } from "./deviceicons";
+import type { DeviceIcon, DeviceKind } from "./deviceicons";
 import type { ExtraChannel } from "./devices";
 import { EAR_BANDS, REFERENCE_DB, answer, earPreset, startEar } from "./eartest";
 import type { EarAnswer, EarPoint } from "./eartest";
@@ -993,12 +995,174 @@ function CorrectionPicker(p: { autoEq: AutoEqApi; current: Correction | null; /*
   );
 }
 
+/** A device's icon, line art from deviceicons.ts. */
+function DeviceIconSvg(p: { icon: DeviceIcon }) {
+  return (
+    <svg className="device-icon" viewBox="0 0 16 16" aria-hidden="true">
+      <path d={iconPath(p.icon)} />
+    </svg>
+  );
+}
+
+/**
+ * A small panel hung from a button: Escape and a click outside close it and give the focus back to
+ * the button, as in PresetPicker. `open` false renders nothing.
+ */
+function usePopover(open: boolean, onClose: () => void) {
+  const box = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    (box.current?.querySelector<HTMLElement>("[aria-pressed=true], button:not(:disabled)") ?? box.current)?.focus();
+    const shut = (refocus: boolean) => {
+      close.current();
+      if (refocus) trigger.current?.focus();
+    };
+    const outside = (e: PointerEvent) => box.current?.contains(e.target as Node) || trigger.current?.contains(e.target as Node) || shut(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), shut(true));
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", key, true);
+    };
+  }, [open]);
+  /** Close after a pick, focus back on the button. */
+  const done = () => {
+    close.current();
+    trigger.current?.focus();
+  };
+  return { box, trigger, done };
+}
+
+/** The icon button in a DeviceOrder row, and its 6 x 2 grid of icons. */
+function IconPick(p: { name: string; icon: DeviceIcon; open: boolean; onOpen(open: boolean): void; onPick(icon: DeviceIcon): void }) {
+  const { box, trigger, done } = usePopover(p.open, () => p.onOpen(false));
+  return (
+    <span className="icon-pick">
+      <button ref={trigger} className="device-button" data-icon={p.icon} aria-label={`Change the icon of ${p.name}`} aria-expanded={p.open} title="Change the icon" onClick={() => p.onOpen(!p.open)}>
+        <DeviceIconSvg icon={p.icon} />
+      </button>
+      {p.open && (
+        // Not part of the row's drag: a press in here must not start moving the row.
+        <div ref={box} className="icon-grid" role="group" aria-label={`Icon for ${p.name}`} draggable onDragStart={(e) => (e.preventDefault(), e.stopPropagation())}>
+          {DEVICE_ICONS.map((i) => (
+            <button
+              key={i.key}
+              className="device-button"
+              data-icon={i.key}
+              aria-label={i.name}
+              aria-pressed={i.key === p.icon}
+              title={i.name}
+              onClick={() => {
+                p.onPick(i.key);
+                done();
+              }}
+            >
+              <DeviceIconSvg icon={i.key} />
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** One device as the sidebar sees it. */
+export interface RailDevice { id: string; name: string; icon: DeviceIcon; online: boolean }
+
+/**
+ * A status block at the foot of the sidebar: the state and the device name (a click opens the page),
+ * and under it a row of icons that switches to another device in one click, without leaving the page.
+ */
+export function StatusBlock(p: {
+  className?: string;
+  title: string;
+  onOpen(): void;
+  children: React.ReactNode;
+  /** The device row; none without devices. */
+  devices: RailDevice[] | null;
+  active: string | null | undefined;
+  /** "Playing" or "In use". */
+  activeWord: string;
+  /** What the row switches, for the "+N" list's label. */
+  what: string;
+  onPick(id: string): void;
+}) {
+  const [more, setMore] = useState(false);
+  const { box, trigger, done } = usePopover(more, () => setMore(false));
+  const rail = p.devices && p.devices.length > 0 ? railItems(p.devices, p.active) : null;
+  const button = (d: RailDevice) => (
+    <button
+      key={d.id}
+      className="device-button"
+      data-icon={d.icon}
+      aria-label={d.name}
+      aria-pressed={d.id === p.active}
+      title={d.online ? d.name : `${d.name} (offline)`}
+      disabled={!d.online}
+      onClick={() => p.onPick(d.id)}
+    >
+      <DeviceIconSvg icon={d.icon} />
+    </button>
+  );
+  return (
+    <div className="status-block">
+      <button className={`status${p.className ? ` ${p.className}` : ""}`} onClick={p.onOpen} title={p.title}>
+        {p.children}
+      </button>
+      {rail && (
+        <div className="rail" role="group" aria-label={p.what}>
+          {rail.shown.map(button)}
+          {rail.more > 0 && (
+            <button ref={trigger} className="device-button device-more" aria-label={`${rail.more} more`} aria-expanded={more} title={`All ${p.what.toLowerCase()}`} onClick={() => setMore(!more)}>
+              +{rail.more}
+            </button>
+          )}
+          {more && (
+            <div ref={box} className="rail-list" role="group" aria-label={`All ${p.what.toLowerCase()}`}>
+              {p.devices!.map((d) => (
+                <button
+                  key={d.id}
+                  className="rail-item"
+                  aria-pressed={d.id === p.active}
+                  disabled={!d.online}
+                  onClick={() => {
+                    p.onPick(d.id);
+                    done();
+                  }}
+                >
+                  <DeviceIconSvg icon={d.icon} />
+                  <span className="row-title">{d.name}</span>
+                  <small>{d.id === p.active ? p.activeWord : d.online ? "" : "Offline"}</small>
+                </button>
+              ))}
+              <button
+                className="rail-item rail-manage"
+                onClick={() => {
+                  done();
+                  p.onOpen();
+                }}
+              >
+                Order and icons
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * Devices in order of preference, for what you listen on and what you talk into: drag a row or use its
- * arrows, pin one to use it whatever the order says, remove it.
+ * arrows, pin one to use it whatever the order says, pick its icon, remove it.
  */
-function DeviceOrder<T extends { id: string; name: string }>(p: {
+function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(p: {
   items: T[];
+  kind: DeviceKind;
   nameOf(item: T): string;
   stateOf(item: T): "active" | "online" | "offline";
   onItems(items: T[]): void;
@@ -1016,6 +1180,7 @@ function DeviceOrder<T extends { id: string; name: string }>(p: {
 }) {
   const [drag, setDrag] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
+  const [picking, setPicking] = useState<string | null>(null);
   const move = (from: number, to: number) => {
     const next = [...p.items];
     next.splice(to, 0, ...next.splice(from, 1));
@@ -1030,7 +1195,7 @@ function DeviceOrder<T extends { id: string; name: string }>(p: {
           <li
             key={o.id}
             className={`row row-draggable${drag === i ? " is-dragging" : ""}${over === i && drag !== null && drag !== i ? (drag < i ? " is-over-below" : " is-over-above") : ""}${p.unused(o) ? " is-unused" : ""}`}
-            draggable
+            draggable={picking !== o.id}
             onDragStart={(e) => {
               setDrag(i);
               e.dataTransfer.effectAllowed = "move";
@@ -1055,6 +1220,13 @@ function DeviceOrder<T extends { id: string; name: string }>(p: {
             </svg>
             <span className="row-order">{i + 1}</span>
             <span className={`status-dot is-${state === "active" ? "running" : state}`} role="img" aria-label={state === "active" ? p.active : state} title={state === "offline" ? "Offline" : "Online"} />
+            <IconPick
+              name={name}
+              icon={iconOf(o, p.kind)}
+              open={picking === o.id}
+              onOpen={(open) => setPicking(open ? o.id : null)}
+              onPick={(icon) => p.onItems(p.items.map((x) => (x.id === o.id ? { ...x, icon } : x)))}
+            />
             <span className="row-title">
               {name}
               {p.detail?.(o)}
@@ -1131,7 +1303,7 @@ export function Devices(p: {
   const extras = p.devices.filter((d) => isVirtualDevice(d) && d.id !== virtual && /^freeseries /i.test(d.name)).map((d) => d.name.replace(/ \(.*\)$/, ""));
   const chosen = new Set(p.outputs.map((o) => o.id));
   const nameOf = (o: SavedOutput) => p.devices.find((d) => d.id === o.id)?.name ?? o.name;
-  const online = (o: SavedOutput) => p.devices.some((d) => d.id === o.id) && !(p.headsetAway && nameOf(o).includes(p.headsetAway));
+  const online = (o: SavedOutput) => deviceOnline(o, p.devices, p.headsetAway);
   // Spatial sound on the FreeSeries device and on an output too: everything goes through it twice.
   const doubled = p.devices.find((d) => d.id === virtual)?.spatial ? p.devices.filter((d) => chosen.has(d.id) && d.spatial).map((d) => d.name.replace(/ \(.*\)$/, "")) : [];
   const available = p.devices.filter((d) => d.id !== virtual && !chosen.has(d.id) && !isVirtualDevice(d) && !isCableInput(d));
@@ -1197,6 +1369,7 @@ export function Devices(p: {
       {p.outputs.length > 0 && (
         <DeviceOrder
           items={p.outputs}
+          kind="output"
           nameOf={nameOf}
           stateOf={(o) => (o.id === p.activeId ? "active" : online(o) ? "online" : "offline")}
           onItems={p.onOutputs}
@@ -2499,7 +2672,7 @@ export function Mic(p: {
   const [checked, setChecked] = useState(false);
   const mics = p.mics.filter((d) => !isCable(d)); // the cable's own output is what apps listen to, not a mic to clean
   const nameOf = (m: { id: string; name: string }) => mics.find((d) => d.id === m.id)?.name ?? m.name;
-  const online = (m: { id: string; name: string }) => mics.some((d) => d.id === m.id) && !(p.headsetAway && nameOf(m).includes(p.headsetAway));
+  const online = (m: { id: string; name: string }) => deviceOnline(m, mics, p.headsetAway);
   const available = mics.filter((d) => !p.mic.list.some((m) => m.id === d.id));
   const running = p.mic.on && p.status.running && !p.status.error;
   const [peak, setPeak] = useState(0);
@@ -2545,6 +2718,7 @@ export function Mic(p: {
       {p.mic.list.length > 0 && (
         <DeviceOrder
           items={p.mic.list}
+          kind="mic"
           nameOf={(m) => shortName(nameOf(m)) || "Unknown microphone"}
           stateOf={(m) => (m.id === p.inUse && running ? "active" : online(m) ? "online" : "offline")}
           onItems={(list) => p.onMic({ ...p.mic, list, chosen: list.some((m) => m.id === p.mic.chosen) ? p.mic.chosen : null, on: p.mic.on && list.length > 0 })}
