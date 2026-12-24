@@ -129,3 +129,37 @@ export function correct(t: { makeupDb: number; volumeDb: number; gainMaxDb: numb
   const makeupDb = half(clamp(total, 0, MAX_MAKEUP_DB));
   return { makeupDb, volumeDb: half(clamp(total - makeupDb, MIN_VOLUME_DB, MAX_VOLUME_DB)) };
 }
+
+// "Soften loud sounds" (issue #22): one slider for the threshold and the ratio together, the rest stays as it is.
+// The numbers are a guess nobody has checked by ear yet: they live here and nowhere else.
+/** A threshold and ratio, the two numbers the slider moves. */
+export type Soften = { thresholdDb: number; ratio: number };
+/** The slider's steps, 0 to 1 by 0.05. */
+export const SOFTEN_STEPS = Array.from({ length: 21 }, (_, i) => i / 20);
+/** Where the slider rests by default and on a double-click. */
+export const SOFTEN_DEFAULT = 0.5;
+/** The threshold and ratio for a slider position `a`, 0 (nothing is turned down) to 1. */
+export const soften = (a: number): Soften => ({ thresholdDb: -Math.round(18 + 12 * a), ratio: Number((1 + 3 * a).toFixed(1)) });
+/** Turned down most alike at this level, when the pair is no step: a loud sound, as in the explainer. */
+const LOUD_DB = -6;
+
+/**
+ * Where the slider stands for a threshold and ratio. `exact`: they are one of its steps. Otherwise the
+ * step that turns a LOUD_DB sound down most alike, the lower one on a tie; showing it changes nothing.
+ */
+export function softenAt(c: Soften): { a: number; exact: boolean } {
+  const exact = SOFTEN_STEPS.find((a) => soften(a).thresholdDb === c.thresholdDb && soften(a).ratio === c.ratio);
+  if (exact !== undefined) return { a: exact, exact: true };
+  const off = (a: number) => Math.abs(curve(LOUD_DB, soften(a).thresholdDb, soften(a).ratio) - curve(LOUD_DB, c.thresholdDb, c.ratio));
+  return { a: SOFTEN_STEPS.reduce((best, a) => (off(a) < off(best) ? a : best)), exact: false };
+}
+
+/** A slider position as it reads: "Off" at nothing, else the percentage. */
+export const softenPercent = (a: number) => (a === 0 ? "Off" : `${Math.round(a * 100)} %`);
+
+/** What the slider reads for a compressor: "Your voice" for the pair the voice setup last kept (the mic's `voice`), a step's percentage, or "Custom". */
+export function softenLabel(c: Soften, voice?: Soften): string {
+  if (voice && voice.thresholdDb === c.thresholdDb && voice.ratio === c.ratio) return "Your voice";
+  const at = softenAt(c);
+  return at.exact ? softenPercent(at.a) : "Custom";
+}
