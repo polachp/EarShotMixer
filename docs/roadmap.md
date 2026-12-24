@@ -335,3 +335,14 @@ Each output and microphone has an icon, picked in Devices and Mic from twelve (a
 The icon is saved on the output and on the mic's list entry; a removed output with only an icon is remembered too, so it comes back. In a window under 660 px high the sidebar tightens so Game, Media, Chat, Devices and Plugins stay in view with a headset battery and the mic.
 
 Checked: the guess, the row's choice and the icon through a new id and a remove/re-add in `npm run check`; switching output and mic, picking an icon, "+N" and offline devices as journeys at 1040x700 and 860x600. Not seen: a mic that failed (the mock has no failing mic), and a real device list longer than six.
+
+## The balance is Game and Media against Chat (2026-12-24, issue #4)
+
+The Mixer's balance answers one question now: more of the people, or more of everything else? Chat on the right, Game and Media together on the left (just Game without Media); the choice of Media or Chat is gone, from the Mixer and from the plugin page. Without a Chat channel there is no balance, and a saved one turns nothing down. The arithmetic stays `(volume * (1 - pull)) ** 2`, so a side is 40 log10(1 - |balance|) dB down, Game and Media by the same amount.
+
+- The panel is full width: the state in words, Reset (disabled in the middle), a scale at -24, -12 and -6 dB each side, a mark in the middle, a fill from the middle to the thumb. A turned-down channel says "Balance -6 dB" or "Balance: off" under its level. Under 660 px of height the hint beside it goes.
+- `balanceChannel` is replaced by `hasBalance`, `balancePull`, `pullDb`, `balanceWords` and `balanceLeft` in `devices.ts`: the volume, the panel, the channels and the headset display all take it from there.
+- Settings: `balanceWith` is gone. A saved `"media"` puts the balance back to 0 on load (it was meant for Media and would now quietly turn Chat down); `"chat"` or no field keep it. The fork `freeseries-linux` reads this shape too.
+- The headset display labels the left "Rest": "GAME + MEDIA" in its bold 13 px is 96 px, which beside "CHAT" doesn't fit 128 (measured in Chromium).
+
+Checked: the channels turned down for every set of channels, dB at the middle, -6 and the end, the words, the migration, in `npm run check`; the panel, Reset, the channel lines, Chat without Media and Media without Chat as journeys at 1040x700 and 860x600. Not heard: the balance on real audio, and the dial and display on a real Arctis Nova Pro.

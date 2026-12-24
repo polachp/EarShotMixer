@@ -1,7 +1,6 @@
 import type { Compressor, MicPitch, Preset } from "./api";
 import { BUILTIN } from "./builtin.ts";
 import { isBroadcast, sameDevice } from "./devices.ts";
-import type { ExtraChannel } from "./devices.ts";
 import type { EarPoint } from "./eartest.ts";
 import type { DeviceIcon } from "./deviceicons.ts";
 import { DEFAULT_SCREEN } from "./screen.ts";
@@ -85,10 +84,8 @@ export interface Saved {
   hotkeys: boolean;
   /** Mixer settings by channel key ("main", "chat", ...). */
   channels: Record<string, SavedChannel>;
-  /** Balance between Game and the channel in `balanceWith`: -1 all game, 0 both, +1 all of the other. */
+  /** Game and Media against Chat, -1 to 1: towards +1 Game and Media get quieter, towards -1 Chat (devices.ts). */
   balance: number;
-  /** Which channel the balance, and so the ChatMix dial, sets against Game when both exist. */
-  balanceWith: ExtraChannel;
   bypass: boolean;
   /** Play presets at full level, without their headroom cut; the limiter keeps the peaks in. */
   loud: boolean;
@@ -118,7 +115,7 @@ export interface SettingsStore {
   save(saved: Saved): void;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, channels: {}, balance: 0, balanceWith: "chat", bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT, monitor: false } };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, channels: {}, balance: 0, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT, monitor: false } };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {
@@ -333,11 +330,21 @@ export function migrateMic(raw: Record<string, any>): Partial<SavedMic> {
   return { ...mic, list: device ? [{ id: device, name: deviceName ?? "" }] : [] };
 }
 
+/**
+ * Until issue #4 the balance set Game against Media or Chat, as `balanceWith` said. Now it is always Chat:
+ * a balance that was meant for Media would quietly turn Chat down, so it goes back to the middle. Runs on
+ * every load, since `migrate` returns early for settings of the current shape.
+ */
+export function dropBalanceWith<T extends Record<string, any>>(raw: T): Omit<T, "balanceWith"> {
+  const { balanceWith, ...rest } = raw;
+  return balanceWith === "media" ? { ...rest, balance: 0 } : rest;
+}
+
 export function localSettings(key = "freeseries"): SettingsStore {
   return {
     load() {
       try {
-        const raw = migrate(JSON.parse(localStorage.getItem(key) ?? "{}"));
+        const raw = dropBalanceWith(migrate(JSON.parse(localStorage.getItem(key) ?? "{}")));
         const mic = { ...EMPTY.mic, ...migrateMic(raw.mic ?? {}) };
         return { ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: ownNames(raw.library ?? []) };
       } catch {

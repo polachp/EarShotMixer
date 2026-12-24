@@ -2,7 +2,7 @@
 import { bandGainDb, combine, formatPreset, levelMatch, loudnessDb, totalGainDb, parseValue } from "./eqmath.ts";
 import { FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
 import { trayMenu, trayPick } from "./tray.ts";
-import { adoptRenamed, balanceChannel, pickMic, sameDevice, shortName, straysInto, virtualChannels } from "./devices.ts";
+import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, tickAt, sameDevice, shortName, straysInto, virtualChannels } from "./devices.ts";
 import { DEFAULT_COMPRESSOR, DEFAULT_PITCH, migrateMic } from "./store.ts";
 
 const near = (actual: number, expected: number, what: string) => {
@@ -335,10 +335,34 @@ if (stray([]) || stray(["media"]) || stray(["game"], ["media"]) || stray(["headp
   const keys = (...d: ReturnType<typeof fx>[]) => virtualChannels(d).map((c) => c.key).join();
   if (keys(chat, media, main) !== "main,media,chat") throw new Error(`channel order: ${keys(chat, media, main)}`);
   if (keys(chat, main) !== "main,chat") throw new Error("Chat without Media");
-  const other = (wanted: "media" | "chat", ...d: ReturnType<typeof fx>[]) => balanceChannel(virtualChannels(d), wanted)?.key;
-  if (other("chat", main, media, chat) !== "chat" || other("media", main, media, chat) !== "media") throw new Error("the balance follows the choice");
-  if (other("chat", main, media) !== "media" || other("media", main, chat) !== "chat") throw new Error("the only other channel is the other side, whatever was chosen");
-  if (other("chat", main) !== undefined) throw new Error("nothing to balance against");
+}
+// The balance (issue #4): Game and Media against Chat. Which channels it turns down, for every set of channels there can be.
+{
+  const pulled = (keys: string[], b: number) => keys.filter((k) => balancePull(keys, b, k) > 0).join() || "none";
+  const all = ["main", "media", "chat"];
+  for (const [keys, b, want] of [
+    [all, 0, "none"], [all, 0.5, "main,media"], [all, -0.5, "chat"], [all, 1, "main,media"], [all, -1, "chat"],
+    [["main", "chat"], 0.5, "main"], [["main", "chat"], -0.5, "chat"],
+    [["main", "media"], 0.5, "none"], [["main", "media"], -0.5, "none"],
+    [["main"], 0.5, "none"],
+  ] as const) {
+    if (pulled([...keys], b) !== want) throw new Error(`${keys} at ${b}: ${pulled([...keys], b)}, expected ${want}`);
+  }
+  if (balancePull(all, 0.5, "main") !== balancePull(all, 0.5, "media")) throw new Error("Game and Media by the same amount, so their ratio stays");
+  if (hasBalance(["main", "media"]) || !hasBalance(["main", "chat"]) || hasBalance(["main"])) throw new Error("a balance only with Chat");
+  if (balanceLeft(all) !== "Game + Media" || balanceLeft(["main", "chat"]) !== "Game") throw new Error("the left side's name");
+  near(pullDb(0), 0, "the middle turns nothing down");
+  near(pullDb(tickAt(6)), -6, "the -6 dB tick");
+  near(pullDb(0.5), -12.04, "half way is -12 dB");
+  if (pullDb(1) !== -Infinity) throw new Error("the end is silent");
+  for (const [db, at] of [[6, 0.2921], [12, 0.4988], [24, 0.7488]]) if (Math.abs(tickAt(db) - at) > 0.001) throw new Error(`the -${db} dB tick at ${tickAt(db)}, expected ${at}`);
+  for (const [keys, b, want] of [
+    [all, 0, "Nothing is turned down"], [all, -tickAt(6), "Chat is 6 dB quieter"], [all, tickAt(6), "Game and Media are 6 dB quieter"],
+    [all, -1, "Chat is silent"], [all, 1, "Game and Media are silent"], [["main", "chat"], tickAt(6), "Game is 6 dB quieter"], [["main", "chat"], 1, "Game is silent"],
+    [["main", "media"], 0.5, "Nothing is turned down"],
+  ] as const) {
+    if (balanceWords([...keys], b) !== want) throw new Error(`${keys} at ${b}: "${balanceWords([...keys], b)}", expected "${want}"`);
+  }
 }
 console.log("devices ok");
 
@@ -495,3 +519,15 @@ const dropped = changeOutputs([iconed], [], []);
 const back = changeOutputs([], [{ id: "a2", name: "Speakers (Realtek(R) Audio)" }], dropped.removed);
 if (back.outputs[0].icon !== "laptop") throw new Error(`a removed output keeps its icon: ${JSON.stringify(back)}`);
 console.log("device icons ok");
+
+// Settings from before the balance was always Chat: a balance meant for Media goes back to the middle.
+import { dropBalanceWith } from "./store.ts";
+{
+  const media = dropBalanceWith({ balance: 0.4, balanceWith: "media", running: true });
+  if (media.balance !== 0 || "balanceWith" in media || !media.running) throw new Error(`"media": ${JSON.stringify(media)}`);
+  const chat = dropBalanceWith({ balance: 0.4, balanceWith: "chat" });
+  if (chat.balance !== 0.4 || "balanceWith" in chat) throw new Error(`"chat": ${JSON.stringify(chat)}`);
+  const none = dropBalanceWith({ balance: -0.3 });
+  if (none.balance !== -0.3) throw new Error(`no field: ${JSON.stringify(none)}`);
+}
+console.log("balance ok");

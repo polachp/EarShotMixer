@@ -72,7 +72,7 @@ switched off makes the engine move to the next output. On Quit the dial is hande
 hardware before the app leaves.
 
 In the app: state arrives as "headset" events; the ChatMix dial sets the balance between Game
-and Media or Chat, whichever the user chose (chat side minus game side, snapping to the middle), with
+and Media together and Chat (chat side minus game side, snapping to the middle), only while a Chat channel exists, with
 a switch on the plugin page; the Mixer's output strip shows battery and "mic muted" while the headset is on.
 
 Checked on a real Arctis Nova Pro Wireless: the base station is found, accepts the status request
@@ -108,7 +108,7 @@ A headset has no code of its own and no entry in the UI of its own. Its table sa
 `Model::features()` hands that to the app, and the Settings page builds that headset's section from
 it, only while the headset is plugged in. Someone without an Arctis never sees an Arctis setting.
 
-- **A dial** (`dial_on` / `dial_off`): a switch "the ChatMix dial sets the Mixer's balance", and the choice of Media or Chat.
+- **A dial** (`dial_on` / `dial_off`): a switch "the ChatMix dial sets the Mixer's balance" (Game and Media against Chat). The display labels the left side "Rest", because "GAME + MEDIA" beside "CHAT" doesn't fit 128 px.
 - **Settings** (`settings`): one command and a value range each, optionally with names for the
   values ("Off", "Transparent", "On"). Shown as a picker. Headsets don't report most of these, so
   the app stores the user's choice (`headsetSettings`, by "model:key"), shows "As it is" until they

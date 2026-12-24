@@ -2094,6 +2094,16 @@ select.cell {
   font-weight: 400;
 }
 
+.strip-level {
+  display: grid;
+}
+
+.strip-balance {
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
 .mute {
   height: 28px;
   padding: 0 10px;
@@ -2133,9 +2143,8 @@ select.cell {
 }
 
 .console-foot {
-  display: flex;
-  align-items: center;
-  gap: 20px;
+  display: grid;
+  gap: 8px;
 }
 
 .console-foot .hint {
@@ -2176,12 +2185,11 @@ select.cell {
   grid-row: 5;
 }
 
+/* The balance: a heading row (state in words, Reset), then the two sides around a slider with a dB scale. */
 .crossfade {
-  flex: 0 1 460px;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 8px 16px;
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
   background: var(--surface);
@@ -2189,8 +2197,110 @@ select.cell {
   font-weight: 600;
 }
 
-.crossfade input {
+.crossfade-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.crossfade-head b {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.crossfade-state {
+  margin-left: auto;
+  color: var(--dim);
+  font-weight: 400;
+}
+
+.button-reset {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.crossfade-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.crossfade-row > span {
+  flex: none;
+  line-height: 24px;
+}
+
+.balance-track {
+  position: relative;
   flex: 1;
+  height: 44px;
+}
+
+.balance-track input {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+}
+
+/* Beats the global track's input[type="range"]:not(.fader): the rail and the fill underneath are the track here. */
+.balance-track input[type="range"]:not(.fader)::-webkit-slider-runnable-track {
+  background: transparent;
+}
+
+/* The thumb's centre travels 8 px in from each end: the rail, the fill and the scale keep to that. */
+.balance-rail,
+.balance-fill {
+  position: absolute;
+  top: 10px;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.balance-rail {
+  left: 8px;
+  right: 8px;
+  background: var(--line-2);
+}
+
+/* Longer than the thumb, so the middle shows above and below it. */
+.balance-mid {
+  position: absolute;
+  left: calc(50% - 1px);
+  top: -1px;
+  width: 2px;
+  height: 26px;
+  background: var(--ink);
+}
+
+.balance-scale span {
+  position: absolute;
+  top: 30px;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.balance-scale span::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  width: 1px;
+  height: 4px;
+  background: var(--line-3);
+}
+
+.balance-scale .is-mid {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.balance-scale .is-mid::before {
+  display: none;
 }
 
 /* Mic: settings on the left, the outgoing level on the right, its EQ below. */
@@ -2423,6 +2533,16 @@ select.cell {
 }
 
 @media (max-height: 660px) {
+  /* The balance takes height from the channels: its hint goes, its padding shrinks. */
+  .console-foot .hint {
+    display: none;
+  }
+
+  .crossfade {
+    gap: 4px;
+    padding: 8px 14px;
+  }
+
   /* The sidebar at 860x600 with Game, Media, Chat, a headset battery and the mic: every page stays in view. */
   .codes {
     padding: 6px 22px 10px;
