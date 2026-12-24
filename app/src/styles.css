@@ -1099,7 +1099,7 @@ select.cell {
 
 .compressor-sliders {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   padding: 10px 14px 12px;
   border-top: 1px solid var(--line);
@@ -2799,4 +2799,38 @@ select.cell {
   grid-template-columns: repeat(6, 36px);
   gap: 6px;
   padding: 8px;
+}
+
+/* "Advanced" in Even out volume: Reaction and Recovery, closed until opened. */
+.compressor-advanced {
+  margin: 0 14px;
+  padding: 8px 0 10px;
+  border-top-color: var(--line);
+}
+
+.compressor-advanced .compressor-sliders {
+  padding: 0;
+  border-top: none;
+}
+
+.row-fold {
+  padding: 14px 0;
+  border-top: none;
+}
+
+.row-fold summary {
+  font-size: 13px;
+}
+
+.fold-rows {
+  list-style: none;
+  padding: 0;
+}
+
+.fold-rows > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.actions-lead {
+  margin: 0 0 12px;
 }

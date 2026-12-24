@@ -2400,15 +2400,25 @@ const formatCents = (v: number) => (v === 0 ? "Off" : `${v > 0 ? "+" : "−"}${M
 
 type CompressorNumber = Exclude<keyof Compressor, "on">;
 type Slider = { title: string; detail?: string; value: number; min: number; max: number; step?: number; log?: boolean; negate?: boolean; reset: number; format(v: number): string; onChange(v: number): void };
-/** The compressor's five sliders, the same on the Mic page and on a channel's. */
-const COMPRESSOR_SLIDERS: (Omit<Slider, "value" | "reset" | "onChange"> & { key: CompressorNumber })[] = [
+/**
+ * The compressor's five sliders, the same on the Mic page, on a channel's and in the voice setup's result. In
+ * the app it is "Even out volume"; the names say what a slider does (issue #8), the saved keys stay. `advanced`
+ * ones sit in a closed "Advanced" part.
+ */
+const COMPRESSOR_SLIDERS: (Omit<Slider, "value" | "reset" | "onChange"> & { key: CompressorNumber; advanced?: true })[] = [
   // The threshold without its minus: further right, quieter sounds are turned down too.
   { key: "thresholdDb", title: "Sensitivity", detail: "Higher also turns down quieter sounds", min: -COMPRESSOR_LIMITS.thresholdDb[1], max: -COMPRESSOR_LIMITS.thresholdDb[0], step: 1, negate: true, format: (v) => `${v} dB` },
-  { key: "ratio", title: "Ratio", detail: "How firmly", min: COMPRESSOR_LIMITS.ratio[0], max: COMPRESSOR_LIMITS.ratio[1], log: true, format: (v) => `${v}:1` },
-  { key: "attackMs", title: "Attack", min: COMPRESSOR_LIMITS.attackMs[0], max: COMPRESSOR_LIMITS.attackMs[1], log: true, format: (v) => `${v} ms` },
-  { key: "releaseMs", title: "Release", min: COMPRESSOR_LIMITS.releaseMs[0], max: COMPRESSOR_LIMITS.releaseMs[1], log: true, format: (v) => `${v} ms` },
-  { key: "makeupDb", title: "Makeup", detail: "Lifts everything, quiet sounds most", min: COMPRESSOR_LIMITS.makeupDb[0], max: COMPRESSOR_LIMITS.makeupDb[1], step: 0.5, format: formatDb },
+  { key: "ratio", title: "Strength", detail: "How firmly loud parts are turned down", min: COMPRESSOR_LIMITS.ratio[0], max: COMPRESSOR_LIMITS.ratio[1], log: true, format: (v) => `${v}:1` },
+  { key: "makeupDb", title: "Boost", detail: "Lifts everything afterwards, quiet parts most", min: COMPRESSOR_LIMITS.makeupDb[0], max: COMPRESSOR_LIMITS.makeupDb[1], step: 0.5, format: formatDb },
+  { key: "attackMs", title: "Reaction (Attack)", detail: "How fast it turns down", advanced: true, min: COMPRESSOR_LIMITS.attackMs[0], max: COMPRESSOR_LIMITS.attackMs[1], log: true, format: (v) => `${v} ms` },
+  { key: "releaseMs", title: "Recovery (Release)", detail: "How fast it lets go", advanced: true, min: COMPRESSOR_LIMITS.releaseMs[0], max: COMPRESSOR_LIMITS.releaseMs[1], log: true, format: (v) => `${v} ms` },
 ];
+const MAIN_SLIDERS = COMPRESSOR_SLIDERS.filter((s) => !s.advanced);
+const ADVANCED_SLIDERS = COMPRESSOR_SLIDERS.filter((s) => s.advanced);
+const sliderTitle = (key: CompressorNumber) => COMPRESSOR_SLIDERS.find((s) => s.key === key)!.title;
+/** "Advanced (changed)" when something in there isn't at its default, so a hidden setting doesn't surprise. */
+const advancedTitle = (c: Compressor) => `Advanced${ADVANCED_SLIDERS.some(({ key }) => c[key] !== DEFAULT_COMPRESSOR[key]) ? " (changed)" : ""}`;
+const EVEN_OUT = "Even out volume";
 
 /** `log`: equal steps multiply the value, which is rounded to two digits. `negate`: shown and moved without the value's minus. */
 function EffectSlider(p: Slider) {
@@ -2468,27 +2478,32 @@ function CompressorStrip(p: { settings: Compressor; playing: boolean; reduction(
   const { settings } = p;
   const reduction = useReduction(p.reduction, p.playing && settings.on);
   const switchId = useId();
+  const slider = ({ key, ...s }: (typeof COMPRESSOR_SLIDERS)[number]) => (
+    <label key={key}>
+      <span className="cap">{s.title}</span>
+      <output>{s.format(s.negate ? 0 - settings[key] : settings[key])}</output>
+      <EffectSlider {...s} value={settings[key]} reset={DEFAULT_COMPRESSOR[key]} onChange={(v) => p.onChange({ ...settings, [key]: v })} />
+    </label>
+  );
   return (
-    <section className="compressor" aria-label="Compressor" data-reset-scope>
+    <section className="compressor" aria-label={EVEN_OUT} data-reset-scope>
       {/* Reset sits outside the label, so a click on it never switches the compressor. */}
       <div className="compressor-head">
         <label htmlFor={`${switchId}`}>
-          <b>Compressor</b>
-          <small>{!settings.on ? "Quiet sounds come up, loud ones stay down" : p.playing ? `Turning down by ${Math.round(reduction)} dB` : "Works while something plays"}</small>
+          <b>{EVEN_OUT}</b>
+          <small>{!settings.on ? "Quiet parts louder, loud parts softer (compressor)" : p.playing ? `Turning down by ${Math.round(reduction)} dB` : "Works while something plays"}</small>
         </label>
-        {settings.on && <ResetButton label="Reset the compressor" disabled={compressorAtDefaults(settings)} onReset={() => p.onChange(resetCompressor(settings))} />}
+        {settings.on && <ResetButton label={`Reset ${EVEN_OUT}`} disabled={compressorAtDefaults(settings)} onReset={() => p.onChange(resetCompressor(settings))} />}
         <input id={switchId} type="checkbox" role="switch" className="switch" checked={settings.on} onChange={(e) => p.onChange({ ...settings, on: e.target.checked })} />
       </div>
       {settings.on && (
-        <div className="compressor-sliders">
-          {COMPRESSOR_SLIDERS.map(({ key, ...slider }) => (
-            <label key={key}>
-              <span className="cap">{slider.title}</span>
-              <output>{slider.format(slider.negate ? 0 - settings[key] : settings[key])}</output>
-              <EffectSlider {...slider} value={settings[key]} reset={DEFAULT_COMPRESSOR[key]} onChange={(v) => p.onChange({ ...settings, [key]: v })} />
-            </label>
-          ))}
-        </div>
+        <>
+          <div className="compressor-sliders">{MAIN_SLIDERS.map(slider)}</div>
+          <details className="fold compressor-advanced">
+            <summary>{advancedTitle(settings)}</summary>
+            <div className="compressor-sliders">{ADVANCED_SLIDERS.map(slider)}</div>
+          </details>
+        </>
       )}
     </section>
   );
@@ -2624,13 +2639,13 @@ function VoiceSetup(p: {
   if (result) {
     const t = result.tuned;
     const rows: [string, string][] = [
-      ["Sensitivity", `${-t.compressor.thresholdDb} dB`],
-      ["Ratio", `${t.compressor.ratio}:1`],
-      ["Makeup", formatDb(result.makeupDb)],
+      [sliderTitle("thresholdDb"), `${-t.compressor.thresholdDb} dB`],
+      [sliderTitle("ratio"), `${t.compressor.ratio}:1`],
+      [sliderTitle("makeupDb"), formatDb(result.makeupDb)],
       ["Mic volume", formatDb(result.volumeDb)],
     ];
     return (
-      <section ref={box} className="voice-setup" aria-label="Set it up for my voice" aria-live="polite">
+      <section ref={box} className="voice-setup" aria-label="Tune to my voice" aria-live="polite">
         <p className="cap">Your voice, measured</p>
         <ul className="group">
           {rows.map(([title, value]) => (
@@ -2662,7 +2677,7 @@ function VoiceSetup(p: {
     );
   }
   return (
-    <section ref={box} className="voice-setup" aria-label="Set it up for my voice" aria-live="polite">
+    <section ref={box} className="voice-setup" aria-label="Tune to my voice" aria-live="polite">
       <div className="voice-setup-head">
         <p className="cap">
           Step {step + 1} of {STEPS.length}
@@ -2929,36 +2944,51 @@ export function Mic(p: {
             </div>
           )}
         </section>
-        <section data-reset-scope>
-          <h2>Compressor</h2>
+        <section data-reset-scope aria-label={EVEN_OUT}>
+          <h2>{EVEN_OUT}</h2>
           {settingUp ? (
             <VoiceSetup mic={p.mic} inputLevel={p.inputLevel} outputTap={outputTap} onMic={p.onMic} onClose={() => setSettingUp(false)} />
           ) : (
             <>
-          <ul className="group">
-            <li>
-              <label className="row">
-                <span className="row-title">
-                  Even out loud and quiet
-                  <small>{!compressor.on ? "Quiet words come up, shouts stay down" : running ? `Turning down by ${Math.round(reduction)} dB` : "Works while the mic is on"}</small>
-                </span>
-                <input type="checkbox" role="switch" className="switch" checked={compressor.on} onChange={(e) => setCompressor({ on: e.target.checked })} />
-              </label>
-            </li>
-            {compressor.on && (
-              <>
-                {COMPRESSOR_SLIDERS.map(({ key, ...slider }) => (
-                  <EffectRow key={key} {...slider} value={compressor[key]} reset={DEFAULT_COMPRESSOR[key]} onChange={(v) => setCompressor({ [key]: v })} />
-                ))}
-              </>
-            )}
-          </ul>
-          <div className="actions actions-tight">
-            <button className="button" disabled={!running} onClick={() => setSettingUp(true)} title={running ? "Sensitivity, ratio, makeup and mic volume, from four short takes of your voice" : "Switch the mic on first"}>
-              Set it up for my voice
-            </button>
-            {compressor.on && <ResetButton label="Reset the compressor" disabled={compressorAtDefaults(compressor)} onReset={() => p.onMic({ ...p.mic, compressor: resetCompressor(compressor) })} />}
-          </div>
+              {/* Works with the compressor off too: the setup switches it on. */}
+              <div className="actions actions-lead">
+                <button className="button button-primary" disabled={!running} onClick={() => setSettingUp(true)} title={running ? "Sensitivity, strength, boost and mic volume, from four short takes of your voice" : "Switch the mic on first"}>
+                  Tune to my voice
+                </button>
+              </div>
+              <ul className="group">
+                <li>
+                  <label className="row">
+                    <span className="row-title">
+                      Quiet parts louder, loud parts softer
+                      <small>{!compressor.on ? "Compressor" : running ? `Compressor, turning down by ${Math.round(reduction)} dB` : "Compressor, works while the mic is on"}</small>
+                    </span>
+                    <input type="checkbox" role="switch" className="switch" checked={compressor.on} onChange={(e) => setCompressor({ on: e.target.checked })} />
+                  </label>
+                </li>
+                {compressor.on && (
+                  <>
+                    {MAIN_SLIDERS.map(({ key, ...slider }) => (
+                      <EffectRow key={key} {...slider} value={compressor[key]} reset={DEFAULT_COMPRESSOR[key]} onChange={(v) => setCompressor({ [key]: v })} />
+                    ))}
+                    <li>
+                      <details className="fold row-fold">
+                        <summary>{advancedTitle(compressor)}</summary>
+                        <ul className="fold-rows">
+                          {ADVANCED_SLIDERS.map(({ key, ...slider }) => (
+                            <EffectRow key={key} {...slider} value={compressor[key]} reset={DEFAULT_COMPRESSOR[key]} onChange={(v) => setCompressor({ [key]: v })} />
+                          ))}
+                        </ul>
+                      </details>
+                    </li>
+                  </>
+                )}
+              </ul>
+              {compressor.on && (
+                <div className="actions actions-tight">
+                  <ResetButton label={`Reset ${EVEN_OUT}`} disabled={compressorAtDefaults(compressor)} onReset={() => p.onMic({ ...p.mic, compressor: resetCompressor(compressor) })} />
+                </div>
+              )}
             </>
           )}
         </section>
