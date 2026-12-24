@@ -40,8 +40,8 @@ console.log("eqmath ok");
 // Settings from before the sound moved onto the channels: a channel that named a preset keeps it,
 // the main channel otherwise inherits what the output played, and outputs keep only their correction.
 const curve = { preampDb: -2, bands: [] };
-const stacked = migrate({ outputs: [{ id: "a", name: "A", presetName: "Mine (edited)", preset: curve, correction: null }], channels: { main: { volume: 0.5, muted: false, presetName: "PSense Game" }, chat: { volume: 1, muted: true, presetName: null } } });
-if (stacked.channels!.main.presetName !== "PSense Game" || stacked.channels!.main.preset.preampDb !== -4.5 || stacked.channels!.main.volume !== 0.5) throw new Error(`a channel's own pick wins: ${JSON.stringify(stacked.channels!.main)}`);
+const stacked = migrate({ outputs: [{ id: "a", name: "A", presetName: "Mine (edited)", preset: curve, correction: null }], channels: { main: { volume: 0.5, muted: false, presetName: "Bass boost" }, chat: { volume: 1, muted: true, presetName: null } } });
+if (stacked.channels!.main.presetName !== "Bass boost" || stacked.channels!.main.preset.preampDb !== -6 || stacked.channels!.main.volume !== 0.5) throw new Error(`a channel's own pick wins: ${JSON.stringify(stacked.channels!.main)}`);
 if (stacked.channels!.chat.presetName !== "Flat" || !stacked.channels!.chat.muted) throw new Error(`chat starts flat: ${JSON.stringify(stacked.channels!.chat)}`);
 if ("preset" in stacked.outputs![0]) throw new Error("outputs keep no sound");
 const single = migrate({ outputs: [{ id: "a", name: "A", presetName: "Mine (edited)", preset: curve }] });
@@ -269,7 +269,7 @@ console.log("agent ok");
 
 // The tray menu: the output in use is ticked, an edited preset still ticks the one it came from,
 // no mic item without a cable, and a device id with colons in it survives the round trip.
-const tray = trayMenu({ outputs: [{ id: "wasapi:{a}", name: "Arctis" }, { id: "wasapi:{b}", name: "Odyssey" }], listening: "wasapi:{b}", sounds: ["Flat", "PSense Game"], sound: "PSense Game (edited)", bypass: false, running: true, mics: [], micOn: null });
+const tray = trayMenu({ outputs: [{ id: "wasapi:{a}", name: "Arctis" }, { id: "wasapi:{b}", name: "Odyssey" }], listening: "wasapi:{b}", sounds: ["Flat", "Footsteps"], sound: "Footsteps (edited)", bypass: false, running: true, mics: [], micOn: null });
 const plays = tray.find((i) => i.id === "outputs")!.items!;
 if (plays[0].checked || !plays[1].checked) throw new Error(`the output in use is ticked: ${JSON.stringify(plays)}`);
 if (trayPick(plays[0].id).join("|") !== "output|wasapi:{a}") throw new Error(`device id round trip: ${trayPick(plays[0].id)}`);
@@ -556,3 +556,32 @@ console.log("compressor ranges ok");
   if ("monitor" in was || !was.on || was.strength !== 0.4 || was.list?.length !== 1) throw new Error(`monitor dropped: ${JSON.stringify(was)}`);
 }
 console.log("mic test ok");
+
+// The PSense presets are retired (issue #18): a channel keeps the curve as an unsaved one, the rules that load
+// them go, a preset of one's own with the name stays untouched, and a second load changes nothing.
+import { dropRetired } from "./store.ts";
+import { BUILTIN } from "./builtin.ts";
+{
+  const curve = { preampDb: -4.5, bands: [{ kind: "peak" as const, fc: 62, gainDb: 4.5, q: 1.41 }] };
+  const before = {
+    channels: { main: { volume: 1, muted: false, presetName: "PSense Game", preset: curve }, media: { volume: 1, muted: false, presetName: "PSense Media (edited)", preset: curve }, chat: { volume: 1, muted: false, presetName: "Footsteps", preset: FLAT } },
+    held: { main: [{ app: "game.exe", preset: "PSense Game", before: { presetName: "PSense Media", preset: curve } }] },
+    outputs: [{ id: "a", name: "Arctis", presets: { main: "PSense Game", chat: "Footsteps" } }],
+    removed: [{ id: "b", name: "Speakers", presets: { media: "PSense Media" } }],
+    appPresets: { "game.exe": "PSense Game", "music.exe": "Late night" },
+    library: [],
+  };
+  const after = dropRetired(before);
+  const ch = after.channels;
+  if (ch.main.presetName !== "PSense Game (edited)" || ch.main.preset !== curve) throw new Error(`a channel on PSense keeps its curve, unsaved: ${JSON.stringify(ch.main)}`);
+  if (ch.media.presetName !== "PSense Media (edited)" || ch.chat.presetName !== "Footsteps") throw new Error(`edited and other channels stay: ${JSON.stringify(ch)}`);
+  if (after.held.main[0].preset !== "PSense Game" || after.held.main[0].before.presetName !== "PSense Media (edited)") throw new Error(`held: ${JSON.stringify(after.held)}`);
+  if (JSON.stringify(after.outputs[0].presets) !== '{"chat":"Footsteps"}' || JSON.stringify(after.removed[0].presets) !== "{}") throw new Error(`output rules: ${JSON.stringify([after.outputs, after.removed])}`);
+  if (JSON.stringify(after.appPresets) !== '{"music.exe":"Late night"}') throw new Error(`app rules: ${JSON.stringify(after.appPresets)}`);
+  if (JSON.stringify(dropRetired(after)) !== JSON.stringify(after)) throw new Error("a second load changes nothing");
+  // Their own preset called "PSense Game": nothing about it changes; "PSense Media" is still retired.
+  const own = dropRetired({ ...before, library: [{ name: "PSense Game", preset: curve }] });
+  if (own.channels.main.presetName !== "PSense Game" || own.outputs[0].presets.main !== "PSense Game" || own.appPresets["game.exe"] !== "PSense Game" || own.held.main[0].before.presetName !== "PSense Media (edited)") throw new Error(`their own preset stays: ${JSON.stringify(own)}`);
+  if (BUILTIN.map((n) => n.name).join() !== "Footsteps,Bass boost,Voice clarity,Late night") throw new Error(`built in: ${BUILTIN.map((n) => n.name)}`);
+}
+console.log("retired presets ok");

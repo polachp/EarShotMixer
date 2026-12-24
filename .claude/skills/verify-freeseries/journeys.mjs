@@ -11,7 +11,16 @@ export const app = {
 const playing = ["go /", "click button.link::Add", "click button.link::Add", "click button.button-primary::Start", "see button.status::Playing on"];
 const micOn = [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in FreeSeries Mic"];
 
+// Settings from before issue #18: PSense Game on the channel and in the first output's rule.
+const psenseSeed = `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.channels = { ...s.channels, main: { volume: 1, muted: false, presetName: "PSense Game", preset: { preampDb: -4.5, bands: [{ kind: "peak", fc: 62, gainDb: 4.5, q: 1.41 }] } } }; s.outputs[0].presets = { main: "PSense Game" }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
+
 export const journeys = {
+  // Issue #18: the PSense presets are gone from "Built in"; a channel that had one keeps the curve, unsaved, and its rule goes.
+  "psense-retired": [...playing, `call ${psenseSeed}`, "go /", "see button.status::Playing on", "click button.nav::Everything",
+    "see .preset-trigger-name::PSense Game (edited)", "value input[aria-label=\"Band 1 gain\"] >> +4.5 dB", "click button.preset-trigger", "see button.preset-row::Late night", "gone .popover ul.preset-list:first-of-type button::PSense", "shot psense-picker",
+    "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "click button.preset-trigger", "see button.preset-row::PSense Game (unsaved)", "shot psense-kept", "key Escape",
+    "click button.nav::Mixer", "click .preset-trigger", "see button.preset-row::Late night", "gone .popover ul.preset-list:first-of-type button::PSense", "shot psense-mixer", "key Escape",
+    "click button.nav::Devices", "see button[aria-label^=\"Remove Odyssey\"]", "gone .row small::Loads", "shot psense-devices"],
   start: [...playing, "see section[aria-label=\"Output\"]", "shot start-mixer", "go /", "see button.status::Playing on"],
   preset: [...playing, "click button.nav::Everything", "click button.preset-trigger", "see [role=dialog]", "shot preset-picker",
     "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "shot preset-loaded",

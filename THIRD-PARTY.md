@@ -16,6 +16,5 @@ freeseries is licensed under the GNU Affero General Public License v3.0 (see `LI
 ## Knowledge, not code
 
 - The Arctis Nova Pro Wireless base-station protocol (`src/arctis.rs`) follows what HeadsetControl (GPL-3.0), Dakumodo/Nova_pro_reloaded and hardtekpt/arctis_nova_pro_hid document. No code was copied.
-- The PSense presets come from the zhelper fork of G-Helper by this project's author.
 
 Rust and npm dependencies carry their own licenses; `cargo tree` and `npm ls` list them.

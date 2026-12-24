@@ -9,6 +9,7 @@ Load a preset into a channel, and switch the EQ off for every channel.
 - `eq-off` bypasses every channel and says so in the sidebar.
 - `eq-undo`: Ctrl+Z and the Undo button (journey `undo`). `eq-typing`: values typed into the band table (journey `typing`).
 - `preset-safety`: replacing and deleting a preset say so and can be undone. `preset-own`: saving an edit back, and a long name.
+- `psense-retired`: settings that used the retired PSense presets keep the curve as an unsaved one and lose the rule (issue #18).
 
 ## How to get to it (user POV)
 

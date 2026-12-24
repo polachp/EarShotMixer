@@ -260,7 +260,7 @@ mod tests {
 
     #[test]
     fn loud_drops_the_headroom_cut_and_the_limiter_holds_the_ceiling() {
-        // The PSense-style case: +5.5 dB of bass, a preamp of -5.5 dB to make room for it.
+        // A bass-heavy preset: +5.5 dB of bass, a preamp of -5.5 dB to make room for it.
         let preset = Preset { preamp_db: -5.5, bands: vec![Band { kind: Kind::Peak, fc: 62.0, gain_db: 5.5, q: 1.41 }] };
         let sr = 48000.0;
         let play = |loud: bool, freq: f64, level_db: f64| {

@@ -357,11 +357,34 @@ export function dropBalanceWith<T extends Record<string, any>>(raw: T): Omit<T, 
   return balanceWith === "media" ? { ...rest, balance: 0 } : rest;
 }
 
+/** Built in until issue #18: they were tuned for one headset, and the app is meant to suit any. */
+const RETIRED = ["PSense Game", "PSense Media"];
+
+/**
+ * Settings that use a retired preset, as when a preset of one's own is deleted: a channel keeps its curve
+ * as an unsaved "(edited)" one, and the rules that load it go. A preset of one's own with the same name is
+ * left alone, rules and all. Runs on every load; a second run changes nothing.
+ */
+export function dropRetired<T extends Record<string, any>>(raw: T): T {
+  const gone = RETIRED.filter((name) => !(raw.library ?? []).some((n: NamedPreset) => n.name === name));
+  if (!gone.length) return raw;
+  const unsave = <S extends { presetName: string }>(s: S): S => (gone.includes(s.presetName) ? { ...s, presetName: `${s.presetName} (edited)` } : s);
+  const drop = (outputs: SavedOutput[] | undefined) => outputs && gone.reduce(dropRules, outputs);
+  const out: Record<string, any> = { ...raw };
+  if (raw.channels) out.channels = Object.fromEntries(Object.entries(raw.channels as Record<string, SavedChannel>).map(([key, c]) => [key, unsave(c)]));
+  // `preset` stays: it is compared with the channel's name without "(edited)".
+  if (raw.held) out.held = Object.fromEntries(Object.entries(raw.held as Record<string, Hold[]>).map(([key, stack]) => [key, stack.map((h) => ({ ...h, before: unsave(h.before) }))]));
+  if (raw.outputs) out.outputs = drop(raw.outputs);
+  if (raw.removed) out.removed = drop(raw.removed);
+  if (raw.appPresets) out.appPresets = Object.fromEntries(Object.entries(raw.appPresets as Record<string, string>).filter(([, name]) => !gone.includes(name)));
+  return out as T;
+}
+
 export function localSettings(key = "freeseries"): SettingsStore {
   return {
     load() {
       try {
-        const raw = dropBalanceWith(migrate(JSON.parse(localStorage.getItem(key) ?? "{}")));
+        const raw = dropRetired(dropBalanceWith(migrate(JSON.parse(localStorage.getItem(key) ?? "{}"))));
         const mic = { ...EMPTY.mic, ...migrateMic(raw.mic ?? {}) };
         return clampCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: ownNames(raw.library ?? []) });
       } catch {
