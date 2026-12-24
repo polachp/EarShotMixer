@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { About, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, InfoApi, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
@@ -2425,7 +2425,7 @@ function EffectSlider(p: Slider) {
       aria-valuetext={p.format(sign(p.value))}
       onChange={(e) => p.onChange(sign(from(e.target.valueAsNumber)))}
       onDoubleClick={() => p.onChange(p.reset)}
-      title={`${p.detail ? `${p.detail}. ` : ""}Double-click for ${p.format(sign(p.reset))}`}
+      title={`${p.detail ? `${p.detail}. ` : ""}Double-click to reset (${p.format(sign(p.reset))})`}
     />
   );
 }
@@ -2458,17 +2458,27 @@ function useReduction(read: () => Promise<number>, active: boolean) {
   return reduction;
 }
 
+/** The compressor's numbers at their defaults (on or off doesn't count): Reset has nothing to do. */
+const compressorAtDefaults = (c: Compressor) => COMPRESSOR_SLIDERS.every(({ key }) => c[key] === DEFAULT_COMPRESSOR[key]);
+/** Reset puts the numbers back and leaves the switch alone, so the effect keeps running. */
+const resetCompressor = (c: Compressor): Compressor => ({ ...DEFAULT_COMPRESSOR, on: c.on });
+
 /** A channel's compressor: one strip under its EQ, so the curve keeps the page. */
 function CompressorStrip(p: { settings: Compressor; playing: boolean; reduction(): Promise<number>; onChange(settings: Compressor): void }) {
   const { settings } = p;
   const reduction = useReduction(p.reduction, p.playing && settings.on);
+  const switchId = useId();
   return (
-    <section className="compressor" aria-label="Compressor">
-      <label className="compressor-head">
-        <b>Compressor</b>
-        <small>{!settings.on ? "Quiet sounds come up, loud ones stay down" : p.playing ? `Turning down by ${Math.round(reduction)} dB` : "Works while something plays"}</small>
-        <input type="checkbox" role="switch" className="switch" checked={settings.on} onChange={(e) => p.onChange({ ...settings, on: e.target.checked })} />
-      </label>
+    <section className="compressor" aria-label="Compressor" data-reset-scope>
+      {/* Reset sits outside the label, so a click on it never switches the compressor. */}
+      <div className="compressor-head">
+        <label htmlFor={`${switchId}`}>
+          <b>Compressor</b>
+          <small>{!settings.on ? "Quiet sounds come up, loud ones stay down" : p.playing ? `Turning down by ${Math.round(reduction)} dB` : "Works while something plays"}</small>
+        </label>
+        {settings.on && <ResetButton label="Reset the compressor" disabled={compressorAtDefaults(settings)} onReset={() => p.onChange(resetCompressor(settings))} />}
+        <input id={switchId} type="checkbox" role="switch" className="switch" checked={settings.on} onChange={(e) => p.onChange({ ...settings, on: e.target.checked })} />
+      </div>
       {settings.on && (
         <div className="compressor-sliders">
           {COMPRESSOR_SLIDERS.map(({ key, ...slider }) => (
@@ -2834,7 +2844,7 @@ export function Mic(p: {
                 value={broadcast ? 0 : p.mic.strength}
                 onChange={(e) => p.onMic({ ...p.mic, strength: e.target.valueAsNumber })}
                 onDoubleClick={() => p.onMic({ ...p.mic, strength: 1 })}
-                title="Double-click for all of it"
+                title="Double-click to reset (100 %)"
               />
               <output>{broadcast || p.mic.strength === 0 ? "Off" : `${Math.round(p.mic.strength * 100)} %`}</output>
             </label>
@@ -2853,7 +2863,7 @@ export function Mic(p: {
                 value={p.mic.volumeDb}
                 onChange={(e) => p.onMic({ ...p.mic, volumeDb: e.target.valueAsNumber })}
                 onDoubleClick={() => p.onMic({ ...p.mic, volumeDb: 0 })}
-                title="Double-click for 0 dB"
+                title={`Double-click to reset (${formatDb(0)})`}
               />
               <output>{formatDb(p.mic.volumeDb)}</output>
             </label>
@@ -2897,7 +2907,7 @@ export function Mic(p: {
       </div>
 
       <div className="mic-effects">
-        <section>
+        <section data-reset-scope>
           <h2>Pitch</h2>
           <ul className="group">
             <li>
@@ -2913,8 +2923,13 @@ export function Mic(p: {
               <EffectRow title="Shift" value={pitch.cents} min={-300} max={300} step={5} reset={DEFAULT_PITCH.cents} format={formatCents} onChange={(v) => setPitch({ cents: v })} />
             )}
           </ul>
+          {pitch.on && (
+            <div className="actions actions-tight">
+              <ResetButton label="Reset the pitch" disabled={pitch.cents === DEFAULT_PITCH.cents} onReset={() => setPitch({ cents: DEFAULT_PITCH.cents })} />
+            </div>
+          )}
         </section>
-        <section>
+        <section data-reset-scope>
           <h2>Compressor</h2>
           {settingUp ? (
             <VoiceSetup mic={p.mic} inputLevel={p.inputLevel} outputTap={outputTap} onMic={p.onMic} onClose={() => setSettingUp(false)} />
@@ -2942,6 +2957,7 @@ export function Mic(p: {
             <button className="button" disabled={!running} onClick={() => setSettingUp(true)} title={running ? "Sensitivity, ratio, makeup and mic volume, from four short takes of your voice" : "Switch the mic on first"}>
               Set it up for my voice
             </button>
+            {compressor.on && <ResetButton label="Reset the compressor" disabled={compressorAtDefaults(compressor)} onReset={() => p.onMic({ ...p.mic, compressor: resetCompressor(compressor) })} />}
           </div>
             </>
           )}

@@ -134,6 +134,18 @@ export const journeys = {
     "click .rail-list button::Samsung HW-Q60", "gone .rail-list", "see [aria-label=Outputs] button:focus::+3", "see button.status::Samsung HW-Q60", "see [aria-label=Outputs] button:nth-child(3)[aria-pressed=true][aria-label=\"Samsung HW-Q60\"]",
     "go /", "see [aria-label=Outputs] button[aria-label=\"Samsung HW-Q60\"]:disabled", "click [aria-label=Outputs] button::+3", "see .rail-list button:disabled::AirPods Pro", "shot rail-offline", "key Escape", "gone .rail-list",
     "click [aria-label=Outputs] button::+3", "click .rail-list button::Order and icons", "see h2.toolbar-title::Devices"],
+  // Issue #7: Reset puts a compressor's numbers back, leaves it on and leaves every other channel alone.
+  "reset-channel": ["go /?media&chat", ...playing.slice(1), "click button.nav::Chat", "click .compressor input[role=switch]", "click .compressor-sliders label:nth-child(2) input", "key ArrowRight", "see .compressor-sliders label:nth-child(2) output::3.3:1",
+    "click button.nav::Game", "click .compressor input[role=switch]", "see button[aria-label=\"Reset the compressor\"]:disabled", "shot reset-channel-default",
+    "click .compressor-sliders label:nth-child(5) input", "key ArrowRight", "see .compressor-sliders label:nth-child(5) output::+5.5 dB", "see button[aria-label=\"Reset the compressor\"]:not(:disabled)", "shot reset-channel-changed",
+    "click button[aria-label=\"Reset the compressor\"]", "see .compressor-sliders label:nth-child(5) output::+6.0 dB", "see button[aria-label=\"Reset the compressor\"]:disabled", "see .compressor input[role=switch]:checked", "see .compressor input:focus",
+    "click button.nav::Chat", "see .compressor-sliders label:nth-child(2) output::3.3:1", "go /?media&chat", "click button.nav::Game", "see .compressor-sliders label:nth-child(5) output::+6.0 dB", "click .compressor input[role=switch]", "gone button[aria-label=\"Reset the compressor\"]", "shot reset-channel-off"],
+  "reset-mic": [...micOn, "click .mic-effects section:nth-child(1) input[role=switch]", "click .mic-effects section:nth-child(2) input[role=switch]", "see button[aria-label=\"Reset the pitch\"]:disabled",
+    "click .mic-effects section:nth-child(1) input[type=range]", "key ArrowRight", "see .mic-effects output::+", "click button[aria-label=\"Reset the pitch\"]", "see .mic-effects output::−50 cents", "see button[aria-label=\"Reset the pitch\"]:disabled",
+    "see .mic-effects section:nth-child(1) input[role=switch]:checked", "see .mic-effects section:nth-child(1) input:focus",
+    "click .mic-effects section:nth-child(2) li:nth-child(6) input", "key End", "see .mic-effects section:nth-child(2) li:nth-child(6) output::+10.0 dB", "shot reset-mic-changed",
+    "click button[aria-label=\"Reset the compressor\"]", "see .mic-effects section:nth-child(2) li:nth-child(6) output::+6.0 dB", "see button[aria-label=\"Reset the compressor\"]:disabled", "see .mic-effects section:nth-child(2) input[role=switch]:checked",
+    "see .mic-top output::0.0 dB", "go /", "click button.nav::Mic", "see .mic-effects output::−50 cents", "see .mic-effects section:nth-child(2) li:nth-child(6) output::+6.0 dB"],
   "mic-nocable": ["go /?nocable", "click button.nav::Mic", "see button::Get VB-CABLE", "gone .toolbar-switch", "shot mic-nocable"],
   // Long pages have failed to scroll, and clicks have been swallowed, before.
   log: ["go /", "click button.nav::Settings", "click button.button::View log", "see h2.toolbar-title::Log", "shot log"],

@@ -354,3 +354,9 @@ Sensitivity 0 to 40 dB (threshold -40 to 0 dBFS), Ratio 1:1 to 10:1, Makeup 0 to
 The voice setup: makeup stops at 10 dB and the rest goes on the mic volume as before, so the lift is at most 22 dB (10 + 12, derived). The threshold is clamped to -40 to -6 before it is compared with the allowed lift. When talk gets less lift than it needs, the result now says why: the room's noise (as before), or the range itself, when the voice is simply quiet ("Turn the microphone up in Windows"). The issue's five worked examples are the checks now; normal talk lands about where it did, a very quiet whisper lower (-23 instead of -18.5 dBFS in the first).
 
 Checked: the examples, both reasons, the limits, the correction within 10 and 12 dB, the clamping of old settings, in `npm run check`; the compressor at 10:1 in `cargo test` (-8 dBFS in, -22.4 out at a -24 threshold); the journeys at 1040x700 and 860x600. Not heard: any of it on a real voice.
+
+## Reset for the compressor and the pitch (2026-12-24, issue #7)
+
+A "Reset" button puts the numbers back to `DEFAULT_COMPRESSOR` / `DEFAULT_PITCH`: on the Mic page under Pitch and next to "Set it up for my voice", and in each channel's compressor strip, before the switch and outside its label so a click can't switch it. It leaves the switch, the mic volume, the EQ and the other channels alone, shows only while the effect is on, and is disabled when there is nothing to put back; a click that disables it moves the focus to the panel's first control. One component, `ResetButton`, shared with the balance (#4). Sliders' tooltips read "Double-click to reset (4:1)", also on Mic volume and noise removal.
+
+Checked: journeys for a channel and the mic at 1040x700 and 860x600 (default, changed, Reset, disabled, still on, the other channel untouched, after a reload). Nothing here changes the sound path.
