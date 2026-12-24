@@ -6,6 +6,7 @@ Channels with their own volume and EQ, and apps sorted onto them.
 
 - `mixer-add` adds the Media or the Chat channel, in either order.
 - `mixer-balance` moves the balance (Game and Media against Chat), shows what it turned down on each channel, and Reset brings it back.
+- `reset-channel` (on a channel's page): the compressor's Reset puts its numbers back, leaves it on, and leaves Chat's alone.
 - `mixer-move` moves an app to another channel.
 - `mixer-keep` remembers where the app was.
 
