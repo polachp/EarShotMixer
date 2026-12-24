@@ -201,6 +201,21 @@ export const journeys = {
     "call window.mockVoice(-12)", "click .voice-setup button::Go", "wait 6300",
     "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 4300", "see .voice-setup output::Your voice", "click .voice-setup button::Put back", "gone .voice-setup",
     "see section[aria-label=\"Loudness equalization (compressor)\"] > ul > li:nth-child(3) output::55 %", "see [aria-label=\"Your voice\"] output::0.0 dB"],
+  // Issue #20: Chat's own noise removal, Off by default, between its EQ and its compressor; it belongs to the channel, so a
+  // restart, a preset and EQ off leave it; Game and Media have none; a Chat device not at 48 kHz shows Off and keeps the value.
+  "chat-noise": ["go /?media&chat", ...playing.slice(1), "click button.nav::Chat", "see section[aria-label=\"Remove background noise\"] output::Off", "see .noise-removal + .compressor",
+    "see .noise-removal small::Fans, keys and hum from the others", `call document.body.dataset.noise = String(window.plan.channels.find((c) => c.id === "chat").noiseRemoval)`, "see body[data-noise=\"0\"]", "inview .noise-removal", "shot chat-noise-off",
+    "click .noise-removal input", "key Home", "see .noise-removal output::Off", "key ArrowRight", "key ArrowRight", "key ArrowRight", "key ArrowRight", "key ArrowRight", "see .noise-removal output::25 %", "inview .noise-removal", "shot chat-noise-on", "wait 300",
+    `call document.body.dataset.noise = String(window.plan.channels.find((c) => c.id === "chat").noiseRemoval)`, "see body[data-noise=\"0.25\"]",
+    `call document.body.dataset.games = window.plan.channels.filter((c) => c.id !== "chat").map((c) => c.noiseRemoval).join()`, "see body[data-games=\"0,0\"]",
+    "go /?media&chat", "click button.nav::Chat", "see .noise-removal output::25 %",
+    "click button.preset-trigger", "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "see .noise-removal output::25 %",
+    "click button.preset-trigger", "click button.preset-row::Flat", "see .preset-trigger-name::Flat", "see .noise-removal output::25 %",
+    "click button[role=radio]::EQ off", "see button.status::Playing, EQ off", "see .noise-removal output::25 %", "click button[role=radio]::EQ on",
+    "click button.nav::Game", "see .compressor", "gone .noise-removal", "click button.nav::Media", "see .compressor", "gone .noise-removal",
+    "go /?media&chat44", "click button.nav::Chat", "see .noise-removal input:disabled", "see .noise-removal output::Off", "see .noise-removal small::Needs EarShotMixer Chat at 48 kHz in Windows", "inview .noise-removal", "shot chat-noise-44k",
+    "go /?media&chat", "click button.nav::Chat", "see .noise-removal output::25 %",
+    `call document.querySelector(".noise-removal input").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`, "see .noise-removal output::Off"],
   // Long pages have failed to scroll, and clicks have been swallowed, before.
   log: ["go /", "click button.nav::Settings", "click button.button::View log", "see h2.toolbar-title::Log", "shot log"],
 };

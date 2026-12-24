@@ -8,7 +8,7 @@ import { BUILTIN } from "./builtin";
 import { createAgent } from "./agent";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
-import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepUnsaved, pushUndo } from "./store";
+import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepUnsaved, plannedNoiseRemoval, pushUndo } from "./store";
 import type { NamedPreset, SavedMic, SavedOutput, SettingsStore, UndoStep } from "./store";
 import { levelMatch } from "./eqmath";
 import { BlindTest, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PresetPicker, Settings, Setup, StatusBlock, channelColor } from "./views";
@@ -235,6 +235,7 @@ export default function App(p: {
       volume: gainOf(c.key) * (testing && matchDb ? 10 ** (matchDb[testing.playing] / 20) : 1),
       preset: testing ? testing.presets[testing.playing].preset : (mixer[c.key] ?? DEFAULT_CHANNEL).preset,
       compressor: mixer[c.key]?.compressor ?? DEFAULT_COMPRESSOR,
+      noiseRemoval: plannedNoiseRemoval(c.key, mixer[c.key]),
     };
   });
 
@@ -505,7 +506,7 @@ export default function App(p: {
     state: () => ({
       running: activeId !== undefined,
       bypass,
-      channels: channels.map((c) => ({ key: c.key, label: c.label, ...(mixer[c.key] ?? DEFAULT_CHANNEL) })),
+      channels: channels.map((c) => ({ key: c.key, label: c.label, sampleRate: c.device.sampleRate, ...(mixer[c.key] ?? DEFAULT_CHANNEL) })),
       output: editing ? { name: nameOf(editing.id), correction: editing.correction ?? null, spatial: devices.find((d) => d.id === editing.id)?.spatial ?? null, presets: editing.presets ?? {}, earTest: editing.earTest ?? null } : null,
       device: findVirtualDevice(devices) ? { name: findVirtualDevice(devices)!.name, spatial: findVirtualDevice(devices)!.spatial ?? null } : null,
       headset:
@@ -533,6 +534,7 @@ export default function App(p: {
     saveCurve: (name, preset) => setLibrary((old) => [...old.filter((n) => n.name !== name), { name, preset }]),
     setSound: (key, name, preset) => loadPreset(key, { name, preset }, "before agent", true),
     setCompressor: (key, compressor) => setMixer((old) => ({ ...old, [key]: { ...(old[key] ?? DEFAULT_CHANNEL), compressor } })),
+    setChatNoiseRemoval: (noiseRemoval) => setMixer((old) => ({ ...old, chat: { ...(old.chat ?? DEFAULT_CHANNEL), noiseRemoval } })),
     usePreset: (key, name) => {
       const named = loadable.find((n) => n.name === name);
       if (named) loadPreset(key, named, "before agent");
@@ -878,6 +880,11 @@ export default function App(p: {
                 reduction: () => engine.channelReduction(editingChannel.key),
                 onChange: (compressor) => setMixer({ ...mixer, [editingChannel.key]: { ...sound, compressor } }),
               }}
+              noiseRemoval={
+                editingChannel.key === "chat"
+                  ? { strength: sound.noiseRemoval ?? 0, at48k: editingChannel.device.sampleRate === 48000, onChange: (noiseRemoval) => setMixer({ ...mixer, chat: { ...sound, noiseRemoval } }) }
+                  : undefined
+              }
             />
           ) : (
             <div className="page">

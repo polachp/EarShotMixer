@@ -416,6 +416,8 @@ export function Equalizer(p: {
   onEqOn?(): void;
   /** The channel's own, which runs before this EQ. The mic has its controls elsewhere on its page. */
   compressor?: Parameters<typeof CompressorStrip>[0];
+  /** Chat's noise removal; left out on every other channel. */
+  noiseRemoval?: Parameters<typeof NoiseRemovalRow>[0];
 }) {
   const { preset, onPreset } = p;
   // The engine only taps the audio for the analyser while this page is up.
@@ -607,6 +609,7 @@ export function Equalizer(p: {
           </div>
         </div>
       </div>
+      {p.noiseRemoval && <NoiseRemovalRow {...p.noiseRemoval} />}
       {p.compressor && <CompressorStrip {...p.compressor} />}
       {!empty && <p className="hint eq-help">Drag a point to move a band, scroll over it to change its width, double-click it to remove it. Double-click empty space to add one there. Arrow keys move the point you picked, Delete removes it, Ctrl+Z undoes.</p>}
     </div>
@@ -2631,6 +2634,44 @@ function CompressorStrip(p: { settings: Compressor; playing: boolean; reduction(
           </details>
         </>
       )}
+    </section>
+  );
+}
+
+const NOISE_REMOVAL = "Remove background noise";
+
+/**
+ * Chat's noise removal: RNNoise on the others' voices, before the compressor. A row of its own between the EQ and the
+ * compressor, in the order they sound in (issue #20). RNNoise runs at 48 kHz only; at another rate it reads Off and the
+ * saved strength waits.
+ */
+function NoiseRemovalRow(p: { strength: number; at48k: boolean; onChange(strength: number): void }) {
+  const id = useId();
+  const strength = p.at48k ? p.strength : 0;
+  const caption = p.at48k ? "Fans, keys and hum from the others. Can also dull music and stream sound" : "Needs EarShotMixer Chat at 48 kHz in Windows";
+  const value = strength === 0 ? "Off" : `${Math.round(strength * 100)} %`;
+  return (
+    <section className="noise-removal" aria-label={NOISE_REMOVAL}>
+      <label htmlFor={id}>
+        <b>{NOISE_REMOVAL}</b>
+      </label>
+      <label htmlFor={id} className="noise-removal-caption" title={caption}>
+        <small>{caption}</small>
+      </label>
+      <input
+        id={id}
+        type="range"
+        min={0}
+        max={1}
+        step={0.05}
+        disabled={!p.at48k}
+        value={strength}
+        aria-valuetext={value}
+        onChange={(e) => p.onChange(e.target.valueAsNumber)}
+        onDoubleClick={() => p.onChange(0)}
+        title="Double-click to reset (Off)"
+      />
+      <output htmlFor={id}>{value}</output>
     </section>
   );
 }

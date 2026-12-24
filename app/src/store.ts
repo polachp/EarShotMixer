@@ -58,6 +58,8 @@ export interface SavedChannel {
   preset: Preset;
   /** Missing: never touched, so off. Belongs to the channel: loading a preset leaves it alone. */
   compressor?: Compressor;
+  /** Chat only: RNNoise on the others' voices, 0 to 1. Missing: off. Belongs to the channel like the compressor. */
+  noiseRemoval?: number;
   /** An agent set this curve and nobody has saved it. */
   agent?: true;
 }
@@ -95,6 +97,9 @@ export function loadCompressors<T extends { mic: { compressor: Compressor }; cha
   const channels = Object.fromEntries(Object.entries(saved.channels).map(([key, c]) => [key, c.compressor ? { ...c, compressor: loadCompressor(c.compressor) } : c]));
   return { ...saved, mic: { ...saved.mic, compressor: loadCompressor(saved.mic.compressor) }, channels };
 }
+/** The noise removal a channel's plan carries: Chat's saved strength, missing (settings from before issue #20) is off; every other channel none. */
+export const plannedNoiseRemoval = (key: string, c: SavedChannel | undefined) => (key === "chat" ? (c?.noiseRemoval ?? 0) : 0);
+
 export const DEFAULT_CHANNEL: SavedChannel = { volume: 1, muted: false, presetName: "Flat", preset: FLAT };
 
 export interface Saved {
@@ -265,7 +270,7 @@ export function followOutput(channels: Record<string, SavedChannel>, rules: Reco
     if (!preset || baseName(sound.presetName) === name) continue;
     library = keepUnsaved(library, sound, "before switching output");
     if (under) holds[key] = [{ ...stack[0], before: { presetName: name, preset } }, ...stack.slice(1)];
-    else next[key] = { volume: channel.volume, muted: channel.muted, presetName: name, preset };
+    else next[key] = { ...channel, agent: undefined, presetName: name, preset }; // the compressor and noise removal stay
     changed = true;
   }
   return changed ? { channels: next, library, held: holds } : null;
@@ -300,7 +305,7 @@ export function followApps(
     let channel = channels[key] ?? DEFAULT_CHANNEL;
     const load = (sound: Hold["before"], why: string) => {
       library = keepUnsaved(library, channel, why);
-      channel = { volume: channel.volume, muted: channel.muted, ...sound };
+      channel = { ...channel, agent: undefined, ...sound }; // the compressor and noise removal stay
     };
     const here = open.filter((app) => channelOf(app) === key);
     const stack = [...(held[key] ?? [])];

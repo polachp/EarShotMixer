@@ -12,8 +12,9 @@ export interface Preset { preampDb: number; bands: Band[] }
 export interface Device { id: string; name: string; channels: number; sampleRate: number; spatial?: boolean }
 /** The virtual device apps play into, and the real outputs in order of preference, each with its own EQ. */
 export interface Plan {
-  /** One per virtual device apps play into, each with its own volume (0 to 1, linear) and EQ. Mixed together. */
-  channels: { id: string; from: string; volume: number; preset: Preset; compressor: Compressor }[];
+  /** One per virtual device apps play into, each with its own volume (0 to 1, linear) and EQ. Mixed together.
+   *  `noiseRemoval`: RNNoise strength 0 to 1 before the compressor; the engine applies it on "chat" at 48 kHz only. */
+  channels: { id: string; from: string; volume: number; preset: Preset; compressor: Compressor; noiseRemoval: number }[];
   outputs: { id: string; preset: Preset }[];
 }
 export type Status = { state: "stopped" } | { state: "running"; output: string } | { state: "reconnecting"; error: string };
@@ -352,7 +353,7 @@ export async function tauriWindow(): Promise<WindowApi> {
 }
 
 // Browser preview state. `?fresh` previews a PC where nothing is set up yet.
-const preview = { installed: !location.search.includes("fresh"), isDefault: !location.search.includes("fresh"), media: location.search.includes("media"), chat: location.search.includes("chat") };
+const preview = { installed: !location.search.includes("fresh"), isDefault: !location.search.includes("fresh"), media: location.search.includes("media"), chat: location.search.includes("chat"), chat44: location.search.includes("chat44") };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const mockSetup = (): SetupApi => ({
@@ -379,7 +380,7 @@ export function mockEngine(): EngineApi {
     listOutputs: async () => [
       ...(preview.installed ? [{ id: "wasapi:fx", name: "EarShotMixer (FxSound Audio Enhancer)", channels: 2, sampleRate: 48000, spatial: true }] : []),
       ...(preview.installed && preview.media ? [{ id: "wasapi:fx2", name: "EarShotMixer Media (2- FxSound Audio Enhancer)", channels: 2, sampleRate: 48000 }] : []),
-      ...(preview.installed && preview.chat ? [{ id: "wasapi:fx3", name: "EarShotMixer Chat (3- FxSound Audio Enhancer)", channels: 2, sampleRate: 48000 }] : []),
+      ...(preview.installed && preview.chat ? [{ id: "wasapi:fx3", name: "EarShotMixer Chat (3- FxSound Audio Enhancer)", channels: 2, sampleRate: preview.chat44 ? 44100 : 48000 }] : []),
       { id: "wasapi:hdmi", name: "Odyssey G65B (NVIDIA High Definition Audio)", channels: 2, sampleRate: 48000, spatial: true },
       { id: "wasapi:rtk", name: "Speakers (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
       { id: "wasapi:arctis", name: "Headphones (Arctis Nova Pro Wireless)", channels: 2, sampleRate: 48000 },
@@ -393,7 +394,10 @@ export function mockEngine(): EngineApi {
       ...(location.search.includes("nocable") ? [] : [{ id: "wasapi:cable", name: "EarShotMixer Mic Feed - do not pick (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 }]),
     ],
     snapshot: async () => state,
-    setPlan: async (plan) => void (state = { ...state, status: plan?.outputs.length ? { state: "running", output: plan.outputs[0].id } : { state: "stopped" } }),
+    setPlan: async (plan) => {
+      (window as any).plan = plan; // what the engine would get, for the journeys
+      state = { ...state, status: plan?.outputs.length ? { state: "running", output: plan.outputs[0].id } : { state: "stopped" } };
+    },
     setPreset: async () => {},
     setBypass: async (bypass) => void (state = { ...state, bypass }),
     setLoud: async () => {},
