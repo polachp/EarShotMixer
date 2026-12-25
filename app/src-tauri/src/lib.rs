@@ -715,7 +715,7 @@ fn tray_items<M: Manager<tauri::Wry>>(app: &M, items: &[TrayItem]) -> tauri::Res
 fn tray_menu<M: Manager<tauri::Wry>>(app: &M, items: &[TrayItem]) -> tauri::Result<Menu<tauri::Wry>> {
     let mut all = tray_items(app, items)?;
     all.push(Box::new(PredefinedMenuItem::separator(app)?));
-    all.push(Box::new(MenuItem::with_id(app, "quit", "Quit (stops audio processing)", true, None::<&str>)?));
+    all.push(Box::new(MenuItem::with_id(app, "quit", "Quit EarShotMixer (the mic stops too)", true, None::<&str>)?));
     Menu::with_items(app, &all.iter().map(|i| i.as_ref()).collect::<Vec<_>>())
 }
 

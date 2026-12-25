@@ -3167,11 +3167,8 @@ li.row > .row-title:has(> small) {
   background: var(--ink);
 }
 
-/* Quick controls: the flyout over the tray icon and, as `.quick-mini`, the desktop widget (Quick.tsx). Each is a
-   window of exactly this size. Icons only; the device in use looks as its row does in Devices and Mic. */
+/* Quick controls: the flyout over the tray icon and the desktop widget (Quick.tsx), each a window of exactly this size. Icons only; the device in use looks as its row does in Devices and Mic. */
 .quick {
-  --tile: 40px;
-  --tile-icon: 20px;
   width: max-content;
   border: 1px solid var(--line-2);
   border-radius: 8px; /* what Windows 11 cuts the window to */
@@ -3197,25 +3194,21 @@ li.row > .row-title:has(> small) {
   color: var(--dim);
 }
 
-.quick-label .device-icon {
-  display: none;
-}
-
 .quick-tiles {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  max-width: calc(4 * var(--tile) + 12px);
-  min-height: var(--tile);
+  max-width: 172px; /* four in a row */
+  min-height: 40px;
 }
 
 .quick-tile {
   position: relative;
   display: grid;
   place-items: center;
-  width: var(--tile);
-  height: var(--tile);
+  width: 40px;
+  height: 40px;
   border: 1px solid var(--line-2);
   border-radius: 6px;
   background: var(--raise);
@@ -3224,8 +3217,8 @@ li.row > .row-title:has(> small) {
 }
 
 .quick-tile .device-icon {
-  width: var(--tile-icon);
-  height: var(--tile-icon);
+  width: 20px;
+  height: 20px;
 }
 
 .quick-tile:hover:not(:disabled, [aria-pressed="true"]) {
@@ -3289,75 +3282,4 @@ li.row > .row-title:has(> small) {
 .quick img {
   width: 18px;
   height: 18px;
-}
-
-/* The desktop widget: as small as it can be hit. */
-.quick-mini {
-  --tile: 28px;
-  --tile-icon: 16px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-}
-
-.quick-mini .quick-rows {
-  gap: 3px;
-  padding: 0;
-}
-
-.quick-mini .quick-row {
-  gap: 3px;
-}
-
-.quick-mini .quick-tiles {
-  flex-wrap: nowrap;
-  gap: 3px;
-  max-width: none;
-}
-
-/* No room for the tick: the bar and a full border say it. */
-.quick-mini .quick-tile[aria-pressed="true"] {
-  border-color: var(--green);
-}
-
-.quick-mini .quick-tile[aria-pressed="true"]::after {
-  content: none;
-}
-
-.quick-mini .quick-tile.is-fault::after {
-  top: 0;
-  right: 1px;
-}
-
-.quick-mini .quick-label {
-  width: 12px;
-}
-
-.quick-mini .quick-label span {
-  display: none;
-}
-
-.quick-mini .quick-label .device-icon {
-  display: block;
-  width: 12px;
-  height: 12px;
-  color: var(--faint);
-}
-
-.quick-app {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-}
-
-.quick-app:hover {
-  background: var(--raise);
-}
-
-.quick-mini .quick-app img {
-  width: 22px;
-  height: 22px;
 }

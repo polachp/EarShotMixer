@@ -22,8 +22,9 @@ export interface TrayState {
 export function trayMenu(s: TrayState): TrayItem[] {
   const items: TrayItem[] = [];
   if (s.sounds.length) items.push({ id: "sounds", label: "Game preset", items: s.sounds.map((n) => ({ id: `sound:${n}`, label: n, checked: n === s.sound.replace(/ \(edited\)$/, "") })) });
-  items.push({ id: "bypass", label: "EQ on", checked: !s.bypass });
-  items.push({ id: "running", label: "Audio processing", checked: s.running });
+  items.push({ id: "bypass", label: "EQ and headphone correction (all channels)", checked: !s.bypass });
+  // The same as Stop and Start in Devices: the engine stops, Windows plays by itself, the mic goes on.
+  items.push({ id: "running", label: "Sound through EarShotMixer (off: straight to your output)", checked: s.running });
   return items;
 }
 

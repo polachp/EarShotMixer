@@ -1407,7 +1407,7 @@ export function Devices(p: {
           </ul>
           <p className="hint hint-below">
             Everything plays into this device and EarShotMixer passes it on to what you listen on. Turn spatial sound on for it if you use Atmos or DTS.
-            Stop, or Quit in the tray, gives Windows back the output it had before.
+            Stop or Quit gives Windows back the output it had before.
             {extras.length > 0 && ` ${extras.join(" and ")} ${extras.length === 1 ? "is a channel" : "are channels"} for the Mixer, not a default to pick.`}
           </p>
         </>
@@ -1710,7 +1710,7 @@ export function Settings(p: {
         </li>
       </ul>
       <p className="hint hint-below">
-        Your outputs and microphones as small icons on the desktop, below your other windows. Point at one for its name. Drag it by the dots; each monitor remembers its place.
+        The quick controls on the desktop, below your other windows: your outputs and microphones as icons. Point at one for its name. Drag it by any free spot; each monitor remembers its place.
       </p>
 
       <h2>AI agents</h2>
@@ -1762,7 +1762,7 @@ export function Settings(p: {
       <h2>Closing the window</h2>
       <p className="hint">
         Closing EarShotMixer hides it in the tray next to the clock and your audio keeps running. Right-click the tray icon for the quick controls: your
-        outputs and microphones as icons, with the Game preset, the EQ and Quit under More. Quit stops EarShotMixer completely.
+        outputs and microphones as icons, with the Game preset, the EQ and Quit under More. Quit ends EarShotMixer: sound goes straight to your output and EarShotMixer Mic falls silent.
       </p>
 
       <h2>Log</h2>

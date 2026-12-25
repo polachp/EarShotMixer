@@ -301,8 +301,8 @@ console.log("agent ok");
 const tray = trayMenu({ sounds: ["Flat", "Footsteps"], sound: "Footsteps (edited)", bypass: false, running: true });
 if (trayPick("output:wasapi:{a}").join("|") !== "output|wasapi:{a}") throw new Error("device id round trip");
 if (!tray.find((i) => i.id === "sounds")!.items![1].checked) throw new Error("an edited preset ticks the one it came from");
-if (!tray.find((i) => i.id === "bypass")!.checked) throw new Error("EQ on is ticked while not bypassed");
-if (!tray.find((i) => i.id === "running")!.checked) throw new Error("Audio processing is ticked while it runs");
+if (!tray.find((i) => i.id === "bypass")!.checked) throw new Error("the EQ is ticked while not bypassed");
+if (!tray.find((i) => i.id === "running")!.checked) throw new Error("sound through EarShotMixer is ticked while it runs");
 console.log("tray ok");
 
 // The quick controls: the device in use by name, and a missing one ahead of it said.

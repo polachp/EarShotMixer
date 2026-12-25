@@ -9,9 +9,8 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Monitor, 
 
 pub const FLYOUT: &str = "flyout";
 pub const WIDGET: &str = "widget";
-/// Logical sizes until the page has measured itself (`fit_quick`).
-const FLYOUT_SIZE: (f64, f64) = (150.0, 148.0);
-const WIDGET_SIZE: (f64, f64) = (120.0, 67.0);
+/// Logical size until the page has measured itself (`fit_quick`).
+const SIZE: (f64, f64) = (156.0, 149.0);
 const MARGIN: f64 = 12.0;
 
 /// Where the widget was left on one monitor: from the monitor's corner, in pixels at 100 % scaling.
@@ -25,12 +24,11 @@ pub struct Place {
 /// Not from the main thread: building a webview there deadlocks on Windows.
 fn build(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
     let flyout = label == FLYOUT;
-    let (width, height) = if flyout { FLYOUT_SIZE } else { WIDGET_SIZE };
     // WebView2 refuses a window whose browser arguments differ from the main window's.
     let args = app.config().app.windows.first().and_then(|w| w.additional_browser_args.clone()).unwrap_or_default();
     WebviewWindowBuilder::new(app, label, WebviewUrl::App(format!("index.html?{label}").into()))
         .title("EarShotMixer quick controls")
-        .inner_size(width, height)
+        .inner_size(SIZE.0, SIZE.1)
         .decorations(false)
         .resizable(false)
         .maximizable(false)
