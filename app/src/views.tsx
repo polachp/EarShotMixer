@@ -2293,15 +2293,15 @@ type Strip = { key: string; label: string; deviceId: string; device: string } & 
 const resetTip = (to: string, detail?: string) => `${detail ? `${detail}. ` : ""}Double-click to reset (${to})`;
 
 /**
- * Puts several sliders back the way they ship; a single one has only its double-click. Disabled when it already is; it stays in place so nothing moves.
- * A click that disables it hands the focus to the first field of the panel around it (`data-reset-scope`), so it isn't lost.
+ * Puts several sliders back the way they ship; a single one has only its double-click. Render it only while one of them is changed.
+ * A click takes it away, so it hands the focus to the first field of the panel around it (`data-reset-scope`).
  */
-export function ResetButton(p: { label: string; disabled: boolean; onReset(): void }) {
+export function ResetButton(p: { label: string; onReset(): void }) {
   return (
     <button
-      className="button button-reset"
+      className="link link-reset"
       aria-label={p.label}
-      disabled={p.disabled}
+      title="Reset to default"
       onClick={(e) => {
         const scope = e.currentTarget.closest("[data-reset-scope]");
         p.onReset();
@@ -3010,7 +3010,7 @@ function EffectStrip(p: {
         <label htmlFor={switchId} className="effect-state" title={p.state}>
           <small>{p.state}</small>
         </label>
-        {p.onSwitch && p.on && <ResetButton label={p.resetLabel} disabled={p.atDefaults} onReset={p.onReset} />}
+        {p.onSwitch && p.on && !p.atDefaults && <ResetButton label={p.resetLabel} onReset={p.onReset} />}
         {p.onSwitch && <input id={switchId} type="checkbox" role="switch" className="switch" checked={p.on} onChange={(e) => p.onSwitch!(e.target.checked)} />}
       </div>
       {p.children}
@@ -3139,7 +3139,7 @@ function useReduction(read: () => Promise<number>, active: boolean) {
   return reduction;
 }
 
-/** The compressor's numbers at their defaults (on or off doesn't count): Reset has nothing to do. */
+/** The compressor's numbers at their defaults (on or off doesn't count): no Reset. */
 const compressorAtDefaults = (c: Compressor) => COMPRESSOR_SLIDERS.every(({ key }) => c[key] === DEFAULT_COMPRESSOR[key]);
 /** Reset puts the numbers back and leaves the switch alone, so the effect keeps running. */
 const resetCompressor = (c: Compressor): Compressor => ({ ...DEFAULT_COMPRESSOR, on: c.on });
