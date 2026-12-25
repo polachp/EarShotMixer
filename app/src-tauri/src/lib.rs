@@ -151,10 +151,10 @@ fn channel_spectrum(app: State<App>, channel: String, after_eq: bool, bands: usi
     app.engine.dsp.channel_spectrum(&channel, after_eq, bands.clamp(8, 256))
 }
 
-/// Parses AutoEq / Equalizer APO `ParametricEQ.txt` text into a preset for the editor.
+/// Parses AutoEq / Equalizer APO `ParametricEQ.txt` text into a preset for the editor, with the filters it had to skip.
 #[tauri::command]
-fn parse_preset(text: String) -> Preset {
-    freeseries::eq::parse(&text)
+fn parse_preset(text: String) -> freeseries::eq::Import {
+    freeseries::eq::import(&text)
 }
 
 /// The output Windows plays to by default, so setup can tell when the virtual device has taken over.

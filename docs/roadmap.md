@@ -532,3 +532,9 @@ A headset's icon has a 2 px bar under it, as long as its battery is full: in the
 A headset that is off and still the one in use, because switching is off or there is nothing else, was green on its mic (Windows keeps that open), and its output said "Reconnecting" or a red "No sound". Both now say "Headset off" and nothing about them is green: sidebar, Devices, Mic, flyout and widget. Audio that was stopped by hand still says so.
 
 Checked on the mock backend: `battery-bar` and `headset-off-selected` at 1040x700 and 860x600, and all journeys. The README screenshots are re-shot. **Not checked:** the installed app with a real headset, the real flyout and widget windows, a real charger, a screen reader, and display scaling other than 100 %.
+
+## An import says which filters it left out (2026-12-25, issue #52)
+
+Importing an Equalizer APO file dropped filters EarShotMixer has no type for (high-pass, notch and so on) without a word. The supported ones are still imported, and the preset menu now stays open with a notice: how many were left out and of which type. A peak or shelf without a readable frequency or gain counts too, as "incomplete". Filters that are OFF and Room EQ Wizard's empty "ON None" slots don't. Lines written `Filter:` without a number, which the engine's parser ignored, are read now. No filter type was added.
+
+Checked: the parser in `cargo test`, the words in `npm run check`, and the `preset-import` journey on the mock backend, on the channel's page and in the Mixer. **Not checked:** the installed app with a real file picker, and a screen reader. Other Equalizer APO commands in a file (`GraphicEQ:`, `Include:`, `Channel:`) are still ignored without a notice, and so are filters an AutoEq correction might hold that EarShotMixer can't use.

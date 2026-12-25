@@ -11,6 +11,7 @@ Load a preset into a channel, and switch the EQ off for every channel.
 - `eq-graph` (issue #23): the graph alone does everything with Advanced shut: add, drag, width by wheel, type and Remove by right-click, Undo; the table opened afterwards holds the same values (`eq-graph-only`, `mic-eq-graph-only`). The right-click menu by mouse and by keyboard only (`graph-menu`, `graph-menu-keys`, `graph-menu-mic`). The wheel over a point leaves the page where it is, off a point it scrolls it (`graph-wheel-mic`).
 - `eq-footer`: Advanced closed with "Preamp …" beside it, the "i", no second Undo in the table, "Lower preamp" working while closed (`eq-footer`, `mic-eq-footer`). Ten bands: the point picked before opening is the column in view (`eq-ten`, `mic-eq-ten`).
 - `preset-safety`: replacing and deleting a preset say so and can be undone. `preset-own`: saving an edit back, and a long name.
+- `preset-import` (issue #52): a file with filters EarShotMixer has no type for is imported without them, and the menu stays open and says how many and which. A file it takes whole closes the menu.
 - `psense-retired`: settings that used the retired PSense presets keep the curve as an unsaved one and lose the rule (issue #18).
 
 ## How to get to it (user POV)

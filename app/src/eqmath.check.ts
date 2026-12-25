@@ -1,5 +1,5 @@
 // Runnable check that the drawn curve matches the engine's filters: `npm run check`.
-import { bandGainDb, combine, formatPreset, levelMatch, loudnessDb, totalGainDb, parseValue } from "./eqmath.ts";
+import { bandGainDb, combine, formatPreset, levelMatch, loudnessDb, skippedText, totalGainDb, parseValue } from "./eqmath.ts";
 import { FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepPlace, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
 import { quickRow, trayPick } from "./tray.ts";
 import { hotkeysWith, shortcutOf } from "./hotkeys.ts";
@@ -24,6 +24,11 @@ if (both.preampDb !== -10.5 || both.bands.length !== 2) throw new Error(`layers 
 if (combine(undefined, sound) !== sound) throw new Error("no correction means the sound preset as it is");
 const text = formatPreset(both);
 if (text !== "Preamp: -10.5 dB\nFilter 1: ON PK Fc 4875 Hz Gain 6.6 dB Q 1.76\nFilter 2: ON LSC Fc 110 Hz Gain -4.0 dB Q 0.71\n") throw new Error(`unexpected export:\n${text}`);
+
+// Issue #52: an import says how many filters it left out, and of which type.
+if (skippedText("Mine", []) !== null) throw new Error("nothing skipped, nothing to say");
+const skipped = skippedText("Mine", ["HP", "NO", "HPQ", "XY"]);
+if (skipped !== "Imported “Mine” without 4 filters EarShotMixer can't use: 2 high-pass, 1 notch, 1 XY. It will sound different from the file.") throw new Error(`skipped filters: ${skipped}`);
 // Loudness for a blind A/B: pink noise through the curve, K-weighted. A preamp moves it one for one,
 // a boost where the ear is sensitive counts more than the same boost in the sub-bass, and Loud drops a negative preamp.
 near(loudnessDb({ preampDb: 0, bands: [] }), 0, "flat is 0");
