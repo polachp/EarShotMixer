@@ -426,6 +426,8 @@ export function Equalizer(p: {
   loud?: boolean;
   onLoud?(): void;
   onEqOn?(): void;
+  /** The mic's: Mic volume is the gain right before the bands, so it stands in for the preamp, also in the notice about the loudest point. */
+  volume?: { db: number; onChange(db: number): void };
   /** The channel's own, which runs before this EQ. The mic has its controls elsewhere on its page. */
   compressor?: Parameters<typeof CompressorStrip>[0];
   /** Chat's noise removal; left out on every other channel. */
@@ -470,6 +472,7 @@ export function Equalizer(p: {
     const all = combine(p.correction, preset);
     return Math.max(...PEAK_FREQS.map((hz) => totalGainDb(all, hz)));
   }, [preset, p.correction]);
+  const volumeForPeak = Math.max(-12, Math.round(-peak * 10) / 10);
 
   // With more bands than fit, the one picked on the graph comes into view. Sideways only: the page stays put.
   const columns = useRef<HTMLDivElement>(null);
@@ -598,10 +601,10 @@ export function Equalizer(p: {
                 Add band
               </button>
               </div>
-              <div className="bands-preamp">
+              {!p.volume && <div className="bands-preamp">
                 <span className="cap" title="Turns everything down (or up) before the bands">Preamp</span>
                 <NumberCell label="Preamp" title="Turns everything down (or up) before the bands" value={preset.preampDb} min={-DB_RANGE} max={DB_RANGE} step={0.1} format={formatDb} onChange={(preampDb) => onPreset({ ...preset, preampDb })} />
-              </div>
+              </div>}
             </div>
           </div>
         </details>
@@ -648,6 +651,18 @@ export function Equalizer(p: {
             </button>
             .
           </p>
+        ) : p.volume ? (
+          // Only for the bands' boosts: a quiet mic turned up on its own is no reason to warn.
+          peak > 0.05 && peak + p.volume.db > 0.05 && (
+            <p className="notice">
+              Loudest point is {formatDb(peak + p.volume.db)} above full scale. The limiter catches it, but loud passages will sound squashed.
+              {p.volume.db > -12 && (
+                <button className="link" onClick={() => p.volume!.onChange(volumeForPeak)}>
+                  Lower Mic volume to {formatMicVolume(volumeForPeak)}
+                </button>
+              )}
+            </p>
+          )
         ) : peak > 0.05 && (
           <p className="notice">
             Loudest point is {formatDb(peak)} above full scale. The limiter catches it, but loud passages will sound squashed.
@@ -2877,7 +2892,9 @@ export function Plugins(p: {
   );
 }
 
-const formatCents = (v: number) => (v === 0 ? "Off" : `${v > 0 ? "+" : "−"}${Math.abs(v)} cents`);
+/** The mic's two sliders with a middle say the direction in words, not with a sign. */
+const formatCents = (v: number) => (v === 0 ? "Normal" : `${Math.abs(v)} ${v > 0 ? "higher" : "lower"}`);
+const formatMicVolume = (db: number) => (db === 0 ? "Normal" : `${Math.abs(db)} dB ${db > 0 ? "louder" : "quieter"}`);
 
 type CompressorNumber = Exclude<keyof Compressor, "on">;
 /** `text`: what the value reads, when it isn't `format(value)`. */
@@ -2937,6 +2954,7 @@ function EffectSlider(p: Slider & { id?: string; disabled?: boolean }) {
     <input
       id={p.id}
       type="range"
+      className={p.min === -p.max ? "has-middle" : undefined}
       disabled={p.disabled}
       min={to(p.min)}
       max={to(p.max)}
@@ -2996,8 +3014,8 @@ function EffectStrip(p: {
   );
 }
 
-/** An effect that is one slider, without a switch: one row. */
-function SliderStrip(p: Slider & { caption: string; disabled?: boolean }) {
+/** An effect that is one slider: one row. With `onSwitch` it ends in a switch; off keeps the slider where it was. */
+function SliderStrip({ on = true, onSwitch, ...p }: Slider & { caption: string; disabled?: boolean; on?: boolean; onSwitch?(on: boolean): void }) {
   const id = useId();
   return (
     <section className="effect-row" aria-label={p.title}>
@@ -3007,8 +3025,9 @@ function SliderStrip(p: Slider & { caption: string; disabled?: boolean }) {
       <label htmlFor={id} className="effect-row-caption" title={p.caption}>
         <small>{p.caption}</small>
       </label>
-      <EffectSlider {...p} id={id} />
-      <output htmlFor={id}>{shown(p)}</output>
+      <EffectSlider {...p} id={id} disabled={p.disabled || !on} />
+      <output htmlFor={id}>{on ? shown(p) : "Off"}</output>
+      {onSwitch && <input type="checkbox" role="switch" className="switch" aria-label={`${p.title} on`} checked={on} disabled={p.disabled} onChange={(e) => onSwitch(e.target.checked)} />}
     </section>
   );
 }
@@ -3246,7 +3265,7 @@ function VoiceSetup(p: {
     const level = voiceLevel(samples, l.quiet!);
     if (level === null)
       return notHeard(
-        take === "whisper" && latest.current.mic.strength > 0
+        take === "whisper" && latest.current.mic.denoise
           ? "Noise removal can take a whisper for noise: turn Remove background noise down a little, then try again."
           : "Try again, a little closer to the microphone.",
       );
@@ -3305,7 +3324,7 @@ function VoiceSetup(p: {
     const rows: [string, string][] = [
       [SOFTEN_TITLE, "Your voice"],
       ["Boost", formatDb(result.makeupDb)],
-      ["Mic volume", formatDb(result.volumeDb)],
+      ["Mic volume", formatMicVolume(result.volumeDb)],
     ];
     return (
       <section ref={box} className="voice-setup" aria-label="Tune to my voice" aria-live="polite">
@@ -3553,36 +3572,24 @@ export function Mic(p: {
         )}
       </p>
 
-      <Equalizer preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} morphKey="mic" spectrum={p.spectrum} onAnalysing={p.onAnalysing} onUndo={p.onUndoEq} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
+      <Equalizer volume={{ db: p.mic.volumeDb, onChange: (volumeDb) => p.onMic({ ...p.mic, volumeDb }) }} preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} morphKey="mic" spectrum={p.spectrum} onAnalysing={p.onAnalysing} onUndo={p.onUndoEq} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
 
+      <SliderStrip title="Mic volume" caption="Use this, not Windows' slider" value={p.mic.volumeDb} min={-12} max={12} step={0.5} reset={0} format={formatMicVolume} onChange={(volumeDb) => p.onMic({ ...p.mic, volumeDb })} />
       <SliderStrip
         title={NOISE_REMOVAL}
-        caption={broadcast ? "NVIDIA Broadcast already does this" : "Fans, keys and room hum, gone between words"}
+        caption={broadcast ? "NVIDIA Broadcast already does this" : "Fans, keys and room hum"}
         disabled={broadcast}
-        value={broadcast ? 0 : p.mic.strength}
-        min={0}
+        on={!broadcast && p.mic.denoise}
+        onSwitch={(denoise) => p.onMic({ ...p.mic, denoise })}
+        value={p.mic.strength}
+        min={0.05} // nothing removed is the switch
         max={1}
         step={0.05}
         reset={1}
         format={formatStrength}
         onChange={(strength) => p.onMic({ ...p.mic, strength })}
       />
-      <SliderStrip title="Mic volume" caption="Use this, not Windows' slider" value={p.mic.volumeDb} min={-12} max={12} step={0.5} reset={0} format={formatDb} onChange={(volumeDb) => p.onMic({ ...p.mic, volumeDb })} />
-      <EffectStrip
-        title="Pitch"
-        state="Lower also sounds bigger. Adds about 10 ms"
-        on={pitch.on}
-        onSwitch={(on) => setPitch({ on })}
-        resetLabel="Reset the pitch"
-        atDefaults={pitch.cents === DEFAULT_PITCH.cents}
-        onReset={() => setPitch({ cents: DEFAULT_PITCH.cents })}
-      >
-        {pitch.on && (
-          <div className="effect-sliders effect-sliders-one">
-            <SliderCell title="Shift" value={pitch.cents} min={-300} max={300} step={5} reset={DEFAULT_PITCH.cents} format={formatCents} onChange={(cents) => setPitch({ cents })} />
-          </div>
-        )}
-      </EffectStrip>
+      <SliderStrip title="Pitch" caption="Lower also sounds bigger. Adds about 10 ms" detail="In cents, hundredths of a semitone" on={pitch.on} onSwitch={(on) => setPitch({ on })} value={pitch.cents} min={-300} max={300} step={5} reset={DEFAULT_PITCH.cents} format={formatCents} onChange={(cents) => setPitch({ cents })} />
       <CompressorStrip
         settings={compressor}
         playing={running}

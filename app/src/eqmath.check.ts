@@ -184,7 +184,7 @@ let earOpened = false;
 const setup = { loud: false, saves: true };
 let chat: Record<string, unknown> | null = null; // the Chat channel, once a check adds it
 const chatSet: number[] = [];
-let mic = { strength: 1, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: { preampDb: 0, bands: [] } as ReturnType<typeof toPreset> };
+let mic = { strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: { preampDb: 0, bands: [] } as ReturnType<typeof toPreset> };
 const host = {
   state: () => ({ running: true, bypass: false, ...setup, headsets: [{ name: "G535", status: "Off" }], channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }, ...(chat ? [chat] : [])], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] } }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" }, battery: "72 %" }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null }),
   preset: (name: string) => (name === "Footsteps" ? { preampDb: -3, bands: [{ kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }] } : null),
@@ -230,15 +230,15 @@ const missing = await rpc("tools/call", { name: "use_preset", arguments: { chann
 if (!missing.result.isError || !missing.result.content[0].text.includes("Footsteps")) throw new Error("a missing preset names the ones there are");
 if ((await agent("{")) === null || JSON.parse((await agent("{"))!).error.code !== -32700) throw new Error("parse error");
 
-// The mic tools: get_mic reads the host, set_mic applies the strength and a preamp-corrected EQ, listen_mic averages and sums.
+// The mic tools: get_mic reads the host, set_mic applies the strength, the volume and an EQ without a preamp, listen_mic averages and sums.
 const tool = async (name: string, args: object) => {
   const reply = (await rpc("tools/call", { name, arguments: args })).result;
   return reply.isError ? { error: reply.content[0].text } : JSON.parse(reply.content[0].text);
 };
 if (!(await tool("get_mic", {})).virtual_microphone.startsWith("running")) throw new Error("get_mic reads the host");
-const micSet = await tool("set_mic", { strength: 0.6, bands: [{ type: "high_shelf", fc: 3000, gain_db: 3 }] });
-if (micSet.error || mic.strength !== 0.6 || mic.eq.bands.length !== 1 || mic.eq.preampDb >= 0) throw new Error(`set_mic: ${JSON.stringify(micSet)}`);
-if (!(await tool("set_mic", {})).error || !(await tool("set_mic", { strength: "loud" })).error) throw new Error("set_mic refuses nothing and nonsense");
+const micSet = await tool("set_mic", { strength: 0.6, volume_db: -20, bands: [{ type: "high_shelf", fc: 3000, gain_db: 3 }] });
+if (micSet.error || mic.strength !== 0.6 || mic.eq.bands.length !== 1 || mic.eq.preampDb !== 0 || mic.volumeDb !== -12) throw new Error(`set_mic: ${JSON.stringify(micSet)}`);
+if (!(await tool("set_mic", {})).error || !(await tool("set_mic", { strength: "loud" })).error || !(await tool("set_mic", { volume_db: "loud" })).error || !(await tool("set_mic", { preamp_db: -3, bands: [] })).error) throw new Error("set_mic refuses nothing and nonsense");
 // Pitch and compressor: only what is given changes, giving something switches it on, out of range is clamped, a wrong name is refused.
 const deep = await tool("set_mic", { pitch: { cents: -4000 }, compressor: { threshold_db: -30 } });
 if (deep.error || JSON.stringify(mic.pitch) !== JSON.stringify({ on: true, cents: -300 })) throw new Error(`set_mic pitch: ${JSON.stringify(mic.pitch)}`);
@@ -672,6 +672,11 @@ console.log("compressor defaults ok");
 // "Test mic" always starts off (issue #11): a saved `monitor` is dropped, the rest of the mic stays.
 {
   const was = migrateMic({ list: [{ id: "a", name: "Mic" }], on: true, strength: 0.4, monitor: true });
+  // Issue #71: noise removal at 0 becomes the switch off, and the EQ's preamp moves into the mic volume, inside its range.
+  const quiet = migrateMic({ list: [], strength: 0, volumeDb: 2, eq: { preampDb: -3.2, bands: [] } });
+  if (quiet.denoise !== false || quiet.strength !== 1 || quiet.volumeDb !== -1.2 || quiet.eq?.preampDb !== 0) throw new Error(`mic preamp and noise switch: ${JSON.stringify(quiet)}`);
+  if (JSON.stringify(migrateMic(quiet)) !== JSON.stringify(quiet)) throw new Error("the mic migrates once");
+  if (migrateMic({ list: [], volumeDb: -10, eq: { preampDb: -6, bands: [] } }).volumeDb !== -12) throw new Error("the moved preamp stays in the volume's range");
   if ("monitor" in was || !was.on || was.strength !== 0.4 || was.list?.length !== 1) throw new Error(`monitor dropped: ${JSON.stringify(was)}`);
 }
 console.log("mic test ok");
