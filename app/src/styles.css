@@ -1419,6 +1419,28 @@ select.cell {
   min-width: 0;
 }
 
+/* The question before settings are imported, under the Import button. */
+.popover.import-confirm {
+  right: 0;
+  left: auto;
+  width: 340px;
+  overflow-wrap: anywhere;
+}
+
+.popover.import-confirm h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.popover.import-confirm .hint {
+  margin: 0;
+}
+
+.import-confirm .popover-actions {
+  justify-content: flex-end;
+}
+
 /* On the window, not in the strip: a strip is narrower than the menu and cuts off what hangs out of it. */
 .picker-anchor.is-strip .popover {
   position: fixed;

@@ -11,10 +11,10 @@ import type { Battery } from "./headset";
 import type { ExtraChannel } from "./devices";
 import { EAR_BANDS, REFERENCE_DB, answer, earPreset, startEar } from "./eartest";
 import type { EarAnswer, EarPoint } from "./eartest";
-import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, DEFAULT_PITCH, freeName, reservedName } from "./store";
+import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, DEFAULT_PITCH, exportSettings, freeName, importSettings, reservedName, settingsSummary } from "./store";
 import { CLIP_DB, SOFTEN_DEFAULT, STEPS, correct, curve, outOfOrder, quietLevel, soften, softenAt, softenLabel, softenPercent, toDb, tune, voiceLevel } from "./micsetup";
 import type { Levels, Soften, Tuned } from "./micsetup";
-import type { Correction, NamedPreset, SavedChannel, SavedMic, SavedOutput } from "./store";
+import type { Correction, NamedPreset, Saved, SavedChannel, SavedMic, SavedOutput } from "./store";
 import type { ScreenMode, ScreenSettings } from "./screen";
 import { shortcutOf } from "./hotkeys";
 import type { Hotkey } from "./hotkeys";
@@ -1745,6 +1745,96 @@ export function Log(p: { entries: (LogEntry & { time: string })[]; onOpenFolder(
   );
 }
 
+/** Export and import of all settings (issue #60). Picking a file changes nothing until "Replace settings". */
+function SettingsFile(p: { settings: Saved; imported: string | undefined; onImport(next: Saved, file: string): Promise<void> }) {
+  const [picked, setPicked] = useState<{ file: string; next: Saved } | null>(null);
+  const [error, setError] = useState<string>();
+  const [exported, setExported] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const { box, trigger, done } = usePopover(picked !== null, () => setPicked(null));
+  useEffect(() => void box.current?.scrollIntoView({ block: "nearest" }), [box, picked]);
+  // After an import the app has started over: back to where the button was pressed.
+  useEffect(() => void (p.imported && (trigger.current?.focus({ preventScroll: true }), trigger.current?.scrollIntoView({ block: "center" }))), [p.imported, trigger]);
+  const save = () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([exportSettings(p.settings)], { type: "application/json" }));
+    link.download = `EarShotMixer settings ${new Date().toLocaleDateString("sv")}.json`; // Swedish dates are 2026-12-25
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    setExported(true);
+    setTimeout(() => setExported(false), 2000);
+  };
+  return (
+    <>
+      <h2>Export and import</h2>
+      <ul className="group">
+        <li className="row">
+          <span className="row-title">
+            All settings in one file
+            <small>Presets, corrections, app rules, devices and mic</small>
+          </span>
+          <span className="picker-anchor">
+            <button ref={trigger} className="button" aria-haspopup="dialog" aria-expanded={picked !== null} onClick={() => field.current?.click()}>
+              Import
+            </button>
+            <input
+              ref={field}
+              type="file"
+              accept=".json,application/json"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = ""; // so picking the same file again still fires
+                if (!file) return;
+                setError(undefined);
+                file.text().then((text) => setPicked({ file: file.name, next: importSettings(text) })).catch(() => {
+                  setPicked(null);
+                  setError(`“${file.name}” isn't an EarShotMixer settings file, or it is damaged. Nothing was changed.`);
+                });
+              }}
+            />
+            {picked && (
+              <div ref={box} className="popover import-confirm" role="dialog" aria-label="Replace all settings?">
+                <h3>Replace all settings?</h3>
+                <p className="hint">{picked.file}</p>
+                <p>{settingsSummary(picked.next)}</p>
+                <p className="hint">
+                  What you have now is not kept.{" "}
+                  <button className="link" onClick={save}>
+                    {exported ? "Exported" : "Export it first"}
+                  </button>
+                </p>
+                <div className="popover-actions">
+                  <button className="button button-quiet" onClick={done}>
+                    Cancel
+                  </button>
+                  <button
+                    className="button button-primary"
+                    onClick={() =>
+                      p.onImport(picked.next, picked.file).catch((e) => {
+                        done();
+                        setError(`Couldn't save the imported settings (${e.message ?? e}). Nothing was changed.`);
+                      })
+                    }
+                  >
+                    Replace settings
+                  </button>
+                </div>
+              </div>
+            )}
+          </span>
+          <button className="button" onClick={save}>
+            {exported && !picked ? "Exported" : "Export"}
+          </button>
+        </li>
+      </ul>
+      {p.imported && !error && <p className="hint hint-below" role="status">Imported {p.imported}.</p>}
+      <p className="hint hint-below">For a new PC, or to keep a copy. The key AI agents connect with stays out of the file.</p>
+      {error && <p className="notice" role="alert">{error}</p>}
+    </>
+  );
+}
+
 export function Settings(p: {
   startup: StartupApi;
   info: InfoApi;
@@ -1760,6 +1850,10 @@ export function Settings(p: {
   onWidget(on: boolean): void;
   agent: { on: boolean; url: string | null; token: string; error: string | undefined };
   onAgent(enabled: boolean): void;
+  settings: Saved;
+  /** The file the settings were just imported from. */
+  imported: string | undefined;
+  onImport(next: Saved, file: string): Promise<void>;
   onQuit(): void;
   onSetup(): void;
   onLog(): void;
@@ -1914,6 +2008,8 @@ export function Settings(p: {
           </button>
         </li>
       </ul>
+
+      <SettingsFile settings={p.settings} imported={p.imported} onImport={p.onImport} />
 
       <h2>Removing EarShotMixer</h2>
       <p className="hint">
