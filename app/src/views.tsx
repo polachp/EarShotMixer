@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { About, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, InfoApi, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
+import type { About, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, InfoApi, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, totalGainDb } from "./eqmath";
@@ -1424,6 +1424,10 @@ export function Devices(p: {
   /** Stop loading a preset into this channel when the output starts playing. */
   onRule(outputId: string, channel: string): void;
   onEarTest(): void;
+  /** The headsets in the list that EarShotMixer can't read. */
+  unread: { id: string; name: string }[];
+  onCheck(headset: { id: string; name: string }): void;
+  onHideCheck(name: string): void;
 }) {
   const virtual = p.detected?.id ?? p.source;
   // The output whose correction is open for picking, if any.
@@ -1533,6 +1537,17 @@ export function Devices(p: {
             : `Only ${shownName(first!)} plays. It never switches by itself.`}
         {pinned && <> <FollowOrder onClick={() => p.onChoose(null)} /></>}
       </p>
+      {p.unread.map((h) => (
+        <p key={h.id} className="hint">
+          EarShotMixer doesn't know whether {h.name} says when it is switched off. If it doesn't, sound stays on it until you pick another device.{" "}
+          <button className="link" onClick={() => p.onCheck(h)}>
+            Check what it can report
+          </button>{" "}
+          <button className="link" onClick={() => p.onHideCheck(h.name)} aria-label={`Hide this for ${h.name}`}>
+            Hide
+          </button>
+        </p>
+      ))}
       {!p.running ? (
         <div className="actions actions-tight">
           <button className="button button-primary" disabled={!virtual || p.outputs.length === 0} onClick={() => p.onRunning(true)}>
@@ -2443,8 +2458,32 @@ export function Plugins(p: {
   /** The user's choices, by "model:key". */
   headsetSettings: Record<string, number>;
   onHeadsetSetting(key: string, value: number): void;
+  /** Headsets the guided check learned to read. */
+  learned: LearnedHeadset[];
+  onForget(name: string): void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const learned = p.learned.length > 0 && (
+    <>
+      <h2>Learned from a check</h2>
+      <ul className="group">
+        {p.learned.map((l) => (
+          <li key={l.name} className="row">
+            <span className="row-title">{l.name}</span>
+            <span className="row-detail">{l.online === null ? "Not heard from yet" : l.online ? "Switched on" : "Switched off"}</span>
+            <button className="link link-danger" onClick={() => p.onForget(l.name)}>
+              Stop using
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="hint hint-below">
+        Sound and mic follow these headsets when you switch them off and on. EarShotMixer only listens, so one that was already off when EarShotMixer
+        started counts as on until it says something.
+      </p>
+    </>
+  );
+  if (!p.headset && learned) return <div className="page">{learned}</div>;
   if (!p.headset) {
     return (
       <div className="page">
@@ -2475,6 +2514,7 @@ export function Plugins(p: {
           Each plugin is a small table describing a device, written by someone who owns it and shipped with EarShotMixer. A headset you'd like to
           see here can be added on GitHub.
         </p>
+        {learned}
       </div>
     );
   }

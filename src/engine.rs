@@ -109,6 +109,13 @@ impl Presence for AlwaysOn {
     }
 }
 
+/// Two sources: off as soon as one of them knows it is.
+impl<A: Presence, B: Presence> Presence for (A, B) {
+    fn is_on(&self, output: &DeviceInfo) -> bool {
+        self.0.is_on(output) && self.1.is_on(output)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Timing {
     /// Between attempts while nothing is playing.

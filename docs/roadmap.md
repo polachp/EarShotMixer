@@ -494,3 +494,13 @@ The widget's list opens upwards when there is no room below, and closing it puts
 Checked on the mock backend: the `flyout`, `flyout-1`, `flyout-2`, `flyout-3`, `flyout-8`, `flyout-faults` and `widget` journeys. Checked in a development build on Windows 11, one 3440x1440 monitor at 100 %, audio stopped, eight made-up outputs: a widget 32 px above the taskbar stays whole on the work area with the list open, returns to the same pixel twice, and its saved place does not change; each of those moves came back from Windows with exactly the position we had set, which is how they are told from a drag.
 
 **Not checked:** the flyout's list in the real window over the tray icon, dragging the widget with a list open, scaling other than 100 %, several monitors, and the installed app.
+
+## A guided check for headsets without a table (2026-12-25, issue #41)
+
+Devices says, for a headset EarShotMixer can't read, that it doesn't know whether the headset says when it is switched off, and offers a check. The page walks through seven timed steps (leave it on, off, on, off, on, charger in, charger out) with a big instruction, a countdown, a beep and "Get ready" five seconds before the next one. Meanwhile `src/learned.rs` listens to the receiver, the Windows device list and the microphone level, and sends nothing. A sign counts only if it came both times. "Use on and off" saves it, and output and mic then follow it the way they follow the Nova Pro; Plugins lists it with "Stop using". The report goes to the clipboard, and the button opens an empty GitHub issue. How it learns: docs/headsets.md.
+
+What it says it can't do: battery percent is always "Not checked" (one check sees one level), charging is "Unsure" at best (seen once), and a silent microphone is never used on its own, because a muted one looks the same.
+
+Left out of the mockup: "Save as a file" (the report can be copied). The standard HID battery fields and the Bluetooth battery Windows knows aren't read either: the issue asks for reports, the endpoint and the level.
+
+Checked: the learning on the owner's G535 capture of the same day (tests in `learned.rs`), and the USB ids and the receiver's two collections found from the G535's audio endpoint on the real PC, opened and closed without reading. The page on the mock backend, three journeys. **Not yet seen on hardware:** a whole check from the page, the microphone level going silent, a Bluetooth headset, any headset but the G535, and whether receivers that say nothing until asked are common.

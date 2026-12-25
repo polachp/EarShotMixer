@@ -46,7 +46,37 @@ const removeAndUndo = ["wait 800", "rclick .handle[aria-label=\"Band 1\"]", "cli
 const tenBands = (set) => `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); const P = { preampDb: -2, bands: [30, 60, 120, 250, 500, 1000, 2000, 4000, 8000, 16000].map((fc, i) => ({ kind: "peak", fc, gainDb: i % 2 ? 2 : -2, q: 1.41 })) }; ${set}; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
 const columnShown = "call (() => { const box = document.querySelector('.bands-scroll').getBoundingClientRect(); const th = document.querySelector('.bands th.is-selected').getBoundingClientRect(); document.body.dataset.column = box.width > 0 && th.left >= box.left && th.right <= box.right + 0.5 ? 'yes' : JSON.stringify([box.left, box.right, th.left, th.right]); })()";
 
+// The headset check on the X200 of `?x200`. A step runs 20 s, so the page's clock is moved on instead of waited for.
+const later = (seconds) => `call ((t) => (performance.now = () => t() + ${seconds * 1000}))(performance.now.bind(performance))`;
+const checking = (kind = "") => [`go /?x200${kind}`, "click .group-below li:last-child button.link::Add", "see .hint::EarShotMixer doesn't know whether Wireless Headset X200"];
+const didIt = (button) => [`click .check-now button::${button}`, "see .check-now button:disabled", later(9)];
+const offAndOn = [later(11), "see .check-now h3::Switch the headset off", ...didIt("It is off"), "see .check-now h3::Switch it on", ...didIt("It is on"), "see .check-now h3::Switch it off again", ...didIt("It is off"), "see .check-now h3::Switch it on again", ...didIt("It is on"), "see .check-now h3::Plug the charger in"];
+
 export const journeys = {
+  // Issue #41: a headset without a table. The check learns on and off, offers it, and the output then moves with it, also after a restart.
+  "headset-check": [...checking(), "shot check-offer", "click .hint button.link::Check what it can report", "see h2.toolbar-title::Check Wireless Headset X200", "shot check-start",
+    "click button.button-primary::Start", "see .check-now h3::Leave it on", "gone .check-now button::Restart", later(6), "see .check-ready::Switch the headset off in", "shot check-ready", later(5),
+    "see .check-now h3::Switch the headset off", "wait 1200", "see .check-seen::The receiver sent a new message", "wait 1200", "see .check-seen::The microphone went completely silent", "inview .check-now .actions", "shot check-step",
+    "click .check-now button::Restart this step", "see .check-seen::Nothing has changed yet",
+    ...didIt("It is off"), "see .check-now h3::Switch it on", ...didIt("It is on"), "see .check-now h3::Switch it off again", ...didIt("It is off"), "see .check-now h3::Switch it on again", ...didIt("It is on"),
+    "see .check-now h3::Plug the charger in", "inview .check-now .actions", "shot check-charger", "wait 1500", ...didIt("It is plugged in"), "see .check-now h3::Unplug the charger", ...didIt("It is unplugged"),
+    "see h2::What Wireless Headset X200 reports", "see .row::Found", "see .row::Unsure", "see .row::Not checked", "shot check-found",
+    "click button::Prepare a report", "see .check-report::vendor 1234, product 5678", "see .check-report::aa 01 01 4f", "shot check-report",
+    "call navigator.clipboard.writeText = async (text) => void (window.copied = text)", "click button::Copy and open GitHub", "see .hint::Copied. Paste it into the issue.",
+    "call document.body.dataset.sent = String(window.issueOpened && window.copied === document.querySelector('.check-report').textContent)", "see body[data-sent=true]", "shot check-copied",
+    "click button::Back", "click button::Use on and off", "see .hint::In use. Switch the headset off", "gone button::Use on and off", "shot check-in-use", "click button::Close", "gone .hint::EarShotMixer doesn't know whether",
+    "call heard(false)", "see .row-draggable .status-dot.is-offline", "shot check-switched-off", "click button.nav::Plugins", "see .row::Switched off", "shot check-plugins",
+    "go /?x200", "click button.nav::Plugins", "see .row::Not heard from yet", "click button.link::Stop using", "gone h2::Learned from a check", "click button.nav::Devices", "see .hint::EarShotMixer doesn't know whether"],
+  // Nothing learned: says so, and why. The charger can be skipped. Hide is remembered, until the headset is taken off the list and added again.
+  "headset-check-nothing": [...checking("=quiet"), "click .hint button.link::Check what it can report", "click button.button-primary::Start", "see .check-now h3::Leave it on", ...offAndOn,
+    "click button::Skip the charger", "see h2::Nothing EarShotMixer can use", "see .row::Not found", "see .row::Skipped", "gone button::Use on and off", "shot check-nothing", "click button::Close",
+    "click .hint button.link::Hide", "gone .hint::EarShotMixer doesn't know whether", "go /?x200=quiet", "click button.nav::Devices", "gone .hint::EarShotMixer doesn't know whether",
+    "click button[aria-label^=\"Remove Headset Earphone\"]", "click .group-below li:last-child button.link::Add", "see .hint::EarShotMixer doesn't know whether"],
+  // Windows drops it from the list by itself: found, with nothing to turn on. Without a press a step ends with its timer, and Stop goes back.
+  "headset-check-windows": [...checking("=windows"), "click .hint button.link::Check what it can report", "click button.button-primary::Start", "see .check-now h3::Leave it on", later(11),
+    ...["Switch the headset off", "Switch it on", "Switch it off again", "Switch it on again"].flatMap((title) => [`see .check-now h3::${title}`, later(21)]), "see .check-now h3::Plug the charger in", "click button::Skip the charger",
+    "see .row::Windows drops it from its device list", "gone button::Use on and off", "shot check-windows",
+    "click button::Check again", "see .check-now h3::Leave it on", "click button::Stop the check", "see h2::You listen on"],
   // Issue #18: the PSense presets are gone from "Built in"; a channel that had one keeps the curve, unsaved, and its rule goes.
   "psense-retired": [...playing, `call ${psenseSeed}`, "go /", "see button.status::Playing on", "click button.nav::Everything",
     "see .preset-trigger-name::PSense Game (edited)", "value input[aria-label=\"Band 1 gain\"] >> +4.5 dB", "click button.preset-trigger", "see button.preset-row::Late night", "gone .popover ul.preset-list:first-of-type button::PSense", "shot psense-picker",

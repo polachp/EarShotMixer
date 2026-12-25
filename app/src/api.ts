@@ -122,6 +122,47 @@ export interface HeadsetApi {
   subscribe(onChange: (state: HeadsetState) => void): Promise<() => void>;
 }
 
+/** What a headset without a table did during a step of the check. `at`: seconds since the step began. */
+export type CheckEvent = { at: number } & ({ kind: "message"; from: string; bytes: number[]; times: number } | { kind: "listed"; listed: boolean } | { kind: "mic"; silent: boolean });
+/** A message of the headset's receiver, or how one starts. */
+export interface LearnedSign { from: string; bytes: number[] }
+/** How a headset says it was switched off and on. Made by the check, followed by the engine (learned.rs). */
+export interface LearnedRule { outputName: string; off: LearnedSign; on: LearnedSign }
+/** `online` is null until the headset has said something: it is only listened to. */
+export interface LearnedHeadset { name: string; online: boolean | null }
+
+export interface CheckFindings {
+  recording: {
+    receiver: { from: string; usagePage: number; usage: number }[];
+    mic: boolean;
+    steps: { id: string; pressed: number | null; events: CheckEvent[]; overflow: boolean }[];
+  };
+  rule: LearnedRule | null;
+  /** Windows stops listing it while it is off, which needs no rule. */
+  windowsFollows: boolean;
+  micFollows: boolean;
+  charger: boolean;
+}
+
+/** The guided check of a headset we can't read, and the headsets it taught us to follow. It only ever listens. */
+export interface CheckApi {
+  /** `output` and `mic` are device ids, `name` what both their names contain. */
+  start(output: string, name: string, mic: string | null): Promise<void>;
+  /** The next step (`CHECK_STEPS`). The same one again starts it over. */
+  step(id: string): Promise<void>;
+  /** The user says they did it. */
+  pressed(): Promise<void>;
+  /** What the step has seen so far. */
+  live(): Promise<CheckEvent[]>;
+  finish(): Promise<CheckFindings>;
+  stop(): Promise<void>;
+  /** An empty GitHub issue in the browser. Passes nothing along. */
+  openIssue(): Promise<void>;
+  /** The rules to follow from now on. Resolves to what those headsets say. */
+  setLearned(rules: LearnedRule[]): Promise<LearnedHeadset[]>;
+  subscribe(onChange: (learned: LearnedHeadset[]) => void): Promise<() => void>;
+}
+
 /** The way in for an AI agent: a local MCP endpoint whose messages are answered by the UI (`agent.ts`). */
 export interface AgentApi {
   /** Opens or closes the endpoint. Resolves to its URL while open. Rejects when the port is taken. */
@@ -323,6 +364,22 @@ export async function tauriHeadset(): Promise<HeadsetApi> {
   };
 }
 
+export async function tauriCheck(): Promise<CheckApi> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  const { listen } = await import("@tauri-apps/api/event");
+  return {
+    start: (output, name, mic) => invoke("check_start", { output, name, mic }),
+    step: (id) => invoke("check_step", { id }),
+    pressed: () => invoke("check_pressed"),
+    live: () => invoke("check_live"),
+    finish: () => invoke("check_finish"),
+    stop: () => invoke("check_stop"),
+    openIssue: () => invoke("open_new_issue"),
+    setLearned: (rules) => invoke("set_learned", { rules }),
+    subscribe: (onChange) => listen<LearnedHeadset[]>("learned", (e) => onChange(e.payload)),
+  };
+}
+
 export async function tauriAgent(): Promise<AgentApi> {
   const { invoke } = await import("@tauri-apps/api/core");
   const { listen } = await import("@tauri-apps/api/event");
@@ -409,6 +466,7 @@ export function mockEngine(): EngineApi {
       { id: "wasapi:hdmi", name: "Odyssey G65B (NVIDIA High Definition Audio)", channels: 2, sampleRate: 48000, spatial: true },
       { id: "wasapi:rtk", name: "Speakers (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
       { id: "wasapi:arctis", name: "Headphones (Arctis Nova Pro Wireless)", channels: 2, sampleRate: 48000 },
+      ...(location.search.includes("x200") ? [{ id: "wasapi:x200", name: "Headset Earphone (Wireless Headset X200)", channels: 2, sampleRate: 48000 }] : []),
       ...(/many|eight/.test(location.search)
         ? [
             { id: "wasapi:scarlett", name: "Speakers (Focusrite USB Audio)", channels: 2, sampleRate: 48000 },
@@ -505,6 +563,58 @@ export const mockHeadset = (): HeadsetApi => {
     draw: async (bits) => void ((window as any).lastFrame = bits),
     releaseDisplay: async () => void ((window as any).lastFrame = null),
     setDial: async () => {},
+    subscribe: async (onChange) => {
+      const listener = { onChange };
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+};
+
+/**
+ * Browser preview of the headset check, on the X200 that `?x200` adds. `?x200=quiet`: it says nothing.
+ * `?x200=windows`: Windows drops it from the list while it is off. `window.heard(online)` switches a learned one.
+ */
+export const mockCheck = (): CheckApi => {
+  const like = new URLSearchParams(location.search).get("x200");
+  const from = "vid_1234&pid_5678&mi_03&col01";
+  let steps: CheckFindings["recording"]["steps"] = [];
+  let began = 0;
+  let learned: LearnedHeadset[] = [];
+  const listeners = new Set<{ onChange(learned: LearnedHeadset[]): void }>();
+  (window as any).heard = (online: boolean | null) => {
+    learned = learned.map((l) => ({ ...l, online }));
+    listeners.forEach((l) => l.onChange(learned));
+  };
+  const message = (at: number, ...bytes: number[]): CheckEvent => ({ at, kind: "message", from, bytes: [...bytes, ...Array(16 - bytes.length).fill(0)], times: 1 });
+  const script = (id: string): CheckEvent[] => {
+    const off = id.startsWith("off");
+    if (id === "normal" || like === "quiet") return [];
+    if (id.startsWith("charger")) return id === "chargerIn" && !like ? [message(1.4, 0xab, 0x01)] : [];
+    if (like === "windows") return [{ at: 1.2, kind: "listed", listed: !off }];
+    return [off ? message(1.1, 0xaa, 0x01) : message(1.6, 0xaa, 0x01, 0x01, 0x4f), { at: 2.3, kind: "mic", silent: off }];
+  };
+  return {
+    start: async (_output, name, mic) => {
+      (window as any).checked = { name, mic }; // what the backend would get, for the journeys
+      steps = [];
+    },
+    step: async (id) => {
+      steps = [...steps.filter((s) => s.id !== id), { id, pressed: null, events: script(id), overflow: false }];
+      began = performance.now();
+    },
+    pressed: async () => void (steps[steps.length - 1].pressed = (performance.now() - began) / 1000),
+    live: async () => (steps[steps.length - 1]?.events ?? []).filter((e) => e.at <= (performance.now() - began) / 1000),
+    finish: async () => ({
+      recording: { receiver: like === "windows" ? [] : [{ from, usagePage: 0xff00, usage: 1 }], mic: true, steps },
+      rule: like ? null : { outputName: "Wireless Headset X200", off: { from, bytes: [0xaa, 0x01, ...Array(14).fill(0)] }, on: { from, bytes: [0xaa, 0x01] } },
+      windowsFollows: like === "windows",
+      micFollows: !like,
+      charger: !like,
+    }),
+    stop: async () => {},
+    openIssue: async () => void ((window as any).issueOpened = true),
+    setLearned: async (rules) => (learned = rules.map((r) => learned.find((l) => l.name === r.outputName) ?? { name: r.outputName, online: null })),
     subscribe: async (onChange) => {
       const listener = { onChange };
       listeners.add(listener);
@@ -676,6 +786,7 @@ export function mockMic(): MicApi {
       { id: "mic:cable", name: "EarShotMixer Mic (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 },
       ...(location.search.includes("g535") ? [{ id: "mic:g535", name: "Headset Microphone (Logitech G535 Gaming Headset)", channels: 1, sampleRate: 48000 }] : []),
       { id: "mic:arctis", name: "Microphone (7- Arctis Nova Pro Wireless)", channels: 1, sampleRate: 48000 },
+      ...(location.search.includes("x200") ? [{ id: "mic:x200", name: "Headset Microphone (Wireless Headset X200)", channels: 1, sampleRate: 48000 }] : []),
       { id: "mic:rtk", name: "Microphone Array (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
       ...(location.search.includes("eight") ? ["Brio 505", "Shure MV7", "Focusrite USB Audio", "AirPods Pro", "WH-1000XM5", "HD Pro Webcam C920"].map((name) => ({ id: `mic:${name}`, name: `Microphone (${name})`, channels: 1, sampleRate: 48000 })) : []),
     ],

@@ -85,6 +85,26 @@ table. There is a third collection, `mi_03` (consumer control), that we don't us
 `cargo run -- headset 20` follows the headset for 20 s and prints every change;
 `cargo run --example headset_probe` prints the raw bytes.
 
+## A headset without a table: the guided check (2026-12-25, issue #41)
+
+`src/learned.rs`. The user switches the headset off and on twice and, if they can, the charger in and
+out, while the app listens: input reports of every collection of the receiver (found by the USB ids
+behind the audio endpoint; keyboards and mice are left alone), whether Windows lists the endpoint, and
+whether the microphone gives anything but zeros. Nothing is ever sent: `Receiver` has no write.
+
+A rule is an exact "off" message and how an "on" message starts. It is accepted only if replaying the
+whole recording through it gives the right state at the end of every step, so a sign must come both
+times and never while nothing happened. Rules are kept in the settings (`learned`) and `Learned` is a
+second `Presence` next to `Headset`. It knows nothing until the headset says something, so one that was
+off before the app started counts as on. A headset that gets a table is left to its table.
+
+On the capture of a G535 (2026-12-25, `046d:0ac4`) with the polled answers taken out, it learns off =
+`11 ff 05 00` and zeros, on = `11 ff 05 00` and anything else. The report a user sends holds the ids,
+the usage pages and the messages of each step: what a table's `reports` are written from.
+
+![A step of the check](screenshots/headset-check-step.png)
+![What it found](screenshots/headset-check-found.png)
+
 ## Adding a headset
 
 1. Copy `src/headsets/arctis_nova_pro_wireless.rs`, fill in the table: USB vendor and product ids,

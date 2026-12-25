@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import appIcon from "../src-tauri/icons/128x128.png";
-import type { AgentApi, HeadsetApi, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Preset, SetupApi, StartupApi, Status, TrayApi, WindowApi } from "./api";
+import type { AgentApi, CheckApi, HeadsetApi, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Preset, SetupApi, StartupApi, Status, TrayApi, WindowApi } from "./api";
 import { quickRow, trayPick } from "./tray";
 import type { QuickState } from "./tray";
 import { hotkeysWith } from "./hotkeys";
@@ -9,6 +9,7 @@ import { iconOf } from "./deviceicons";
 import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isVirtualDevice, lostNames, pickMic, shortName, virtualChannels } from "./devices";
 import { BUILTIN } from "./builtin";
 import { createAgent } from "./agent";
+import { HeadsetCheck } from "./HeadsetCheck";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
 import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, plannedNoiseRemoval, pushUndo } from "./store";
@@ -20,7 +21,7 @@ import { BlindTest, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, Prese
 const DISPLAY_LEFT = "Rest";
 
 /** "channel" is the EQ page of the channel in `editingKey`: its sound, its presets, its switches. */
-type View = "mixer" | "channel" | "devices" | "ear" | "mic" | "plugins" | "settings" | "log" | "setup";
+type View = "mixer" | "channel" | "devices" | "ear" | "check" | "mic" | "plugins" | "settings" | "log" | "setup";
 
 /** The pages without a channel colour get a drawing in its place, so every row in the rail starts with something to find it by. */
 const NAV_ICONS = {
@@ -47,6 +48,7 @@ export default function App(p: {
   headset: HeadsetApi;
   mic: MicApi;
   tray: TrayApi;
+  check: CheckApi;
   autoEq: AutoEqApi;
   settings: SettingsStore;
   /** A development build sits next to the installed app, so it must not start playing by itself. */
@@ -109,6 +111,12 @@ export default function App(p: {
   const [displayOn, setDisplayOn] = useState(saved.display);
   const [screen, setScreen] = useState(saved.screen);
   const [headsetSettings, setHeadsetSettings] = useState(saved.headsetSettings);
+  // Headsets the guided check learned to read, and what they say.
+  const [learned, setLearned] = useState(saved.learned);
+  const [heard, setHeard] = useState<LearnedHeadset[]>([]);
+  const [checkHidden, setCheckHidden] = useState(saved.checkHidden);
+  /** The output being checked. */
+  const [checking, setChecking] = useState<{ id: string; name: string } | null>(null);
   const [agentOn, setAgentOn] = useState(saved.agent);
   const [agentToken, setAgentToken] = useState(saved.agentToken);
   const [agentUrl, setAgentUrl] = useState<string | null>(null);
@@ -136,8 +144,8 @@ export default function App(p: {
   }, [engine]);
 
   useEffect(
-    () => settings.save({ source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, agent: agentOn, agentToken, mic }),
-    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, agentOn, agentToken, mic],
+    () => settings.save({ source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, agent: agentOn, agentToken, mic }),
+    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, agentOn, agentToken, mic],
   );
 
   // The mic path follows its settings; the backend keeps it open and reopens it by itself.
@@ -173,7 +181,13 @@ export default function App(p: {
     const off = p.win.onHidden(() => setMicTesting(false));
     return () => void off.then((unsubscribe) => unsubscribe());
   }, [p.win]);
-  const headsetAway = headset?.online === false && headset.model ? headset.model.replace(/ Wireless$/, "") : null;
+  useEffect(() => {
+    const stop = p.check.subscribe(setHeard);
+    return () => void stop.then((unsubscribe) => unsubscribe());
+  }, [p.check]);
+  useEffect(() => void p.check.setLearned(learned).then(setHeard, () => {}), [p.check, learned]);
+  // shortcut: one headset that is off at a time, make it a list when someone has two that say so (the engine already follows each)
+  const headsetAway = headset?.online === false && headset.model ? headset.model.replace(/ Wireless$/, "") : (heard.find((h) => h.online === false)?.name ?? null);
   const micInUse = pickMic(mic, mics, headsetAway);
   const micName = mics.find((d) => d.id === micInUse)?.name ?? mic.list.find((m) => m.id === micInUse)?.name;
   const strength = isBroadcast(micName) ? 0 : mic.strength;
@@ -614,6 +628,12 @@ export default function App(p: {
     p.agent.setEnabled(agentOn && !!agentToken, agentToken).then(setAgentUrl, (e) => (setAgentUrl(null), setAgentError(String(e))));
   }, [p.agent, agentOn, agentToken]);
 
+  // Headsets nobody can read yet: the Devices page says what that means and offers the check.
+  const unread = outputs.filter((o) => {
+    const name = devices.find((d) => d.id === o.id)?.name;
+    const known = [...(headset?.model ? [headset.model.replace(/ Wireless$/, "")] : []), ...learned.map((l) => l.outputName)];
+    return headset && name && ["headset", "headphones", "earbuds"].includes(iconOf({ name, icon: o.icon }, "output")) && !known.some((k) => name.includes(k)) && !checkHidden.includes(shortName(name));
+  });
   const statusHead = status.state === "running" ? (eqOff ? "Playing, EQ off" : "Playing on") : status.state === "reconnecting" ? "Reconnecting" : "Playback stopped";
   const statusLine = status.state === "running" ? nameOf(status.output) : status.state === "reconnecting" ? status.error : !virtual ? "Finish setup" : outputs.length ? "Press Start in Devices" : "Pick your outputs to start";
   const battery = status.state === "running" && headset?.online && headset.battery !== null && headset.model && fullNameOf(status.output).includes(headset.model.replace(/ Wireless$/, "")) ? `Battery ${Math.round(headset.battery * 100)} %` : null;
@@ -741,8 +761,8 @@ export default function App(p: {
           )}
           {navButton("mic", "Mic", { detail: !cable ? undefined : micState !== "on" ? micState : micStatus.running ? shortName(micName ?? "on", mics) : "starting", color: channelColor("mic") })}
           <span className="nav-rule" aria-hidden="true" />
-          {navButton("devices", "Devices", { icon: "devices", current: view === "devices" || view === "ear" })}
-          {features && navButton("plugins", "Plugins", { icon: "plugins" })}
+          {navButton("devices", "Devices", { icon: "devices", current: view === "devices" || view === "ear" || view === "check" })}
+          {(features || heard.length > 0) && navButton("plugins", "Plugins", { icon: "plugins" })}
         </nav>
         <nav className="nav-secondary" aria-label="App">
           {navButton("settings", "Settings", { icon: "settings", current: view === "settings" || UNDER_SETTINGS.has(view) })}
@@ -798,6 +818,8 @@ export default function App(p: {
                 <i className="swatch" style={{ background: channelColor(editingChannel.key) }} aria-hidden="true" />
                 {editingChannel.label}
               </>
+            ) : view === "check" && checking ? (
+              `Check ${checking.name}`
             ) : (
               TITLES[view]
             )}
@@ -951,6 +973,8 @@ export default function App(p: {
             onDisplay={setDisplayOn}
             screen={screen}
             onScreen={setScreen}
+            learned={heard}
+            onForget={(name) => setLearned(learned.filter((l) => l.outputName !== name))}
             headsetSettings={headsetSettings}
             onHeadsetSetting={(key, value) => {
               if (!features) return;
@@ -1040,6 +1064,7 @@ export default function App(p: {
               const change = changeOutputs(outputs, next, removed);
               setOutputs(change.outputs);
               setRemoved(change.removed);
+              setCheckHidden(checkHidden.filter((name) => next.some((o) => shortName(o.name) === name)));
               if (next.length === 0) setRunning(false); // nothing left to play on
             }}
             onRunning={(next) => {
@@ -1054,6 +1079,24 @@ export default function App(p: {
             openCorrection={openCorrection}
             onRule={(id, key) => setRule(id, key, null)}
             onEarTest={() => setView("ear")}
+            unread={unread.map((o) => ({ id: o.id, name: nameOf(o.id) }))}
+            onCheck={(headset) => {
+              setChecking(headset);
+              setView("check");
+            }}
+            onHideCheck={(name) => setCheckHidden([...checkHidden, name])}
+          />
+        )}
+        {view === "check" && checking && (
+          <HeadsetCheck
+            check={p.check}
+            name={checking.name}
+            output={checking.id}
+            mic={() => p.mic.listMics().then((found) => found.find((d) => d.name.includes(checking.name))?.id ?? null, () => null)}
+            version={() => p.info.about().then((a) => `${a.version} (${a.commit})`)}
+            inUse={learned.some((l) => l.outputName === checking.name)}
+            onUse={(rule) => setLearned([...learned.filter((l) => l.outputName !== rule.outputName), rule])}
+            onClose={() => setView("devices")}
           />
         )}
         {view === "ear" && editing && (

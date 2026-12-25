@@ -708,3 +708,24 @@ import { findVirtualDevice as findOurs, isCableUnnamed, isOldName, lostNames, vi
   if (lostNames([dev("x", "Speakers (FxSound Audio Enhancer)")]).length || lostNames(old.slice(0, 1)).length) throw new Error("a lone FxSound device, or one already ours, needs no name");
 }
 console.log("old names ok");
+
+// The headset check (issue #41): what it says must not be surer than what was seen, and the report holds what a table needs.
+import { checkReport, checkResults, messageHex } from "./checksteps.ts";
+{
+  const from = "vid_1234&pid_5678&mi_03&col01";
+  const step = (id: string, ...bytes: number[]) => ({ id, pressed: bytes.length ? 3.62 : null, events: bytes.length ? [{ at: 4.1, kind: "message" as const, from, bytes, times: 2 }] : [], overflow: false });
+  const found = {
+    recording: { receiver: [{ from, usagePage: 0xff00, usage: 1 }], mic: true, steps: [step("normal"), step("off1", 0xaa, 1, 0, 0), step("chargerIn"), step("chargerOut")] },
+    rule: { outputName: "X200", off: { from, bytes: [0xaa, 1, 0, 0] }, on: { from, bytes: [0xaa, 1] } },
+    windowsFollows: false, micFollows: true, charger: false,
+  };
+  const states = (f: typeof found | (Omit<typeof found, "rule"> & { rule: null })) => checkResults(f).map((r) => r.state).join();
+  if (states(found) !== "Found,Not found,Not checked") throw new Error(`a rule: ${states(found)}`);
+  if (states({ ...found, rule: null, charger: true }) !== "Unsure,Unsure,Not checked") throw new Error("the microphone alone, and a charger seen once, are never certain");
+  const skipped = { ...found, rule: null, micFollows: false, recording: { ...found.recording, receiver: [], steps: found.recording.steps.slice(0, 3) } };
+  if (states(skipped) !== "Not found,Skipped,Not checked" || !checkResults(skipped)[0].detail.includes("no USB receiver")) throw new Error(`nothing: ${JSON.stringify(checkResults(skipped))}`);
+  if (messageHex([0xaa, 1, 0, 0]) !== "aa 01 (then zeros, 4 bytes)" || messageHex([0, 0]) !== "00 (then zeros, 2 bytes)" || messageHex([5]) !== "05") throw new Error("messages in hex");
+  const report = checkReport("X200", "0.3.0", found);
+  for (const part of ["vendor 1234, product 5678", "mi_03&col01, usage page ff00, usage 0001", "off1, pressed at 3.6 s", "4.1 s  mi_03&col01  aa 01 (then zeros, 4 bytes)  x2"]) if (!report.includes(part)) throw new Error(`the report lacks "${part}":\n${report}`);
+}
+console.log("headset check ok");

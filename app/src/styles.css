@@ -3462,3 +3462,104 @@ li.row > .row-title:has(> small) {
 .quick-mic.is-off .quick-dot {
   background: var(--red);
 }
+
+/* The guided headset check: Setup's step list, with the step that runs big enough to read from across a desk. */
+
+.page:focus {
+  outline: none;
+}
+
+.step.is-next h3 {
+  color: var(--dim);
+}
+
+.step[aria-current="step"] .step-mark {
+  margin-top: 8px; /* level with the big title */
+}
+
+.hint .link + .link {
+  margin-left: 8px;
+}
+
+.check-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.step .check-head h3 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.check-count {
+  flex: none;
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.check-count small {
+  color: var(--dim);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.check-bar {
+  height: 6px;
+  margin: 12px 0;
+  border-radius: 3px;
+  background: var(--line-2);
+  overflow: hidden;
+}
+
+.check-bar i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transition: width 0.2s linear;
+}
+
+.check-ready {
+  margin-bottom: 12px;
+  color: var(--amber);
+}
+
+.check-ready b {
+  margin-right: 6px;
+  animation: pulse 0.8s ease-in-out infinite;
+}
+
+.check-seen {
+  list-style: none;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--well);
+}
+
+.check-seen li {
+  color: var(--dim);
+}
+
+.check-seen li:has(span) {
+  color: var(--ink);
+}
+
+.check-seen span {
+  display: inline-block;
+  width: 40px;
+  color: var(--faint);
+}
+
+.check-report {
+  max-height: 340px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--well);
+  font: 12px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  overflow: auto;
+  user-select: text;
+}
