@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { About, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, InfoApi, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
+import type { About, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, InfoApi, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, totalGainDb } from "./eqmath";
@@ -14,6 +14,8 @@ import { CLIP_DB, SOFTEN_DEFAULT, STEPS, correct, curve, outOfOrder, quietLevel,
 import type { Levels, Soften, Tuned } from "./micsetup";
 import type { Correction, NamedPreset, SavedChannel, SavedMic, SavedOutput } from "./store";
 import type { ScreenMode, ScreenSettings } from "./screen";
+import { shortcutOf } from "./hotkeys";
+import type { Hotkey } from "./hotkeys";
 
 const KINDS: { kind: Kind; label: string }[] = [
   { kind: "lowShelf", label: "Low shelf" },
@@ -1057,7 +1059,7 @@ function CorrectionPicker(p: { autoEq: AutoEqApi; current: Correction | null; /*
 }
 
 /** A device's icon, line art from deviceicons.ts. */
-function DeviceIconSvg(p: { icon: DeviceIcon }) {
+export function DeviceIconSvg(p: { icon: DeviceIcon }) {
   return (
     <svg className="device-icon" viewBox="0 0 16 16" aria-hidden="true">
       <path d={iconPath(p.icon)} />
@@ -1597,9 +1599,15 @@ export function Settings(p: {
   startup: StartupApi;
   info: InfoApi;
   problems: number;
-  hotkeys: boolean;
+  hotkeysOn: boolean;
+  hotkeys: Hotkey[];
   refusedHotkeys: string[];
   onHotkeys(enabled: boolean): void;
+  /** While new keys are pressed the shortcuts must be off. */
+  onRecording(on: boolean): void;
+  onHotkey(action: HotkeyAction, keys: string): void;
+  widget: boolean;
+  onWidget(on: boolean): void;
   agent: { on: boolean; url: string | null; token: string; error: string | undefined };
   onAgent(enabled: boolean): void;
   onSetup(): void;
@@ -1611,6 +1619,18 @@ export function Settings(p: {
   useEffect(() => void p.info.about().then(setAbout, () => {}), [p.info]);
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
+  /** The shortcut whose new keys are awaited, and why the last press wasn't taken. */
+  const [recording, setRecording] = useState<HotkeyAction | null>(null);
+  const [clash, setClash] = useState<string>();
+  const record = (action: HotkeyAction | null) => {
+    setClash(undefined);
+    setRecording(action);
+  };
+  const { onRecording } = p;
+  useEffect(() => {
+    onRecording(recording !== null);
+    return () => onRecording(false);
+  }, [onRecording, recording]);
   const connect = p.agent.url && `claude mcp add --transport http earshotmixer ${p.agent.url} --header "Authorization: Bearer ${p.agent.token}"`;
   useEffect(() => {
     p.startup.startsWithWindows().then(setEnabled, (e) => setError(String(e)));
@@ -1645,21 +1665,53 @@ export function Settings(p: {
         <li>
           <label className="row">
             <span className="row-title">Work in any app, including games</span>
-            <input type="checkbox" role="switch" className="switch" checked={p.hotkeys} onChange={(e) => p.onHotkeys(e.target.checked)} />
+            <input type="checkbox" role="switch" className="switch" checked={p.hotkeysOn} onChange={(e) => p.onHotkeys(e.target.checked)} />
           </label>
         </li>
-        {[
-          ["Next Game preset", "Ctrl+Shift+F10"],
-          ["Previous Game preset", "Ctrl+Shift+F9"],
-          ["EQ on / off", "Ctrl+Shift+F11"],
-        ].map(([what, keys]) => (
-          <li key={keys} className={`row${p.hotkeys ? "" : " is-unused"}`}>
-            <span className="row-title">{what}</span>
-            {p.refusedHotkeys.includes(keys) && <span className="row-detail">Taken by another app</span>}
-            <kbd>{keys}</kbd>
+        {p.hotkeys.map((h) => (
+          <li key={h.action} className={`row${p.hotkeysOn ? "" : " is-unused"}`}>
+            <span className="row-title">{h.label}</span>
+            {p.refusedHotkeys.includes(h.keys) && <span className="row-detail">Taken by another app</span>}
+            {h.custom && (
+              <button
+                className="link"
+                aria-label={recording === h.action ? "Cancel" : `Change the keys for ${h.label}`}
+                onClick={() => record(recording === h.action ? null : h.action)}
+                onBlur={() => record(null)}
+                onKeyDown={(e) => {
+                  if (recording !== h.action || e.key === "Tab") return;
+                  e.preventDefault();
+                  if (e.key === "Escape") return record(null);
+                  const keys = shortcutOf(e);
+                  if (!keys) return;
+                  const other = p.hotkeys.find((o) => o.keys === keys && o !== h);
+                  if (other) return setClash(`${keys} is already “${other.label}”. Press other keys.`);
+                  p.onHotkey(h.action, keys);
+                  record(null);
+                }}
+              >
+                {recording === h.action ? "Cancel" : "Change"}
+              </button>
+            )}
+            <kbd>{recording === h.action ? "Press the new keys" : h.keys}</kbd>
           </li>
         ))}
       </ul>
+      <p className="hint hint-below">New keys need Ctrl or Alt, with a letter, a digit or an F-key.</p>
+      {clash && <p className="notice" role="alert">{clash}</p>}
+
+      <h2>Desktop widget</h2>
+      <ul className="group">
+        <li>
+          <label className="row">
+            <span className="row-title">Show desktop widget</span>
+            <input type="checkbox" role="switch" className="switch" checked={p.widget} onChange={(e) => p.onWidget(e.target.checked)} />
+          </label>
+        </li>
+      </ul>
+      <p className="hint hint-below">
+        Your outputs, microphones and the mic switch on the desktop, below your other windows. Drag it where you want it; each monitor remembers its place.
+      </p>
 
       <h2>AI agents</h2>
       <ul className="group">
@@ -1710,7 +1762,7 @@ export function Settings(p: {
       <h2>Closing the window</h2>
       <p className="hint">
         Closing EarShotMixer hides it in the tray next to the clock and your audio keeps running. Right-click the tray icon to switch the output,
-        the Game preset, the EQ or the mic without opening the window. To stop it completely, choose Quit there.
+        the Game preset, the EQ or the mic without opening the window; Quick controls there opens a small panel with your devices. To stop it completely, choose Quit there.
       </p>
 
       <h2>Log</h2>

@@ -1,4 +1,6 @@
-// The tray icon's right-click menu: the same switches as the pages, for when the window is away.
+// The tray icon's right-click menu, and what the quick controls (Quick.tsx) show: the same switches as the
+// pages, for when the window is away. A click in either comes back as an id that `trayPick` reads.
+import type { RailDevice } from "./views";
 
 /** One entry. `items` makes a submenu, `checked` a check item, a label of "-" a separator. */
 export interface TrayItem {
@@ -34,6 +36,37 @@ export function trayMenu(s: TrayState): TrayItem[] {
   if (s.micOn !== null) items.push({ id: "mic", label: "Mic on", checked: s.micOn });
   items.push({ id: "running", label: "Audio processing", checked: s.running });
   return items;
+}
+
+/** One half of the quick controls: the devices as tiles, and the one in use (or that would be) by name. */
+export interface QuickRow {
+  devices: RailDevice[];
+  current: string | null;
+  name: string;
+  /** "active" marks the current tile; "fault" says `word` in red. */
+  state: "active" | "fault" | "idle";
+  word: string;
+  /** What went wrong, or which device is missing. */
+  note: string | null;
+  /** Picked by hand, ahead of the order. */
+  pinned: boolean;
+}
+
+export interface QuickState {
+  output: QuickRow;
+  mic: QuickRow;
+  /** As in TrayState: null when there is nothing to switch on. */
+  micOn: boolean | null;
+}
+
+/** `chosen` and then the order say which device should be in use; when that one is offline, the row says so. */
+export function quickRow(devices: RailDevice[], current: string | null | undefined, chosen: string | null, now: { state: QuickRow["state"]; word: string; error?: string | null }): QuickRow {
+  const device = devices.find((d) => d.id === current);
+  if (!device) return { devices, current: null, name: "Not set up", state: "idle", word: "", note: null, pinned: false };
+  const pin = devices.find((d) => d.id === chosen);
+  const wanted = pin ?? devices[0];
+  const missing = now.state === "active" && wanted !== device && !wanted.online ? `${wanted.name} is offline` : null;
+  return { devices, current: device.id, name: device.name, state: now.state, word: now.word, note: now.error ?? missing, pinned: !!pin && devices.length > 1 };
 }
 
 /** "output:wasapi:{...}" is kind "output", value "wasapi:{...}": only the first colon splits. */

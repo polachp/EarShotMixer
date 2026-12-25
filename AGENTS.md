@@ -69,7 +69,8 @@ Ask before any of these.
 A behaviour is usually reachable from more than one place. When you change one, say in the report which of these applied:
 
 - The page in `app/src/views.tsx` and whatever state it needs in `App.tsx`.
-- The tray menu (`app/src/tray.ts`) and the hotkeys, which act on the Game channel.
+- The tray menu (`app/src/tray.ts`) and the hotkeys (`app/src/hotkeys.ts`), which act on the Game channel and the mic.
+- The quick controls (`app/src/Quick.tsx`, windows in `app/src-tauri/src/quick.rs`): the tray flyout and the desktop widget. They show what `App.tsx` sends and answer with tray ids; they never mount `App`.
 - The MCP agent (`app/src/agent.ts`, `app/src-tauri/src/agent.rs`) and its `get_state`.
 - Saved settings in `app/src/store.ts`, including a migration when the shape changes.
 - `docs/roadmap.md` for what was measured, and `README.md` when the user-visible behaviour or a published number changes.

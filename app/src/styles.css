@@ -3166,3 +3166,127 @@ li.row > .row-title:has(> small) {
 .info-bars b {
   background: var(--ink);
 }
+
+/* Quick controls: the flyout over the tray icon and the desktop widget (Quick.tsx), each a window of this
+   size. The device in use looks as its row does in Devices and Mic. */
+.quick {
+  width: 264px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px; /* what Windows 11 cuts the window to */
+  background: var(--surface);
+}
+
+.quick-row {
+  padding: 8px 12px 10px;
+}
+
+.quick-row + .quick-row {
+  border-top: 1px solid var(--line);
+}
+
+.quick-cap,
+.quick-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 26px;
+}
+
+.quick-cap .link {
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.quick-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 6px;
+}
+
+.quick-tile {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 44px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--raise);
+  color: var(--dim);
+  transition: color 0.15s, background 0.15s;
+}
+
+.quick-tile .device-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.quick-tile:hover:not(:disabled, [aria-pressed="true"]) {
+  border-color: var(--line-3);
+  color: var(--ink);
+}
+
+.quick-tile[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--green) 35%, transparent);
+  background: linear-gradient(90deg, var(--green) 3px, color-mix(in srgb, var(--green) 9%, transparent) 3px) border-box;
+  color: var(--green);
+}
+
+.quick-tile:disabled {
+  opacity: 0.4;
+}
+
+.quick-name b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quick-name small {
+  flex: none;
+  color: var(--dim);
+}
+
+.quick-name .badge {
+  flex: none;
+}
+
+.quick-name .is-fault {
+  color: var(--red);
+}
+
+.quick-note {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--dim);
+}
+
+.quick-foot {
+  display: flex;
+  border-top: 1px solid var(--line);
+}
+
+.quick-mic {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding: 0 12px;
+}
+
+.quick-open {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  border-left: 1px solid var(--line);
+  color: var(--dim);
+}
+
+.quick-open:hover {
+  color: var(--ink);
+}

@@ -19,7 +19,7 @@ Turn the cleaned-up mic on, or be told VB-CABLE is missing.
 
 ## How to get to it (user POV)
 
-- Mic in the sidebar. The tray menu also switches it (not reachable here).
+- Mic in the sidebar. The tray menu also switches it (not reachable here), and so do the [quick controls](./quick.md) and their shortcut.
 
 ## Driving it with drive.mjs
 

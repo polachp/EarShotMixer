@@ -136,5 +136,12 @@ await click("button.nav", "Devices");
 await shot("devices");
 
 console.log(await evalJs("[...document.querySelectorAll('button.nav')].map(e=>e.textContent.trim()).join(' | ')"));
+
+// 6. Quick controls: the tray flyout's own window, with the app above answering from a frame
+await send("Emulation.setDeviceMetricsOverride", { width: 264, height: 292, deviceScaleFactor: 2, mobile: false });
+await send("Page.navigate", { url: `${url}?flyout` });
+await wait(2500);
+await shot("quick");
+
 ws.close();
 proc.kill();

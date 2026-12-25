@@ -206,7 +206,7 @@ A hue appears on: the 10px swatch beside the channel's name (rail, toolbar title
 ### Tertiary (signals)
 - **Signal Amber** (#ffb020): something to act on. The notice (as a 0.07 fill, 0.3 border and a pale amber text), the Mute-on fill, the reconnecting status dot, mic-error text in the rail, the meter's 88% zone, the "dev" tag (0.15 fill).
 - **Fault Red** (#ff5a4f): offline status dot, the danger link, the delete icon on hover, the meter's top.
-- **Running Green** (#4ade80): the running status dot, the device in use in Devices and Mic (dot, bar, 9% row tint, icon, "Active" pill) and a done setup step. Nothing else: a device that is only connected has a Faint dot.
+- **Running Green** (#4ade80): the running status dot, the device in use in Devices, Mic and the quick controls (dot, bar, 9% row tint, icon, "Active" pill) and a done setup step. Nothing else: a device that is only connected has a Faint dot.
 
 ### Neutral
 - **Ground** (#111214): the work area behind the panels.
@@ -304,6 +304,9 @@ Rail entries are 34px, inset 10px from the rail edges with 12px padding and a 6p
 
 ### Device icons
 Line art on a 16px grid, drawn 18px with a 1.3 stroke in currentColor (`deviceicons.ts`). In the sidebar's status blocks a row of 36x34 buttons, 6px apart, 9px under the device name, 6px radius: at rest an inset Line ring and Dim; the device in use on Line 2 with a Line 3 ring and Ink; hover Raise; offline at 40 % and disabled. Up to four fit in the 164px inside the block; from five on, three and a "+N" that opens a 240px list upwards (34px rows, 10px radius, Line 2 border, the popover shadow). In Devices and Mic the same button sits between the status dot and the name and opens a 6x2 grid of all twelve. The row of the device in use runs to the panel's edges with a 3px green bar on the left and a 9% green tint, its icon is green, and a solid green pill says "Active" with a microphone or speaker icon; "Follow the order" on it is Dim. Under 660px of height the sidebar tightens: 30px entries, the device name on one line, the battery figure beside the heading.
+
+### Quick controls
+The flyout over the tray icon and the desktop widget are one 264px window (`Quick.tsx`): Surface fill, Line 2 border, 8px radius (what Windows 11 cuts the window to). Two rows under each other with a Line rule between, "Playing on" and "You talk into": a label, 48x44 tiles 6px apart (Raise, Line 2 border, 8px radius, 22px icon in Dim), then the name of the one device in use with the green "Active" pill. Its tile takes the look of its row in Devices: a 3px green bar on the left, the 9% tint, a 35% green border, a green icon. An offline device is at 40%. In place of the pill: "Off", "Stopped" or "Starting" in Dim, "No sound" or "Mic failed" in Red, with what went wrong on up to two lines below. "Follow the order" stands right of the label while a device is pinned. The foot has the mic switch and a button that opens the app.
 
 ### Preset picker
 The trigger is a default button reading "Preset" (12px Faint) then the preset name and a chevron. It opens a 380px popover (Popover fill, Line 2 border, 10px radius, 14px padding, the soft shadow): group labels "Built in" and "Yours", 34px rounded rows with the band count right-aligned, Raise on hover, the current row filled Line 2 with weight 600; then a name field with Save, Import file / Copy as text, and a one-line hint linking Devices. The Mixer strips use the same trigger at full strip width.

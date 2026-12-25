@@ -31,7 +31,7 @@ node .claude/skills/verify-earshotmixer/drive.mjs run <step>...       # your own
 
 The viewport is 1040x700, the app's window. For the smallest window the app allows: `WIDTH=860 HEIGHT=600`.
 
-Mock switches, on the URL: `/?fresh` (nothing set up), `/?nocable` (no VB-CABLE), `/?media`, `/?chat` (that channel's device exists), `/?chat44` (the Chat device at 44.1 kHz), `/?many` (three more outputs, six in all).
+Mock switches, on the URL: `/?fresh` (nothing set up), `/?nocable` (no VB-CABLE), `/?media`, `/?chat` (that channel's device exists), `/?chat44` (the Chat device at 44.1 kHz), `/?many` (three more outputs, six in all), `/?away` (the headset is switched off), `/?micfail` (the mic won't open). `/?flyout` and `/?widget` show the quick controls' window; the app itself runs in a frame out of sight, with the other switches passed on.
 
 Add a journey to `journeys.mjs` for each UI bug reported: watch it fail, fix, watch it pass. The features are in [features/](features/README.md).
 
