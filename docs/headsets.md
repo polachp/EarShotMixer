@@ -61,6 +61,35 @@ OLED (from ggoled): bitmap `06 93 x 0 w h` + column-major LSB data in strips up 
 HeadsetControl covers battery, online, sidetone, lights, inactive time, EQ and save for this
 model, but not ChatMix, ANC or mic mute.
 
+## Logitech G535 (vendor 0x046d, receiver 0x0ac4), interface 3, second collection (`mi_03&col02`, usage page ff43)
+
+HID++ long messages of 20 bytes. Captured on a real headset on 2026-12-25 with
+`cargo run --release --example g535_probe -- 240` while G HUB was running. The request and the voltage
+curve come from HeadsetControl 3.1.0 (`logitech_g535.c`).
+
+| Message | Meaning |
+|---|---|
+| send `11 ff 05 0d` | asks for the battery, every 2 s |
+| `11 ff 05 0d <mV high> <mV low> <flags>` | the answer |
+| `11 ff ff 05 0d 02` | the answer while the headset is off |
+| `11 ff 05 00 <mV high> <mV low> <flags>` | by itself: switched on (flags `11`), switched off (all zero), charger in (`07`) |
+
+Flags: bit 0, the headset is there and the voltage is real; bit 1, charging. Bits 2 and 4 come and go
+in the events and their meaning is not known, so nothing compares the whole byte. HeadsetControl does
+(`== 03`) and would miss `07`. Taking the charger out sends nothing and shows in the next poll.
+
+Percent is read off the curve in HeadsetControl's source comments, in a straight line between its
+points. G HUB was compared at one point: 3963 mV, 78 % in both. On the charger the voltage is the
+charger's (3956 mV before, 4193 mV a minute later) and it falls back slowly: 4011 mV about 8 s after
+unplugging, 3993 mV after 27 s, still some 5 % too high. So there is no percent while charging, nor for
+60 s after (`charge_settle`). **The 60 s are a guess** until a longer capture.
+
+Not verified: without G HUB running, out of range, auto-sleep, an empty battery, charging while the
+headset is off, other firmware.
+
+Only one headset is followed at a time, the first in `headsets::ALL` that is plugged in. With an Arctis
+base station and a G535 receiver on one PC, that is the Arctis.
+
 ## What is built (2026-09-21)
 
 `src/headset.rs` is the generic part: the `Model` table type, `decode`, and `Headset`, a watcher
@@ -126,7 +155,8 @@ the usage pages and the messages of each step: what a table's `reports` are writ
    collection than answers do: `headset_probe` listens on all of them and says which), part of
    the audio output's name, the
    report length, the status request, and for every message the device sends: how it starts and
-   which byte means what (`Is`, `IsNot`, `Steps(max)`, `Percent`). Leave `dial_on` / `dial_off`
+   which byte means what (`Is`, `IsNot`, `Bit(n)`, `Steps(max)`, `Percent`, `Millivolts(curve)`; `Online` goes before
+   `Millivolts`). Leave `dial_on` / `dial_off`
    empty if there is no dial.
 2. Add one line to `src/headsets/mod.rs`.
 3. Add a test with a reply captured from the real device (`headset_probe` prints them). That

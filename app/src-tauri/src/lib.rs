@@ -641,6 +641,24 @@ impl Failing {
     }
 }
 
+/// At or below this a headset's battery is low, 0 to 1. The UI's chip turns amber at the same figure (`headset.ts`).
+const LOW_BATTERY: f32 = 0.2;
+
+/// Whether to say now that the battery is low, and whether it counts as said from here on. Once said, it
+/// stays said until the headset has been charged. Charging while switched off is never seen, so a
+/// battery that is half full again counts too.
+fn low_battery(headset: &freeseries::headset::State, told: bool) -> (Option<u32>, bool) {
+    if headset.online != Some(true) {
+        return (None, told);
+    }
+    match headset.battery {
+        _ if headset.charging == Some(true) => (None, false),
+        Some(level) if (level * 100.0).round() <= LOW_BATTERY * 100.0 => (if told { None } else { Some((level * 100.0).round() as u32) }, true),
+        Some(level) if level >= 0.5 => (None, false),
+        _ => (None, told),
+    }
+}
+
 /// Keeps the Windows default where the engine is: ours while it plays, the real output when it
 /// doesn't, or when it has been reconnecting for longer than a hiccup. Apps pinned to a channel are
 /// handed back with it (the UI puts them back once audio runs). And says what is wrong, in the
@@ -659,6 +677,9 @@ fn follow_engine(app: tauri::AppHandle, state_file: std::path::PathBuf) {
     }
     std::thread::spawn(move || {
         use tauri_plugin_notification::NotificationExt;
+        // A file, so a restart with a low battery doesn't say it again.
+        let battery_file = state_file.with_file_name("battery-low-told");
+        let mut battery_told = battery_file.exists();
         let handback = WindowsHandback { defaults: freeseries::default_output::WindowsDefaults, store: handback::FileStore(state_file) };
         let mut playing_on: Option<String> = None;
         let (mut output, mut mic) = (Failing::default(), Failing::default());
@@ -698,6 +719,17 @@ fn follow_engine(app: tauri::AppHandle, state_file: std::path::PathBuf) {
                     log::warn!("telling the user: {problem}");
                     let _ = app.notification().builder().title("EarShotMixer").body(problem.as_str()).show();
                 }
+            }
+            let headset = app.state::<Headset>().state();
+            let (low, told) = low_battery(&headset, battery_told);
+            if let Some(percent) = low {
+                let model = headset.model.unwrap_or("The headset");
+                log::info!("telling the user: {model} has {percent} % left");
+                let _ = app.notification().builder().title("Headset battery is low").body(format!("{model} has {percent} % left.")).show();
+            }
+            if told != battery_told {
+                battery_told = told;
+                let _ = if told { std::fs::write(&battery_file, "") } else { std::fs::remove_file(&battery_file) };
             }
             let problems: Vec<String> = [output_problem, mic_problem].into_iter().flatten().collect();
             let text = std::iter::once(app.package_info().name.clone()).chain(problems.iter().cloned()).collect::<Vec<_>>().join("
@@ -963,7 +995,8 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{Failing, HICCUP};
+    use super::{low_battery, Failing, HICCUP};
+    use freeseries::headset::State;
     use std::time::{Duration, Instant};
 
     #[test]
@@ -983,5 +1016,25 @@ mod tests {
         for keys in ["Ctrl+Shift+F8", "Ctrl+Alt+M", "Alt+1", "Ctrl+F24"] {
             assert!(keys.parse::<super::Shortcut>().is_ok(), "{keys}");
         }
+    }
+
+    #[test]
+    fn a_low_battery_is_told_once_until_it_was_charged() {
+        let at = |battery: f32| State { online: Some(true), battery: Some(battery), charging: Some(false), ..State::default() };
+        let charging = State { battery: None, charging: Some(true), ..at(0.0) };
+        let off = State { online: Some(false), ..at(0.0) };
+        let mut told = false;
+        let mut said = |state: &State| {
+            let (say, now) = low_battery(state, told);
+            told = now;
+            say
+        };
+        assert_eq!(said(&at(0.21)), None);
+        assert_eq!(said(&off), None, "a headset that is off has no reading");
+        assert_eq!(said(&at(0.204)), Some(20), "what the chip shows as 20 %");
+        assert_eq!([at(0.19), at(0.22), at(0.2), off, State::default(), at(0.18)].map(|s| said(&s)), [None; 6], "the voltage wavers, the headset goes off and on");
+        assert_eq!([charging, at(0.4)].map(|s| said(&s)), [None; 2]);
+        assert_eq!(said(&at(0.2)), Some(20), "charged since");
+        assert_eq!([at(0.8), at(0.15)].map(|s| said(&s)), [None, Some(15)], "charged while it was off");
     }
 }
