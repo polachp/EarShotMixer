@@ -130,8 +130,7 @@ export interface AgentApi {
   subscribe(answer: (message: string) => Promise<string | null>): Promise<() => void>;
 }
 
-/** "quick" opens the quick controls; the shell does that itself, so it never arrives here. */
-export type HotkeyAction = "previous-sound" | "next-sound" | "bypass" | "mic" | "quick";
+export type HotkeyAction = "previous-sound" | "next-sound" | "bypass" | "mic";
 
 export interface HotkeyApi {
   /** Replaces the global shortcuts; none switches them off. Resolves to the keys another program already owns. */

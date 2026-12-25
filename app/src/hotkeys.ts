@@ -16,7 +16,6 @@ const HOTKEYS: Hotkey[] = [
   { action: "previous-sound", label: "Previous Game preset", keys: "Ctrl+Shift+F9" },
   { action: "bypass", label: "EQ on / off", keys: "Ctrl+Shift+F11" },
   { action: "mic", label: "Mic on / off", keys: "Ctrl+Shift+F8", custom: true },
-  { action: "quick", label: "Quick controls", keys: "Ctrl+Shift+F7", custom: true },
 ];
 
 /** Keys the user picked, by action. */

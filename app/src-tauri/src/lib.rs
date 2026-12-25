@@ -748,12 +748,8 @@ pub fn run() {
                 .with_handler(|app, shortcut, event| {
                     if event.state == ShortcutState::Pressed {
                         let action = app.state::<Hotkeys>().0.lock().unwrap().get(&shortcut.id()).cloned();
-                        match action.as_deref() {
-                            Some("quick") => quick::toggle(app),
-                            Some(action) => {
-                                let _ = app.emit("hotkey", action);
-                            }
-                            None => {}
+                        if let Some(action) = action {
+                            let _ = app.emit("hotkey", action);
                         }
                     }
                 })

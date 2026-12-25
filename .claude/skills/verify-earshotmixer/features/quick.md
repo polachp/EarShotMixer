@@ -12,7 +12,7 @@ Switch the output or the microphone from the tray flyout or the desktop widget.
 
 ## How to get to it (user POV)
 
-- Right-click the tray icon, or Ctrl+Shift+F7. The widget: Settings, Show desktop widget.
+- Right-click the tray icon. The widget: Settings, Show desktop widget.
 
 ## Driving it with drive.mjs
 
