@@ -75,8 +75,8 @@ curve come from HeadsetControl 3.1.0 (`logitech_g535.c`).
 | `11 ff 05 00 <mV high> <mV low> <flags>` | by itself: switched on (flags `11`), switched off (all zero), charger in (`07`) |
 
 Flags: bit 0, the headset is there and the voltage is real; bit 1, charging. Bits 2 and 4 come and go
-in the events and their meaning is not known, so nothing compares the whole byte. HeadsetControl does
-(`== 03`) and would miss `07`. Taking the charger out sends nothing and shows in the next poll.
+in the events and their meaning is not known, so nothing compares the whole byte. HeadsetControl
+3.1.0 does (`== 03`) and would miss `07`. Taking the charger out sends nothing and shows in the next poll.
 
 Percent is read off the curve in HeadsetControl's source comments, in a straight line between its
 points. G HUB was compared at one point: 3963 mV, 78 % in both. On the charger the voltage is the

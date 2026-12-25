@@ -79,7 +79,7 @@ export interface About { version: string; commit: string; dev: boolean }
 
 export interface InfoApi {
   /** One Windows notification, under the app's name. */
-  notify(text: string): Promise<void>;
+  notify(title: string, text: string): Promise<void>;
   about(): Promise<About>;
   /** Seconds since the keyboard or mouse was last touched. */
   idleSeconds(): Promise<number>;
@@ -91,6 +91,8 @@ export interface HeadsetState {
   online: boolean | null;
   /** 0 to 1. */
   battery: number | null;
+  /** On the charger, or just off it: there is no percent then. */
+  charging: boolean | null;
   micMuted: boolean | null;
   /** The headset's own volume knob, 0 to 1. Null until it has been turned. */
   volume: number | null;
@@ -346,7 +348,7 @@ export async function tauriSetup(): Promise<SetupApi> {
 
 export async function tauriInfo(): Promise<InfoApi> {
   const { invoke } = await import("@tauri-apps/api/core");
-  return { notify: (text) => invoke("notify", { text }), about: () => invoke("about"), idleSeconds: () => invoke("idle_seconds") };
+  return { notify: (title, text) => invoke("notify", { title, text }), about: () => invoke("about"), idleSeconds: () => invoke("idle_seconds") };
 }
 
 export async function tauriHotkeys(): Promise<HotkeyApi> {
@@ -437,6 +439,7 @@ export async function tauriWindow(): Promise<WindowApi> {
 }
 
 // Browser preview state. `?fresh` previews a PC where nothing is set up yet, `?away` a headset that is switched off, `?micfail` a mic that won't open.
+const g535 = () => location.search.includes("g535"); // asked each time: a journey plugs it in later
 const preview = { installed: !location.search.includes("fresh"), isDefault: !location.search.includes("fresh"), media: location.search.includes("media"), chat: location.search.includes("chat"), chat44: location.search.includes("chat44"), away: location.search.includes("away"), micfail: location.search.includes("micfail") };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -459,13 +462,20 @@ export const mockSetup = (): SetupApi => ({
 /** Browser preview: a fake engine with the devices of a typical setup. */
 export function mockEngine(): EngineApi {
   let state: Snapshot = { status: { state: "stopped" }, bypass: false };
+  let outputs: string[] = [];
+  // As the engine does: the first output that is on, and a headset that says it is off isn't.
+  const follow = () => {
+    const on = outputs.find((id) => !(preview.away && id === (g535() ? "wasapi:g535" : "wasapi:arctis")));
+    state = { ...state, status: on ? { state: "running", output: on } : outputs.length ? { state: "reconnecting", error: "none of your outputs is switched on" } : { state: "stopped" } };
+    return state;
+  };
   const kinds: Record<string, Kind> = { PK: "peak", LSC: "lowShelf", LS: "lowShelf", HSC: "highShelf", HS: "highShelf" };
   return {
     listOutputs: async () => [
       ...(preview.installed ? [{ id: "wasapi:fx", name: "EarShotMixer (FxSound Audio Enhancer)", channels: 2, sampleRate: 48000, spatial: true }] : []),
       ...(preview.installed && preview.media ? [{ id: "wasapi:fx2", name: "EarShotMixer Media (2- FxSound Audio Enhancer)", channels: 2, sampleRate: 48000 }] : []),
       ...(preview.installed && preview.chat ? [{ id: "wasapi:fx3", name: "EarShotMixer Chat (3- FxSound Audio Enhancer)", channels: 2, sampleRate: preview.chat44 ? 44100 : 48000 }] : []),
-      ...(location.search.includes("g535")
+      ...(g535()
         ? [
             { id: "wasapi:g535", name: "Headset Earphone (Logitech G535 Gaming Headset)", channels: 2, sampleRate: 48000 },
             { id: "wasapi:spdif", name: "Realtek Digital Output (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
@@ -490,11 +500,11 @@ export function mockEngine(): EngineApi {
         : []),
       ...(location.search.includes("nocable") ? [] : [{ id: "wasapi:cable", name: "EarShotMixer Mic Feed - do not pick (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 }]),
     ],
-    snapshot: async () => state,
+    snapshot: async () => follow(),
     setPlan: async (plan) => {
       (window as any).plan = plan; // what the engine would get, for the journeys
-      const on = plan?.outputs.find((o) => !(preview.away && o.id === "wasapi:arctis"));
-      state = { ...state, status: on ? { state: "running", output: on.id } : plan?.outputs.length ? { state: "reconnecting", error: "none of your outputs is switched on" } : { state: "stopped" } };
+      outputs = plan?.outputs.map((o) => o.id) ?? [];
+      follow();
     },
     setPreset: async () => {},
     setBypass: async (bypass) => void (state = { ...state, bypass }),
@@ -544,12 +554,30 @@ export function mockStartup(): StartupApi {
   return { startsWithWindows: async () => on, setStartsWithWindows: async (enabled) => void (on = enabled) };
 }
 
-export const mockInfo = (): InfoApi => ({ notify: async (text) => void ((window as any).notified = [...((window as any).notified ?? []), text]), about: async () => ({ version: "0.0.0", commit: "preview", dev: true }), idleSeconds: async () => (window as any).idleSeconds ?? 0 });
+export const mockInfo = (): InfoApi => ({ notify: async (_title, text) => void ((window as any).notified = [...((window as any).notified ?? []), text]), about: async () => ({ version: "0.0.0", commit: "preview", dev: true }), idleSeconds: async () => (window as any).idleSeconds ?? 0 });
 
-/** A Nova Pro at 75 %. `window.dial(game, chat)` turns its dial in the preview. */
+/**
+ * A Nova Pro at 75 %, or with `?g535` a G535; `&battery=18`, `&charging` and `&away` say how it is.
+ * `window.headset({ online: true })` changes that later, `window.dial(game, chat)` turns the Nova's dial.
+ */
 export const mockHeadset = (): HeadsetApi => {
-  let state: HeadsetState = { model: "Arctis Nova Pro Wireless", online: !preview.away, battery: 0.75, micMuted: false, volume: null, dial: null, activity: 0 };
+  const charging = location.search.includes("charging");
+  let state: HeadsetState = {
+    model: g535() ? "Logitech G535" : "Arctis Nova Pro Wireless",
+    online: !preview.away,
+    battery: charging ? null : Number(location.search.match(/battery=(\d+)/)?.[1] ?? 75) / 100,
+    charging: g535() ? charging : null,
+    micMuted: g535() ? null : false,
+    volume: null,
+    dial: null,
+    activity: 0,
+  };
   const listeners = new Set<{ onChange(state: HeadsetState): void }>(); // wrapped: React subscribes the same function twice in dev
+  (window as any).headset = (change: Partial<HeadsetState>) => {
+    state = { ...state, ...change };
+    preview.away = state.online === false;
+    listeners.forEach((l) => l.onChange(state));
+  };
   (window as any).volume = (volume: number) => listeners.forEach((l) => l.onChange((state = { ...state, volume })));
   (window as any).touch = () => listeners.forEach((l) => l.onChange((state = { ...state, activity: state.activity + 1 }))); // a button on the device
   (window as any).dial = (game: number, chat: number) => {
@@ -558,7 +586,7 @@ export const mockHeadset = (): HeadsetApi => {
   };
   return {
     state: async () => state,
-    features: async () => ({
+    features: async () => g535() ? { model: "Logitech G535", dial: false, settings: [], display: null } : ({
       model: "Arctis Nova Pro Wireless",
       dial: true,
       settings: [
@@ -802,11 +830,12 @@ export function mockMic(): MicApi {
   return {
     listMics: async () => [
       { id: "mic:cable", name: "EarShotMixer Mic (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 },
-      ...(location.search.includes("g535") ? [{ id: "mic:g535", name: "Headset Microphone (Logitech G535 Gaming Headset)", channels: 1, sampleRate: 48000 }] : []),
+      ...(g535() ? [{ id: "mic:g535", name: "Headset Microphone (Logitech G535 Gaming Headset)", channels: 1, sampleRate: 48000 }] : []),
       { id: "mic:arctis", name: "Microphone (7- Arctis Nova Pro Wireless)", channels: 1, sampleRate: 48000 },
       ...(location.search.includes("x200") ? [{ id: "mic:x200", name: "Headset Microphone (Wireless Headset X200)", channels: 1, sampleRate: 48000 }] : []),
       { id: "mic:rtk", name: "Microphone Array (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
       ...(location.search.includes("eight") ? ["Brio 505", "Shure MV7", "Focusrite USB Audio", "AirPods Pro", "WH-1000XM5", "HD Pro Webcam C920"].map((name) => ({ id: `mic:${name}`, name: `Microphone (${name})`, channels: 1, sampleRate: 48000 })) : []),
+      ...(g535() ? [{ id: "mic:brio", name: "Microphone (Brio 505)", channels: 1, sampleRate: 48000 }] : []),
     ],
     setMic: async (route) => void (running = route !== null),
     setStrength: async () => {},

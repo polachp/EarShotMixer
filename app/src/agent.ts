@@ -25,7 +25,7 @@ export interface AgentHost {
     /** The EarShotMixer device apps play into. `spatial`: Windows spatial sound is on for it; null: unknown. */
     device: { name: string; spatial: boolean | null } | null;
     /** A headset EarShotMixer has a plugin for, while it is connected. */
-    headset: { model: string; settings: Record<string, string> } | null;
+    headset: { model: string; settings: Record<string, string>; battery: string | null } | null;
     presets: string[];
     /** Apps that are open, and closed ones with a rule. `preset`: what the app loads into its channel while it is open. */
     apps: { name: string; open: boolean; channel: string; preset: string | null }[];
@@ -396,7 +396,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
         output: state.output ? { device: state.output.name, headphone_correction: state.output.correction?.name ?? null, spatial_sound: spatial(state.output.spatial), presets: state.output.presets } : null,
         earshotmixer_device: state.device ? { device: state.device.name, spatial_sound: spatial(state.device.spatial) } : null,
         headset: state.headset
-          ? { model: state.headset.model, set_by_earshotmixer: state.headset.settings, own_eq: "unknown: EarShotMixer can't read the headset's onboard EQ. Ask the person whether it is flat; with a correction on top it should be." }
+          ? { model: state.headset.model, battery: state.headset.battery, set_by_earshotmixer: state.headset.settings, own_eq: "unknown: EarShotMixer can't read the headset's onboard EQ. Ask the person whether it is flat; with a correction on top it should be." }
           : null,
         presets: ["Flat", ...state.presets],
         apps: state.apps,

@@ -6,6 +6,8 @@ import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPrese
 import { EXTRA_CHANNELS, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullDb, tickAt, isBroadcast, isCable, isCableInput, isOurName, isVirtualDevice, shortName, straysInto } from "./devices";
 import { DEVICE_ICONS, fitLabels, iconOf, iconPath, railItems } from "./deviceicons";
 import type { DeviceIcon, DeviceKind } from "./deviceicons";
+import { batteryOf, batteryWords } from "./headset";
+import type { Battery } from "./headset";
 import type { ExtraChannel } from "./devices";
 import { EAR_BANDS, REFERENCE_DB, answer, earPreset, startEar } from "./eartest";
 import type { EarAnswer, EarPoint } from "./eartest";
@@ -1058,6 +1060,27 @@ function CorrectionPicker(p: { autoEq: AutoEqApi; current: Correction | null; /*
   );
 }
 
+/**
+ * A headset's battery: the mark and the figure, amber when low, a bolt while charging, struck out when off.
+ * `away`: it stands under another device, so it says whose it is.
+ */
+export function BatteryChip(p: { battery: Battery; device: string; away?: boolean }) {
+  const b = p.battery;
+  const words = batteryWords(b);
+  const title = b.kind === "off" ? `${p.device} is switched off` : `${p.device}, battery: ${words}${b.kind === "charging" && b.percent !== null ? ", charging" : ""}${b.kind === "level" && b.low ? ", low" : ""}`;
+  return (
+    <span className={`battery is-${b.kind}${b.kind === "level" && b.low ? " is-low" : ""}${p.away ? " battery-away" : ""}`} role="img" aria-label={title} title={title}>
+      <svg viewBox="0 0 20 12" aria-hidden="true">
+        <path d="M3 1.5h12A1.5 1.5 0 0 1 16.5 3v6a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 9V3A1.5 1.5 0 0 1 3 1.5zM18.5 4.5v3" />
+        {b.kind === "level" && <rect x="3.5" y="3.5" width={Math.max(1, (b.percent / 100) * 11)} height="5" rx="0.5" />}
+        {b.kind === "charging" && <path className="battery-bolt" d="M9.8 2.8 6.6 6.5h4.8L8.2 9.2" />}
+        {b.kind === "off" && <path d="M5.5 8.5l7-5" />}
+      </svg>
+      <span>{p.away ? `${p.device} is off` : words}</span>
+    </span>
+  );
+}
+
 /** A device's icon, line art from deviceicons.ts. */
 export function DeviceIconSvg(p: { icon: DeviceIcon }) {
   return (
@@ -1134,7 +1157,15 @@ function IconPick(p: { name: string; icon: DeviceIcon; open: boolean; onOpen(ope
 }
 
 /** One device as the sidebar sees it. */
-export interface RailDevice { id: string; name: string; fullName: string; icon: DeviceIcon; online: boolean }
+export interface RailDevice {
+  id: string;
+  name: string;
+  fullName: string;
+  icon: DeviceIcon;
+  online: boolean;
+  /** Set for outputs only: the headset's mic is on the same battery. */
+  battery?: Battery | null;
+}
 
 /**
  * A status block at the foot of the sidebar: the state and the device name (a click opens the page),
@@ -1221,23 +1252,6 @@ export function StatusBlock(p: {
   );
 }
 
-/** A headset's battery, as full as it is, with a bolt while it charges. Only what is known is drawn: without a level just the bolt. */
-export function BatteryChip(p: { battery: number | null; charging?: boolean | null }) {
-  if (p.battery === null && !p.charging) return null;
-  const percent = p.battery === null ? null : Math.round(p.battery * 100);
-  const words = [percent !== null && `Battery ${percent} %`, p.charging && (percent === null ? "Charging" : "charging")].filter(Boolean).join(", ");
-  return (
-    <span className={`battery${!p.charging && percent !== null && percent <= 20 ? " is-low" : ""}`} title={words}>
-      <svg viewBox="0 0 22 12" aria-hidden="true">
-        <path d="M2.5 1h15A1.5 1.5 0 0 1 19 2.5v7a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 1 9.5v-7A1.5 1.5 0 0 1 2.5 1zM21 4.5v3" />
-        {p.charging ? <path className="battery-fill" d="M11 2 7 6.7h2.6L9 10l4-4.7h-2.6z" /> : <rect className="battery-fill" x="3" y="3" width={14 * p.battery!} height="6" />}
-      </svg>
-      <span className="visually-hidden">{words}</span>
-      {percent !== null && <span aria-hidden="true">{percent} %</span>}
-    </span>
-  );
-}
-
 /**
  * The presets an output loads when it starts playing, as small labels in their channel's colour, "+N" for
  * those that don't fit. A click lists them, each with Remove.
@@ -1317,6 +1331,8 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
   kind: DeviceKind;
   /** The full Windows name; the row shows it shortened. */
   nameOf(item: T): string;
+  /** The headsets we follow: their devices show their battery. */
+  headsets: LearnedHeadset[];
   /** Every device listed, so two never get the same short name. */
   devices: Device[];
   stateOf(item: T): "active" | "online" | "offline";
@@ -1329,7 +1345,7 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
   useTitle: string;
   canUse: boolean;
   onUse(item: T): void;
-  /** The row's second line, before which the headset's battery will go (issue #40). Every row is as tall with it as without. */
+  /** The row's second line, after the headset's battery. Every row is as tall with it as without. */
   detail?(item: T, name: string): React.ReactNode;
 }) {
   const [drag, setDrag] = useState<number | null>(null);
@@ -1348,6 +1364,7 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
         const fullName = p.nameOf(o);
         const name = shortName(fullName, p.devices);
         const detail = p.detail?.(o, name);
+        const battery = batteryOf(p.headsets, fullName);
         return (
           <li
             key={o.id}
@@ -1386,7 +1403,12 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
             />
             <div className="device-text">
               <span className="row-title" title={fullName}>{name}</span>
-              {detail && <div className="device-line">{detail}</div>}
+              {(battery || detail) && (
+                <div className="device-line">
+                  {battery && <BatteryChip battery={battery} device={name} />}
+                  {detail}
+                </div>
+              )}
             </div>
             {state === "active" && (
               <span className="badge badge-active">
@@ -1426,6 +1448,7 @@ export function Devices(p: {
   /** The output picked by hand to play on now, ahead of the order. */
   chosen: string | null;
   onChoose(id: string | null): void;
+  headsets: LearnedHeadset[];
   /** The headset's model name while it says it is switched off: its output stays listed by Windows, but nothing plays there. */
   headsetAway: string | null;
   status: Status;
@@ -1447,8 +1470,6 @@ export function Devices(p: {
   unread: { id: string; name: string; hardware: string }[];
   onCheck(headset: { id: string; name: string; hardware: string }): void;
   onHideCheck(headset: { hardware: string }): void;
-  /** What headsets a check learned to read say. */
-  heard: LearnedHeadset[];
 }) {
   const virtual = p.detected?.id ?? p.source;
   // The output whose correction is open for picking, if any.
@@ -1534,6 +1555,7 @@ export function Devices(p: {
           kind="output"
           nameOf={nameOf}
           devices={p.devices}
+          headsets={p.headsets}
           stateOf={(o) => (o.id === p.activeId ? "active" : online(o) ? "online" : "offline")}
           onItems={p.onOutputs}
           chosen={p.chosen}
@@ -1545,18 +1567,7 @@ export function Devices(p: {
             if (p.outputs.length > 1) p.onChoose(o.id); // with one output there is no order to overrule
             if (!p.running) p.onRunning(true);
           }}
-          detail={(o, name) => {
-            const heard = p.heard.find((h) => h.online !== false && (h.battery !== null || h.charging) && nameOf(o).includes(h.name));
-            const presets = o.presets && Object.keys(o.presets).length > 0;
-            return (
-              (heard || presets) && (
-                <>
-                  {heard && <BatteryChip {...heard} />}
-                  {presets && <PresetLabels device={name} presets={o.presets!} onRemove={(key) => p.onRule(o.id, key)} />}
-                </>
-              )
-            );
-          }}
+          detail={(o, name) => o.presets && Object.keys(o.presets).length > 0 && <PresetLabels device={name} presets={o.presets} onRemove={(key) => p.onRule(o.id, key)} />}
         />
       )}
       <p className="hint hint-below">
@@ -1599,14 +1610,17 @@ export function Devices(p: {
         </p>
       )}
       {p.outputs.length > 1 && (
-        <ul className="group group-below">
-          <li>
-            <label className="row">
-              <span className="row-title">Switch outputs automatically</span>
-              <input type="checkbox" role="switch" className="switch" checked={p.autoSwitch} onChange={(e) => p.onAutoSwitch(e.target.checked)} />
-            </label>
-          </li>
-        </ul>
+        <>
+          <ul className="group group-below">
+            <li>
+              <label className="row">
+                <span className="row-title">Switch outputs automatically</span>
+                <input type="checkbox" role="switch" className="switch" checked={p.autoSwitch} onChange={(e) => p.onAutoSwitch(e.target.checked)} />
+              </label>
+            </li>
+          </ul>
+          <p className="hint hint-below">Also when a supported headset is switched off, and back when it is on again.</p>
+        </>
       )}
       {available.length > 0 && (
         <ul className="group group-below">
@@ -2153,8 +2167,10 @@ export function Mixer(p: {
   levels(): Promise<Record<string, number>>;
   channels: Strip[];
   output: { name: string; fullName: string; correction: NamedPreset | null; playing: boolean } | undefined;
-  /** The headset the output belongs to, while it is switched on. */
-  headset: HeadsetState | undefined;
+  /** The battery of the output's headset, or of one that is off while something else plays. */
+  battery: { device: RailDevice; battery: Battery } | null;
+  /** The output's headset is on and its mic is muted. */
+  micMuted: boolean;
   /** Game and Media against Chat, -1 to 1 (devices.ts). */
   balance: number;
   /** The EQ is off everywhere. */
@@ -2431,11 +2447,11 @@ export function Mixer(p: {
             <h2 className="strip-plate">
               {p.output.playing ? "Output" : "Stopped"}
               <small title={p.output.fullName}>{p.output.name}</small>
-              {p.headset && (p.headset.battery !== null || p.headset.micMuted) && (
+              {(p.battery || p.micMuted) && (
                 <small>
-                  {p.headset.battery !== null && `Battery ${Math.round(p.headset.battery * 100)} %`}
-                  {p.headset.battery !== null && p.headset.micMuted && ", "}
-                  {p.headset.micMuted && "mic muted"}
+                  {p.battery && <BatteryChip battery={p.battery.battery} device={p.battery.device.name} away={p.battery.battery.kind === "off" && p.battery.device.name !== p.output.name} />}
+                  {p.battery && p.micMuted && ", "}
+                  {p.micMuted && "mic muted"}
                 </small>
               )}
             </h2>
@@ -2499,13 +2515,15 @@ export function Plugins(p: {
     <>
       <h2>Learned from a check</h2>
       <ul className="group">
-        {p.learned.map((l) => (
+        {p.learned.map((l) => {
+          const battery = batteryOf([l], l.name);
+          return (
           <li key={l.name} className="row">
             <span className="row-title" title={l.name}>
               {shortName(l.name)}
               <small>Tells: {l.tells}</small>
             </span>
-            {l.online !== false && <BatteryChip {...l} />}
+            {battery && battery.kind !== "off" && <BatteryChip battery={battery} device={shortName(l.name)} />}
             {l.online !== null ? (
               <span className="row-detail">{l.online ? "Switched on" : "Switched off"}</span>
             ) : (
@@ -2515,7 +2533,8 @@ export function Plugins(p: {
               Stop using
             </button>
           </li>
-        ))}
+          );
+        })}
       </ul>
       <p className="hint hint-below">
         EarShotMixer uses only what the check detected. It listens and never asks, so after a start it knows nothing until the headset says something: one
@@ -2533,6 +2552,7 @@ export function Plugins(p: {
   }
   const status = [
     p.state?.online === false ? "Headset switched off" : p.state?.online ? "Connected" : null,
+    p.state?.online && p.state.charging ? "charging" : null,
     p.state?.online && p.state.battery !== null ? `battery ${Math.round(p.state.battery * 100)}%` : null,
     p.state?.online && p.state.micMuted ? "mic muted" : null,
   ].filter(Boolean).join(", ");
@@ -2568,7 +2588,9 @@ export function Plugins(p: {
       </div>
       <h2>{p.headset.model}</h2>
       <p className="hint">{status}</p>
-      <h2>Controls</h2>
+      {p.headset.dial || p.headset.settings.length > 0 ? (
+        <>
+          <h2>Controls</h2>
           <ul className="group">
             {p.headset.dial && (
               <li>
@@ -2612,7 +2634,10 @@ export function Plugins(p: {
               doesn't respond.
             </p>
           )}
-
+        </>
+      ) : (
+        <p className="hint">Nothing to set here. It tells EarShotMixer its battery and when it is switched off, so the sound can move to your next device.</p>
+      )}
 
       {p.headset.display && (
         <>
@@ -3175,6 +3200,7 @@ export function Mic(p: {
   mic: SavedMic;
   /** The one the mic path uses, or would: first in the list that is there. */
   inUse: string | null;
+  headsets: LearnedHeadset[];
   /** The headset's model name while it is switched off: Windows still lists its mic. */
   headsetAway: string | null;
   status: MicSnapshot;
@@ -3248,6 +3274,7 @@ export function Mic(p: {
           kind="mic"
           nameOf={(m) => nameOf(m) || "Unknown microphone"}
           devices={mics}
+          headsets={p.headsets}
           stateOf={(m) => (m.id === p.inUse && running ? "active" : online(m) ? "online" : "offline")}
           onItems={(list) => p.onMic({ ...p.mic, list, chosen: list.some((m) => m.id === p.mic.chosen) ? p.mic.chosen : null, on: p.mic.on && list.length > 0 })}
           chosen={p.mic.chosen}
@@ -3271,14 +3298,17 @@ export function Mic(p: {
         {pinned && <> <FollowOrder onClick={() => p.onMic({ ...p.mic, chosen: null })} /></>}
       </p>
       {p.mic.list.length > 1 && (
-        <ul className="group group-below">
-          <li>
-            <label className="row">
-              <span className="row-title">Switch microphones automatically</span>
-              <input type="checkbox" role="switch" className="switch" checked={p.mic.autoSwitch} onChange={(e) => p.onMic({ ...p.mic, autoSwitch: e.target.checked })} />
-            </label>
-          </li>
-        </ul>
+        <>
+          <ul className="group group-below">
+            <li>
+              <label className="row">
+                <span className="row-title">Switch microphones automatically</span>
+                <input type="checkbox" role="switch" className="switch" checked={p.mic.autoSwitch} onChange={(e) => p.onMic({ ...p.mic, autoSwitch: e.target.checked })} />
+              </label>
+            </li>
+          </ul>
+          <p className="hint hint-below">Also when a supported headset is switched off, and back when it is on again.</p>
+        </>
       )}
       {available.length > 0 && (
         <ul className="group group-below">
