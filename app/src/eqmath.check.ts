@@ -655,7 +655,7 @@ import { BUILTIN } from "./builtin.ts";
 console.log("retired presets ok");
 
 // Devices named while the app was FreeSeries (issue #21) are still ours until the app renames them, and they are the ones it renames.
-import { findVirtualDevice as findOurs, isCableUnnamed, isOldName, virtualChannels as ourChannels } from "./devices.ts";
+import { findVirtualDevice as findOurs, isCableUnnamed, isOldName, lostNames, virtualChannels as ourChannels } from "./devices.ts";
 {
   const dev = (id: string, name: string) => ({ id, name, channels: 2, sampleRate: 48000 });
   const old = [dev("m", "FreeSeries Media (2- FxSound Audio Enhancer)"), dev("x", "FreeSeries (FxSound Audio Enhancer)"), dev("c", "FreeSeries Chat (3- FxSound Audio Enhancer)")];
@@ -666,5 +666,8 @@ import { findVirtualDevice as findOurs, isCableUnnamed, isOldName, virtualChanne
   if (findOurs([dev("m", "EarShotMixer Media (2- FxSound Audio Enhancer)"), dev("x", "EarShotMixer (FxSound Audio Enhancer)")])?.id !== "x") throw new Error("the main device under the new name");
   if (!isOldName("FreeSeries (FxSound Audio Enhancer)") || isOldName("EarShotMixer (FxSound Audio Enhancer)")) throw new Error("old names");
   if (!isCableUnnamed(dev("c", "FreeSeries Mic Feed - do not pick (VB-Audio Virtual Cable)")) || !isCableUnnamed(dev("c", "CABLE Input (VB-Audio Virtual Cable)")) || isCableUnnamed(dev("c", "EarShotMixer Mic Feed - do not pick (VB-Audio Virtual Cable)"))) throw new Error("cable names");
+  const reset = [dev("x", "Speakers (FxSound Audio Enhancer)"), dev("m", "EarShotMixer Media (2- FxSound Audio Enhancer)"), dev("c", "Speakers (3- FxSound Audio Enhancer)")];
+  if (lostNames(reset).map((d) => d.id).join() !== "x,c") throw new Error("channels a reboot put back to Speakers");
+  if (lostNames([dev("x", "Speakers (FxSound Audio Enhancer)")]).length || lostNames(old.slice(0, 1)).length) throw new Error("a lone FxSound device, or one already ours, needs no name");
 }
 console.log("old names ok");

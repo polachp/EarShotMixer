@@ -3,7 +3,7 @@ import type { AgentApi, HeadsetApi, HeadsetFeatures, HeadsetState, AppsApi, Auto
 import { trayMenu, trayPick } from "./tray";
 import { unchanged } from "./api";
 import { iconOf } from "./deviceicons";
-import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isVirtualDevice, pickMic, shortName, virtualChannels } from "./devices";
+import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isVirtualDevice, lostNames, pickMic, shortName, virtualChannels } from "./devices";
 import { BUILTIN } from "./builtin";
 import { createAgent } from "./agent";
 import { useScreen } from "./screen";
@@ -144,8 +144,8 @@ export default function App(p: {
   }, [devices]); // eslint-disable-line react-hooks/exhaustive-deps
   const cable = devices.find(isCableInput);
   // A cable still under VB-Audio's names gets ours: "EarShotMixer Mic" to pick, "EarShotMixer Mic Feed - do not pick" the other end.
-  // Devices named while the app was FreeSeries get today's names too (issue #21). No prompt either way.
-  const unnamed = devices.filter((d) => (isCableInput(d) && isCableUnnamed(d)) || (isVirtualDevice(d) && isOldName(d.name))).map((d) => d.name).join("|");
+  // Devices named while the app was FreeSeries get today's names too (issue #21), and so do channels a reboot put back to "Speakers". No prompt either way.
+  const unnamed = [...devices.filter((d) => (isCableInput(d) && isCableUnnamed(d)) || (isVirtualDevice(d) && isOldName(d.name))), ...lostNames(devices)].map((d) => d.name).join("|");
   useEffect(() => {
     if (!unnamed) return;
     p.setup.nameDevice().then(() => {
