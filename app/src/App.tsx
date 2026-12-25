@@ -471,7 +471,7 @@ export default function App(p: {
   const onHotkey = useRef<(action: string) => void>(() => {});
   onHotkey.current = (action) => {
     if (action === "bypass") toggleBypass();
-    else if (action === "mic") micOn !== null && setMicSettings((m) => ({ ...m, on: !m.on }));
+    else if (action === "mic") cable && micInUse && setMicSettings((m) => ({ ...m, on: !m.on }));
     else if (channels[0] && !testing) {
       const at = loadable.findIndex((n) => n.name === mainSound.presetName.replace(/ \(edited\)$/, "")); // -1: an agent's curve, "next" starts at Flat
       loadPreset(channels[0].key, loadable[action === "next-sound" ? (at + 1) % loadable.length : (Math.max(at, 0) + loadable.length - 1) % loadable.length]);
@@ -482,24 +482,18 @@ export default function App(p: {
     return () => void stop.then((unsubscribe) => unsubscribe());
   }, [p.hotkeys]);
 
-  const micOn = cable && micInUse ? mic.on : null;
   const outputRail = outputs.map((o) => ({ id: o.id, name: nameOf(o.id), icon: iconOf({ name: devices.find((d) => d.id === o.id)?.name ?? o.name, icon: o.icon }, "output"), online: deviceOnline(o, devices, headsetAway) }));
   const micRail = mic.list.map((m) => {
     const name = mics.find((d) => d.id === m.id)?.name ?? m.name;
     return { id: m.id, name: shortName(name), icon: iconOf({ name, icon: m.icon }, "mic"), online: deviceOnline(m, mics.filter((d) => !isCable(d)), headsetAway) };
   });
 
-  // The tray's right-click menu shows the same state as the pages and acts through the same setters.
+  // The quick controls' "More" menu shows the same state as the pages and acts through the same setters.
   const trayItems = trayMenu({
-    outputs: outputs.map((o) => ({ id: o.id, name: shortName(o.name) })),
-    listening,
     sounds: loadable.map((n) => n.name),
     sound: mainSound.presetName,
     bypass,
     running,
-    mics: mic.list.map((m) => ({ id: m.id, name: shortName(m.name) })),
-    micInUse,
-    micOn,
   });
   const trayKey = JSON.stringify(trayItems);
   useEffect(() => void p.tray.setMenu(JSON.parse(trayKey)).catch(() => {}), [p.tray, trayKey]);
@@ -507,7 +501,6 @@ export default function App(p: {
   const quick: QuickState = {
     output: quickRow(virtual ? outputRail : [], listening, chosenOutput, status.state === "running" ? { state: "active", word: "Active" } : status.state === "reconnecting" ? { state: "fault", word: "No sound", error: status.error } : { state: "idle", word: "Stopped" }),
     mic: quickRow(cable ? micRail : [], micInUse, mic.chosen, !mic.on ? { state: "idle", word: "Off" } : micStatus.error ? { state: "fault", word: "Mic failed", error: micStatus.error } : micLive ? { state: "active", word: "Active" } : { state: "idle", word: "Starting" }),
-    micOn,
   };
   const quickKey = JSON.stringify(quick);
   useEffect(() => void p.tray.setQuick(JSON.parse(quickKey)).catch(() => {}), [p.tray, quickKey]);
@@ -524,13 +517,12 @@ export default function App(p: {
     if (kind === "hello") {
       p.tray.setQuick(quick).catch(() => {});
       relist();
-    } else if (kind === "output") setChosenOutput(value || null); // no id: follow the order again
+    } else if (kind === "output") setChosenOutput(value);
     else if (kind === "sound") {
       const named = loadable.find((n) => n.name === value);
       if (named && channels[0] && !testing) loadPreset(channels[0].key, named);
     } else if (kind === "bypass") toggleBypass();
-    else if (kind === "usemic") setMicSettings((m) => ({ ...m, chosen: value || null }));
-    else if (kind === "mic") setMicSettings((m) => ({ ...m, on: !m.on }));
+    else if (kind === "usemic") setMicSettings((m) => ({ ...m, chosen: value }));
     else if (kind === "running") setRunning(!running);
   };
   useEffect(() => {

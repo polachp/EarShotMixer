@@ -2,7 +2,7 @@ export const app = {
   // The UI alone: main.tsx picks the mock backends outside Tauri, so no audio is touched.
   // Vite's configured port 1420 is strict and `tauri dev` uses it, so take a free one.
   start: ({ root, serve }) => serve("npx vite --port 0 --strictPort false", `${root}app`),
-  ready: "button.nav, .quick-foot", // the app, or the quick controls' own window
+  ready: "button.nav, .quick-tile", // the app, or the quick controls' own window
   size: [1040, 700], // tauri.conf.json
 };
 
@@ -301,26 +301,30 @@ export const journeys = {
     "click button.nav::Mixer", "see .strips",
     `call document.body.dataset.mixer = (() => { const at = (s) => document.querySelector(s).getBoundingClientRect(); const c = at(".crossfade"), m = at(".main"); return [c.width, c.left - m.left - m.right + c.right].join(); })()`,
     "see body[data-mixer=\"986,0\"]", "shot wide-mixer"],
-  // Issue #35: the tray flyout (`/?flyout`), with the real App answering from a frame out of sight. A tile switches the
-  // device, "Follow the order" takes that back, the switch turns the mic off, Escape closes it, and the app opens from it.
-  flyout: [...twoMics, "go /?flyout", "see .quick button[aria-label=\"Odyssey G65B\"][aria-pressed=true]", "see [aria-label=\"Playing on\"] .badge-active::Active", "see [aria-label=\"You talk into\"] .badge-active::Active", "gone .quick button::Follow the order", "gone .quick::EQ", "gone button.nav", "shot flyout",
-    "click .quick button[aria-label^=\"Realtek\"]", "see [aria-label=\"Playing on\"] b::Realtek(R) Audio", "see .quick button[aria-label^=\"Realtek\"][aria-pressed=true]", "see [aria-label=\"Playing on\"] button::Follow the order", "shot flyout-picked",
-    "click [aria-label=\"Playing on\"] button::Follow the order", "see [aria-label=\"Playing on\"] b::Odyssey G65B", "gone [aria-label=\"Playing on\"] button::Follow the order",
-    "click [aria-label=\"You talk into\"] button[aria-label^=\"Realtek\"]", "see [aria-label=\"You talk into\"] b::Realtek(R) Audio", "see [aria-label=\"You talk into\"] button[aria-pressed=true][aria-label^=\"Realtek\"]",
-    "click .quick input[aria-label=\"Mic on\"]", "see [aria-label=\"You talk into\"] small::Off", "see .quick input[aria-label=\"Mic on\"]:not(:checked)", "gone [aria-label=\"You talk into\"] [aria-pressed=true]", "shot flyout-mic-off",
-    "call document.body.dataset.fits = String(Number(document.body.dataset.fit) === document.querySelector('.quick').offsetHeight)", "see body[data-fits=true]",
-    "key Escape", "see body[data-quick=closed]", "click button[aria-label=\"Open EarShotMixer\"]", "see body[data-quick=app]",
-    "go /", "see button.nav::off"],
-  // Its faults: a headset that is switched off is greyed and named while the next device plays; a mic that won't open says so; nothing set up.
-  "flyout-faults": [...headsetFirst, "go /?flyout&away", "see .quick button[aria-label=\"Arctis Nova Pro Wireless (offline)\"]:disabled", "see [aria-label=\"Playing on\"] .quick-note::Arctis Nova Pro Wireless is offline", "see [aria-label=\"Playing on\"] .badge-active", "see [aria-label=\"You talk into\"] .quick-note::Arctis Nova Pro Wireless is offline", "shot flyout-offline",
-    "go /?flyout&micfail", "see .quick .is-fault::Mic failed", "see .quick-note::isn't plugged in", "gone [aria-label=\"You talk into\"] [aria-pressed=true]", "shot flyout-mic-failed",
-    "go /?flyout&nocable", "see [aria-label=\"You talk into\"] b::Not set up", "see .quick input[aria-label=\"Mic on\"]:disabled", "shot flyout-nocable"],
-  // The same thing on the desktop: off by default, switched on in Settings, and it can be dragged by everything but its controls.
+  // Issue #35: the tray flyout (`/?flyout`), with the real App answering from a frame out of sight. Icons only: names, state
+  // and faults are in the tooltips, the one in use is pressed. A click switches the device, Escape closes it, and the app opens from it.
+  flyout: [...twoMics, "go /?flyout", "see [aria-label=Output] [aria-pressed=true][title=\"Odyssey G65B. Active\"]", "see [aria-label=Mic] [aria-pressed=true][title=\"Arctis Nova Pro Wireless. Active\"]", "gone button.nav", "shot flyout",
+    "call document.body.dataset.text = document.querySelector('.quick').innerText.split(/\\s+/).join()", "see body[data-text=\"Output,Mic,Open,More\"]", "gone .quick [role=switch]",
+    "call document.body.dataset.mark = getComputedStyle(document.querySelector('.quick [aria-pressed=true]'), '::after').content.includes('\u2713')", "see body[data-mark=true]",
+    "click [aria-label=Output] button[title^=\"Realtek\"]", "see [aria-label=Output] [aria-pressed=true][title=\"Realtek(R) Audio. Active\"]", "shot flyout-picked",
+    "click [aria-label=Mic] button[title^=\"Realtek\"]", "see [aria-label=Mic] [aria-pressed=true][title^=\"Realtek\"]",
+    "call document.body.dataset.fits = (() => { const q = document.querySelector('.quick'); return document.body.dataset.fit === `${q.offsetWidth}x${q.offsetHeight}` && q.offsetWidth <= 160 && q.offsetHeight <= 150; })()", "see body[data-fits=true]",
+    "key Escape", "see body[data-quick=closed]", "click .quick button[aria-label=\"Open EarShotMixer\"][title=\"Open EarShotMixer\"]", "see body[data-quick=app]", "click .quick button::More", "see body[data-quick=menu]",
+    // The rest of the old tray menu is under More. Rust adds Quit.
+    "call document.body.dataset.menu = document.querySelector('iframe').contentWindow.menu.map((i) => i.label).join('|')", "see body[data-menu=\"Game preset|EQ on|Audio processing\"]"],
+  // Its faults: a headset that is switched off is greyed and named while the next device plays; a mic that won't open; no mic at all; six outputs in two rows.
+  "flyout-faults": [...headsetFirst, "go /?flyout&away", "see .quick button[title=\"Arctis Nova Pro Wireless (offline)\"]:disabled", "see [aria-label=Output] [aria-pressed=true][title$=\"Active. Arctis Nova Pro Wireless is offline\"]", "see [aria-label=Mic] [aria-pressed=true][title$=\"is offline\"]", "shot flyout-offline",
+    "go /?flyout&micfail", "see [aria-label=Mic] .is-fault[title*=\"Mic failed. the microphone isn't plugged in\"]", "gone [aria-label=Mic] [aria-pressed=true]", "see [aria-label=Output] [aria-pressed=true]", "shot flyout-mic-failed",
+    "go /?flyout&nocable", "see [aria-label=Mic] small::Not set up", "see [aria-label=Output] [aria-pressed=true]", "shot flyout-nocable"],
+  // The smaller one on the desktop: off by default, switched on in Settings, and it can be dragged by everything but its buttons.
   // Where it is dragged to is kept per monitor, the latest last, and handed back at the next start.
   widget: [...twoMics, "call document.body.dataset.widget = String(window.widget.on)", "see body[data-widget=false]", "click button.nav::Settings", "see h2::Desktop widget", "click label::Show desktop widget", "wait 200", "call document.body.dataset.widget = String(window.widget.on)", "see body[data-widget=true]", "inview label::Show desktop widget", "shot widget-setting",
     "call window.moveWidget({ monitor: 'one', x: 10, y: 20 })", "call window.moveWidget({ monitor: 'two', x: 30, y: 40 })", "call window.moveWidget({ monitor: 'one', x: 50, y: 60 })", "wait 200",
     "go /", "wait 200", "call document.body.dataset.places = window.widget.on + window.widget.places.map((p) => p.monitor + p.x).join()", "see body[data-places=\"truetwo30,one50\"]",
-    "go /?widget", "see .quick[data-tauri-drag-region] .badge-active", "call document.body.dataset.drag = [getComputedStyle(document.querySelector('.quick')), getComputedStyle(document.querySelector('.quick-tile'))].map((s) => s.getPropertyValue('app-region')).join()", "see body[data-drag=\"drag,no-drag\"]", "shot widget"],
+    "go /?widget", "see .quick-mini[data-tauri-drag-region] [aria-label=Mic] [aria-pressed=true]", "call document.body.dataset.drag = [getComputedStyle(document.querySelector('.quick')), getComputedStyle(document.querySelector('.quick-tile'))].map((s) => s.getPropertyValue('app-region')).join()", "see body[data-drag=\"drag,no-drag\"]", "shot widget",
+    "call document.body.dataset.small = (() => { const q = document.querySelector('.quick-mini'), t = q.querySelector('.quick-tile'); return [q.innerText.trim() === '', t.offsetWidth, t.offsetHeight, q.offsetWidth <= 124, q.offsetHeight <= 68].join(); })()", "see body[data-small=\"true,28,28,true,true\"]",
+    "click [aria-label=Output] button[title^=\"Realtek\"]", "see [aria-pressed=true][title=\"Realtek(R) Audio. Active\"]", "click button[aria-label=\"Open EarShotMixer\"]", "see body[data-quick=app]",
+    "go /?widget&micfail", "see .quick-tile.is-fault[title*=\"Mic failed. the microphone\"]", "shot widget-mic-failed", "go /?widget&away", "see .quick-tile[title^=\"Arctis Nova Pro Wireless (offline)\"]:disabled", "see [aria-label=Mic] [aria-pressed=true]", "shot widget-offline"],
   // The two shortcuts that can be changed. Off while the new keys are pressed; keys of another of ours and keys without Ctrl or Alt aren't taken.
   hotkeys: [...micOn, "click button.nav::Settings", "see kbd::Ctrl+Shift+F8", "see kbd::Ctrl+Shift+F7", "call window.hotkey('mic')", "see button.nav::off", "call window.hotkey('mic')", "see button.nav::Arctis",
     "click button[aria-label=\"Change the keys for Mic on / off\"]", "see kbd::Press the new keys", "wait 200", "call document.body.dataset.keys = String(window.hotkeys.length)", "see body[data-keys=\"0\"]", "shot hotkeys-recording",

@@ -1,17 +1,17 @@
 # Quick controls and shortcuts
 
-Switch the output or the microphone, or the mic off, from the tray flyout or the desktop widget.
+Switch the output or the microphone from the tray flyout or the desktop widget.
 
 ## Sub-features
 
-- `flyout` picks another output and mic, follows the order again, switches the mic off (the app shows it after), closes on Escape and opens the app.
-- `flyout-faults`: the headset off (`?away`), a mic that won't open (`?micfail`), no VB-CABLE (`?nocable`).
-- `widget`: off by default, switched on in Settings, one place per monitor kept over a restart, draggable except on its buttons.
+- `flyout` reads the tooltips, picks another output and mic, closes on Escape, opens the app, and checks what More holds.
+- `flyout-faults`: the headset off (`?away`), a mic that won't open (`?micfail`), no VB-CABLE (`?nocable`), all in the tooltips and marks.
+- `widget`: off by default, switched on in Settings, one place per monitor kept over a restart, draggable except on its buttons, 28 px buttons without text; picks and faults on the icons.
 - `hotkeys`: the mic shortcut switches the mic; new keys are recorded, refused when another of our shortcuts has them, and kept over a restart.
 
 ## How to get to it (user POV)
 
-- Right-click the tray icon, Quick controls; or Ctrl+Shift+F7. The widget: Settings, Show desktop widget.
+- Right-click the tray icon, or Ctrl+Shift+F7. The widget: Settings, Show desktop widget.
 
 ## Driving it with drive.mjs
 
@@ -22,4 +22,4 @@ Preconditions: set the app up on `/` first, then `go /?flyout`.
 ## Gotchas
 
 - `/?flyout` and `/?widget` run the real `App` in a frame; selectors only see the window itself. `window.hotkey("mic")` presses a shortcut, `window.hotkeys` lists the registered ones, `window.widget` is what the shell was told, `window.moveWidget(place)` drags it.
-- Not here: where the windows open, focus, the z-order, the real shortcuts. Those are `quick.rs`.
+- Not here: where the windows open, focus, the z-order, staying on the screen, the native More menu, the real shortcuts. Those are `quick.rs`.

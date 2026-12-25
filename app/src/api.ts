@@ -139,9 +139,9 @@ export interface HotkeyApi {
   subscribe(onAction: (action: HotkeyAction) => void): Promise<() => void>;
 }
 
-/** The tray icon's right-click menu and the quick controls' windows. The UI owns what they show: see `tray.ts`. */
+/** The quick controls' windows and their "More" menu. The UI owns what they show: see `tray.ts`. */
 export interface TrayApi {
-  /** Replaces the items between Open and Quit. */
+  /** Replaces the menu's items above Quit. */
   setMenu(items: TrayItem[]): Promise<void>;
   /** Calls `onPick` with the id of the item clicked, in the menu or the quick controls. "hello": the quick controls opened and want the state. */
   subscribe(onPick: (id: string) => void): Promise<() => void>;
@@ -156,13 +156,15 @@ export interface TrayApi {
 /** What the quick controls' own window needs (Quick.tsx). */
 export interface QuickApi {
   subscribe(onState: (state: QuickState) => void): Promise<() => void>;
-  /** An id as the tray menu's. */
+  /** An id for `trayPick`, as the menu's. */
   pick(id: string): void;
   openApp(): void;
   /** Closes the flyout. The widget stays. */
   close(): void;
-  /** The height of the content, for the window to take. */
-  fit(height: number): void;
+  /** Opens the "More" menu there in the window. */
+  menu(x: number, y: number): void;
+  /** The size of the content, for the window to take. */
+  fit(width: number, height: number): void;
 }
 
 /** An app with an audio session. `device` is where it is pinned; null means it follows the Windows default. */
@@ -551,7 +553,8 @@ export async function tauriQuick(): Promise<QuickApi> {
     pick: (id) => void emit("tray", id),
     openApp: () => void invoke("open_app"),
     close: () => void getCurrentWindow().close(),
-    fit: (height) => void invoke("fit_quick", { height }),
+    menu: (x, y) => void invoke("quick_menu", { x, y }),
+    fit: (width, height) => void invoke("fit_quick", { width, height }),
   };
 }
 
@@ -568,9 +571,9 @@ const sendChannel = (message: QuickMessage) => {
   channel.close();
 };
 
-/** `window.widget` is what the shell was told; `window.moveWidget(place)` drags it. */
+/** `window.menu` is the "More" menu, `window.widget` is what the shell was told; `window.moveWidget(place)` drags it. */
 export const mockTray = (): TrayApi => ({
-  setMenu: async () => {},
+  setMenu: async (items) => void ((window as any).menu = items),
   subscribe: async (onPick) => listenChannel((m) => "pick" in m && onPick(m.pick)),
   setQuick: async (state) => sendChannel({ state }),
   setWidget: async (on, places) => void ((window as any).widget = { on, places }),
@@ -596,7 +599,8 @@ export function mockQuick(): QuickApi {
     pick: (pick) => sendChannel({ pick }),
     openApp: () => void (document.body.dataset.quick = "app"),
     close: () => void (document.body.dataset.quick = "closed"),
-    fit: (height) => void (document.body.dataset.fit = String(height)),
+    menu: () => void (document.body.dataset.quick = "menu"),
+    fit: (width, height) => void (document.body.dataset.fit = `${width}x${height}`),
   };
 }
 

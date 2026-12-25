@@ -492,8 +492,8 @@ fn hide_main(app: &tauri::AppHandle) {
     }
 }
 
-fn hide_flyout(window: &tauri::Window) {
-    if let Some(flyout) = window.app_handle().get_webview_window(quick::FLYOUT) {
+fn hide_flyout(app: &tauri::AppHandle) {
+    if let Some(flyout) = app.get_webview_window(quick::FLYOUT) {
         set_shown(&flyout, false);
     }
 }
@@ -643,6 +643,7 @@ fn follow_engine(app: tauri::AppHandle, state_file: std::path::PathBuf) {
                 }
                 tooltip = text;
             }
+            quick::keep_on_screen(&app);
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
     });
@@ -672,7 +673,7 @@ fn release_apps(routing: &dyn AppRouting) {
 
 const TRAY: &str = "main";
 
-/// An entry of the tray's right-click menu. The UI owns what the menu shows (outputs, presets, the
+/// An entry of the quick controls' "More" menu. The UI owns what the menu shows (presets, the
 /// switches) and sends the whole list whenever that changes; a click comes back as a "tray" event
 /// carrying the id.
 #[derive(serde::Deserialize)]
@@ -685,6 +686,10 @@ struct TrayItem {
     /// Set for a submenu.
     items: Option<Vec<TrayItem>>,
 }
+
+/// What the UI last sent for the menu.
+#[derive(Default)]
+struct TrayItems(std::sync::Mutex<Vec<TrayItem>>);
 
 type MenuEntry = Box<dyn IsMenuItem<tauri::Wry>>;
 
@@ -706,38 +711,24 @@ fn tray_items<M: Manager<tauri::Wry>>(app: &M, items: &[TrayItem]) -> tauri::Res
         .collect()
 }
 
-/// Quick controls and Open on top, Quit at the bottom, the UI's items between.
+/// The UI's items, and Quit at the bottom.
 fn tray_menu<M: Manager<tauri::Wry>>(app: &M, items: &[TrayItem]) -> tauri::Result<Menu<tauri::Wry>> {
-    // "EarShotMixer", or "EarShotMixer dev" for a development build running next to the installed app.
-    let name = app.config().product_name.clone().unwrap_or_else(|| "EarShotMixer".into());
-    let mut all: Vec<MenuEntry> = vec![
-        Box::new(MenuItem::with_id(app, "quick", "Quick controls", true, None::<&str>)?),
-        Box::new(MenuItem::with_id(app, "open", format!("Open {name}"), true, None::<&str>)?),
-    ];
-    if !items.is_empty() {
-        all.push(Box::new(PredefinedMenuItem::separator(app)?));
-        all.extend(tray_items(app, items)?);
-    }
+    let mut all = tray_items(app, items)?;
     all.push(Box::new(PredefinedMenuItem::separator(app)?));
     all.push(Box::new(MenuItem::with_id(app, "quit", "Quit (stops audio processing)", true, None::<&str>)?));
     Menu::with_items(app, &all.iter().map(|i| i.as_ref()).collect::<Vec<_>>())
 }
 
 #[tauri::command]
-fn set_tray_menu(app: tauri::AppHandle, items: Vec<TrayItem>) -> Result<(), String> {
-    let tray = app.tray_by_id(TRAY).ok_or("no tray icon")?;
-    tray.set_menu(Some(tray_menu(&app, &items).map_err(|e| e.to_string())?)).map_err(|e| e.to_string())
+fn set_tray_menu(menu: State<TrayItems>, items: Vec<TrayItem>) {
+    *menu.0.lock().unwrap() = items;
 }
 
 fn tray(app: &tauri::App) -> tauri::Result<()> {
     let name = app.config().product_name.clone().unwrap_or_else(|| "EarShotMixer".into());
     let mut tray = TrayIconBuilder::with_id(TRAY)
         .tooltip(&name)
-        .menu(&tray_menu(app, &[])?)
-        .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
-            "quick" => quick::toggle(app),
-            "open" => show_main(app),
             "quit" => {
                 release_apps(app.state::<Box<dyn AppRouting>>().inner().as_ref());
                 if !cfg!(debug_assertions) {
@@ -755,8 +746,12 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
             }
         })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                show_main(tray.app_handle());
+            if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, .. } = event {
+                match button {
+                    MouseButton::Left => show_main(tray.app_handle()),
+                    MouseButton::Right => quick::tray_clicked(tray.app_handle()),
+                    _ => {}
+                }
             }
         });
     if let Some(icon) = app.default_window_icon() {
@@ -836,6 +831,7 @@ pub fn run() {
         .manage(headset)
         .manage(Mic::default())
         .manage(Hotkeys::default())
+        .manage(TrayItems::default())
         .invoke_handler(tauri::generate_handler![
             list_outputs,
             snapshot,
@@ -889,6 +885,7 @@ pub fn run() {
             open_cable_site,
             quick::fit_quick,
             quick::open_app,
+            quick::quick_menu,
             quick::set_widget
         ])
         .setup(move |app| {
@@ -930,12 +927,12 @@ pub fn run() {
                 api.prevent_close();
                 match label {
                     "main" => hide_main(window.app_handle()),
-                    quick::FLYOUT => hide_flyout(window),
+                    quick::FLYOUT => hide_flyout(window.app_handle()),
                     _ => {}
                 }
             }
-            (quick::FLYOUT, WindowEvent::Focused(false)) => hide_flyout(window),
-            (quick::WIDGET, WindowEvent::Moved(to)) => quick::widget_moved(window, *to),
+            (quick::FLYOUT, WindowEvent::Focused(false)) => quick::blurred(window.app_handle()),
+            (quick::WIDGET, WindowEvent::Moved(to)) => quick::widget_moved(window.app_handle(), *to),
             _ => {}
         })
         .run(context)

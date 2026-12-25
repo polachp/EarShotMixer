@@ -1710,7 +1710,7 @@ export function Settings(p: {
         </li>
       </ul>
       <p className="hint hint-below">
-        Your outputs, microphones and the mic switch on the desktop, below your other windows. Drag it where you want it; each monitor remembers its place.
+        Your outputs and microphones as small icons on the desktop, below your other windows. Point at one for its name. Drag it by the dots; each monitor remembers its place.
       </p>
 
       <h2>AI agents</h2>
@@ -1754,15 +1754,15 @@ export function Settings(p: {
 
       <h2>Removing EarShotMixer</h2>
       <p className="hint">
-        Quit from the tray first: Windows gets back the output it had before. Then uninstall EarShotMixer under Installed apps in Windows Settings. The audio device
+        Quit first (right-click the tray icon, More): Windows gets back the output it had before. Then uninstall EarShotMixer under Installed apps in Windows Settings. The audio device
         stays until you remove it too: in Device Manager, under Sound, video and game controllers, uninstall each “FxSound Audio Enhancer”. That is the driver behind
         the EarShotMixer device and its channels.
       </p>
 
       <h2>Closing the window</h2>
       <p className="hint">
-        Closing EarShotMixer hides it in the tray next to the clock and your audio keeps running. Right-click the tray icon to switch the output,
-        the Game preset, the EQ or the mic without opening the window; Quick controls there opens a small panel with your devices. To stop it completely, choose Quit there.
+        Closing EarShotMixer hides it in the tray next to the clock and your audio keeps running. Right-click the tray icon for the quick controls: your
+        outputs and microphones as icons, with the Game preset, the EQ and Quit under More. Quit stops EarShotMixer completely.
       </p>
 
       <h2>Log</h2>

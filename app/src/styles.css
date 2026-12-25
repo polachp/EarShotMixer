@@ -3167,59 +3167,65 @@ li.row > .row-title:has(> small) {
   background: var(--ink);
 }
 
-/* Quick controls: the flyout over the tray icon and the desktop widget (Quick.tsx), each a window of this
-   size. The device in use looks as its row does in Devices and Mic. */
+/* Quick controls: the flyout over the tray icon and, as `.quick-mini`, the desktop widget (Quick.tsx). Each is a
+   window of exactly this size. Icons only; the device in use looks as its row does in Devices and Mic. */
 .quick {
-  width: 264px;
+  --tile: 40px;
+  --tile-icon: 20px;
+  width: max-content;
   border: 1px solid var(--line-2);
   border-radius: 8px; /* what Windows 11 cuts the window to */
   background: var(--surface);
 }
 
+.quick-rows {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+}
+
 .quick-row {
-  padding: 8px 12px 10px;
-}
-
-.quick-row + .quick-row {
-  border-top: 1px solid var(--line);
-}
-
-.quick-cap,
-.quick-name {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  height: 26px;
 }
 
-.quick-cap .link {
+.quick-label {
+  flex: none;
+  width: 38px;
   font-size: 12px;
   color: var(--dim);
+}
+
+.quick-label .device-icon {
+  display: none;
 }
 
 .quick-tiles {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 2px 0 6px;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(4 * var(--tile) + 12px);
+  min-height: var(--tile);
 }
 
 .quick-tile {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 44px;
+  width: var(--tile);
+  height: var(--tile);
   border: 1px solid var(--line-2);
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--raise);
   color: var(--dim);
   transition: color 0.15s, background 0.15s;
 }
 
 .quick-tile .device-icon {
-  width: 22px;
-  height: 22px;
+  width: var(--tile-icon);
+  height: var(--tile-icon);
 }
 
 .quick-tile:hover:not(:disabled, [aria-pressed="true"]) {
@@ -3237,56 +3243,121 @@ li.row > .row-title:has(> small) {
   opacity: 0.4;
 }
 
-.quick-name b {
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.quick-name small {
-  flex: none;
-  color: var(--dim);
-}
-
-.quick-name .badge {
-  flex: none;
-}
-
-.quick-name .is-fault {
+.quick-tile.is-fault {
+  border-color: var(--red);
   color: var(--red);
 }
 
-.quick-note {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  color: var(--dim);
+/* The mark that is there without the colour: a tick on the one in use, "!" on a fault. */
+.quick-tile[aria-pressed="true"]::after,
+.quick-tile.is-fault::after {
+  content: "\2713" / "";
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.quick-tile.is-fault::after {
+  content: "!" / "";
+  font-size: 11px;
+}
+
+.quick-none {
+  color: var(--faint);
 }
 
 .quick-foot {
   display: flex;
+  gap: 6px;
+  padding: 8px;
   border-top: 1px solid var(--line);
 }
 
-.quick-mic {
+.quick-foot .button {
+  display: flex;
   flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+}
+
+.quick img {
+  width: 18px;
+  height: 18px;
+}
+
+/* The desktop widget: as small as it can be hit. */
+.quick-mini {
+  --tile: 28px;
+  --tile-icon: 16px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  height: 44px;
-  padding: 0 12px;
+  gap: 2px;
+  padding: 3px;
 }
 
-.quick-open {
+.quick-mini .quick-rows {
+  gap: 3px;
+  padding: 0;
+}
+
+.quick-mini .quick-row {
+  gap: 3px;
+}
+
+.quick-mini .quick-tiles {
+  flex-wrap: nowrap;
+  gap: 3px;
+  max-width: none;
+}
+
+/* No room for the tick: the bar and a full border say it. */
+.quick-mini .quick-tile[aria-pressed="true"] {
+  border-color: var(--green);
+}
+
+.quick-mini .quick-tile[aria-pressed="true"]::after {
+  content: none;
+}
+
+.quick-mini .quick-tile.is-fault::after {
+  top: 0;
+  right: 1px;
+}
+
+.quick-mini .quick-label {
+  width: 12px;
+}
+
+.quick-mini .quick-label span {
+  display: none;
+}
+
+.quick-mini .quick-label .device-icon {
+  display: block;
+  width: 12px;
+  height: 12px;
+  color: var(--faint);
+}
+
+.quick-app {
   display: grid;
   place-items: center;
-  width: 48px;
-  border-left: 1px solid var(--line);
-  color: var(--dim);
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
 }
 
-.quick-open:hover {
-  color: var(--ink);
+.quick-app:hover {
+  background: var(--raise);
+}
+
+.quick-mini .quick-app img {
+  width: 22px;
+  height: 22px;
 }

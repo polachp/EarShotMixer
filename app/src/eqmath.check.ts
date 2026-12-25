@@ -297,27 +297,21 @@ if (before.error || before.stage !== "before_eq" || before.bands[0].db !== -30 |
 if (!(await tool("listen", { stage: "after_eq" })).error || !(await tool("listen", { channel: "main", stage: "raw" })).error) throw new Error("listen refuses a stage without a channel, and an unknown stage");
 console.log("agent ok");
 
-// The tray menu: the output in use is ticked, an edited preset still ticks the one it came from,
-// no mic item without a cable, and a device id with colons in it survives the round trip.
-const tray = trayMenu({ outputs: [{ id: "wasapi:{a}", name: "Arctis" }, { id: "wasapi:{b}", name: "Odyssey" }], listening: "wasapi:{b}", sounds: ["Flat", "Footsteps"], sound: "Footsteps (edited)", bypass: false, running: true, mics: [], micOn: null });
-const plays = tray.find((i) => i.id === "outputs")!.items!;
-if (plays[0].checked || !plays[1].checked) throw new Error(`the output in use is ticked: ${JSON.stringify(plays)}`);
-if (trayPick(plays[0].id).join("|") !== "output|wasapi:{a}") throw new Error(`device id round trip: ${trayPick(plays[0].id)}`);
+// The "More" menu: an edited preset still ticks the one it came from, and a device id with colons in it survives the round trip.
+const tray = trayMenu({ sounds: ["Flat", "Footsteps"], sound: "Footsteps (edited)", bypass: false, running: true });
+if (trayPick("output:wasapi:{a}").join("|") !== "output|wasapi:{a}") throw new Error("device id round trip");
 if (!tray.find((i) => i.id === "sounds")!.items![1].checked) throw new Error("an edited preset ticks the one it came from");
-if (tray.some((i) => i.id === "mic")) throw new Error("no mic item without a cable");
 if (!tray.find((i) => i.id === "bypass")!.checked) throw new Error("EQ on is ticked while not bypassed");
-const micTray = trayMenu({ outputs: [], sounds: [], sound: "Flat", bypass: false, running: true, mics: [{ id: "a:1", name: "Arctis" }, { id: "r", name: "Array" }], micInUse: "a:1", micOn: true }).find((i) => i.id === "mics");
-if (!micTray?.items![0].checked || micTray.items![1].checked || trayPick(micTray.items![0].id).join("|") !== "usemic|a:1") throw new Error(`mics in the tray: ${JSON.stringify(micTray)}`);
+if (!tray.find((i) => i.id === "running")!.checked) throw new Error("Audio processing is ticked while it runs");
 console.log("tray ok");
 
-// The quick controls: the device in use by name, a missing one ahead of it said, and a pin that can be taken back.
+// The quick controls: the device in use by name, and a missing one ahead of it said.
 const tiles = [{ id: "a", name: "Arctis", icon: "headset", online: false }, { id: "b", name: "Odyssey", icon: "monitor", online: true }] as const;
 const row = (current: string | null, chosen: string | null, state: "active" | "fault" | "idle", error?: string) => quickRow([...tiles], current, chosen, { state, word: "x", error });
-if (row("b", null, "active").note !== "Arctis is offline" || row("b", null, "active").pinned) throw new Error(`the first in the order is missing: ${JSON.stringify(row("b", null, "active"))}`);
-if (row("b", "b", "active").note !== null || !row("b", "b", "active").pinned) throw new Error("a device picked by hand misses nothing");
+if (row("b", null, "active").note !== "Arctis is offline") throw new Error(`the first in the order is missing: ${JSON.stringify(row("b", null, "active"))}`);
+if (row("b", "b", "active").note !== null) throw new Error("a device picked by hand misses nothing");
 if (row("a", null, "idle").note !== null || row("a", null, "fault", "boom").note !== "boom") throw new Error("off says nothing, a fault says what");
-if (row(null, null, "idle").name !== "Not set up" || quickRow([], "a", "a", { state: "idle", word: "Off" }).current !== null) throw new Error("nothing set up");
-if (trayPick("output:").join("|") !== "output|") throw new Error("follow the order is an empty id");
+if (quickRow([], null, null, { state: "active", word: "Active" }).note !== null) throw new Error("nothing set up");
 if (JSON.stringify(keepPlace([{ monitor: "1", x: 1, y: 1 }, { monitor: "2", x: 2, y: 2 }], { monitor: "1", x: 5, y: 5 })) !== '[{"monitor":"2","x":2,"y":2},{"monitor":"1","x":5,"y":5}]') throw new Error("one place per monitor, the latest last");
 console.log("quick controls ok");
 
