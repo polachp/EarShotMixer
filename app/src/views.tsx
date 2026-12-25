@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { About, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, InfoApi, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
+import type { About, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, InfoApi, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, totalGainDb } from "./eqmath";
@@ -1219,6 +1219,23 @@ export function StatusBlock(p: {
   );
 }
 
+/** A headset's battery, as full as it is, with a bolt while it charges. Only what is known is drawn: without a level just the bolt. */
+export function BatteryChip(p: { battery: number | null; charging?: boolean | null }) {
+  if (p.battery === null && !p.charging) return null;
+  const percent = p.battery === null ? null : Math.round(p.battery * 100);
+  const words = [percent !== null && `Battery ${percent} %`, p.charging && (percent === null ? "Charging" : "charging")].filter(Boolean).join(", ");
+  return (
+    <span className={`battery${!p.charging && percent !== null && percent <= 20 ? " is-low" : ""}`} title={words}>
+      <svg viewBox="0 0 22 12" aria-hidden="true">
+        <path d="M2.5 1h15A1.5 1.5 0 0 1 19 2.5v7a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 1 9.5v-7A1.5 1.5 0 0 1 2.5 1zM21 4.5v3" />
+        {p.charging ? <path className="battery-fill" d="M11 2 7 6.7h2.6L9 10l4-4.7h-2.6z" /> : <rect className="battery-fill" x="3" y="3" width={14 * p.battery!} height="6" />}
+      </svg>
+      <span className="visually-hidden">{words}</span>
+      {percent !== null && <span aria-hidden="true">{percent} %</span>}
+    </span>
+  );
+}
+
 /**
  * The presets an output loads when it starts playing, as small labels in their channel's colour, "+N" for
  * those that don't fit. A click lists them, each with Remove.
@@ -1424,6 +1441,12 @@ export function Devices(p: {
   /** Stop loading a preset into this channel when the output starts playing. */
   onRule(outputId: string, channel: string): void;
   onEarTest(): void;
+  /** The headsets in the list that EarShotMixer can't read. */
+  unread: { id: string; name: string; hardware: string }[];
+  onCheck(headset: { id: string; name: string; hardware: string }): void;
+  onHideCheck(headset: { hardware: string }): void;
+  /** What headsets a check learned to read say. */
+  heard: LearnedHeadset[];
 }) {
   const virtual = p.detected?.id ?? p.source;
   // The output whose correction is open for picking, if any.
@@ -1520,7 +1543,18 @@ export function Devices(p: {
             if (p.outputs.length > 1) p.onChoose(o.id); // with one output there is no order to overrule
             if (!p.running) p.onRunning(true);
           }}
-          detail={(o, name) => o.presets && Object.keys(o.presets).length > 0 && <PresetLabels device={name} presets={o.presets} onRemove={(key) => p.onRule(o.id, key)} />}
+          detail={(o, name) => {
+            const heard = p.heard.find((h) => h.online !== false && (h.battery !== null || h.charging) && nameOf(o).includes(h.name));
+            const presets = o.presets && Object.keys(o.presets).length > 0;
+            return (
+              (heard || presets) && (
+                <>
+                  {heard && <BatteryChip {...heard} />}
+                  {presets && <PresetLabels device={name} presets={o.presets!} onRemove={(key) => p.onRule(o.id, key)} />}
+                </>
+              )
+            );
+          }}
         />
       )}
       <p className="hint hint-below">
@@ -1533,6 +1567,17 @@ export function Devices(p: {
             : `Only ${shownName(first!)} plays. It never switches by itself.`}
         {pinned && <> <FollowOrder onClick={() => p.onChoose(null)} /></>}
       </p>
+      {p.unread.map((h) => (
+        <p key={h.id} className="hint">
+          EarShotMixer doesn't know whether {h.name} says when it is switched off. If it doesn't, sound stays on it until you pick another device.{" "}
+          <button className="link" onClick={() => p.onCheck(h)}>
+            Check what it can report
+          </button>{" "}
+          <button className="link" onClick={() => p.onHideCheck(h)} aria-label={`Hide this for ${h.name}`}>
+            Hide
+          </button>
+        </p>
+      ))}
       {!p.running ? (
         <div className="actions actions-tight">
           <button className="button button-primary" disabled={!virtual || p.outputs.length === 0} onClick={() => p.onRunning(true)}>
@@ -2443,8 +2488,40 @@ export function Plugins(p: {
   /** The user's choices, by "model:key". */
   headsetSettings: Record<string, number>;
   onHeadsetSetting(key: string, value: number): void;
+  /** Headsets the guided check learned to read. */
+  learned: (LearnedHeadset & { tells: string })[];
+  onForget(name: string): void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const learned = p.learned.length > 0 && (
+    <>
+      <h2>Learned from a check</h2>
+      <ul className="group">
+        {p.learned.map((l) => (
+          <li key={l.name} className="row">
+            <span className="row-title" title={l.name}>
+              {shortName(l.name)}
+              <small>Tells: {l.tells}</small>
+            </span>
+            {l.online !== false && <BatteryChip {...l} />}
+            {l.online !== null ? (
+              <span className="row-detail">{l.online ? "Switched on" : "Switched off"}</span>
+            ) : (
+              l.charging === null && l.battery === null && <span className="row-detail">Not heard from yet</span>
+            )}
+            <button className="link link-danger" onClick={() => p.onForget(l.name)}>
+              Stop using
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="hint hint-below">
+        EarShotMixer uses only what the check detected. It listens and never asks, so after a start it knows nothing until the headset says something: one
+        that was already off counts as on.
+      </p>
+    </>
+  );
+  if (!p.headset && learned) return <div className="page">{learned}</div>;
   if (!p.headset) {
     return (
       <div className="page">
@@ -2475,6 +2552,7 @@ export function Plugins(p: {
           Each plugin is a small table describing a device, written by someone who owns it and shipped with EarShotMixer. A headset you'd like to
           see here can be added on GitHub.
         </p>
+        {learned}
       </div>
     );
   }

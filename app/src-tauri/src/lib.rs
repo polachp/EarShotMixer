@@ -8,6 +8,7 @@ mod setup;
 use autostart::{Autostart, TaskScheduler};
 use setup::{ScriptSetup, Setup};
 use freeseries::headset::{Headset, Usb};
+use freeseries::learned::{self, Learned};
 use freeseries::engine::{AudioBackend, DeviceInfo, Engine, Plan, Status};
 use freeseries::eq::Preset;
 use freeseries::routing::{AppRouting, AudioApp, Icon, WindowsRouting};
@@ -216,6 +217,13 @@ fn display_draw(headset: State<Headset>, bits: Vec<u8>) -> Result<(), String> {
     headset.draw(&pixels)
 }
 
+/// One Windows notification. The UI knows when: a learned headset's battery is low.
+#[tauri::command]
+fn notify(app: tauri::AppHandle, text: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification().builder().title("EarShotMixer").body(text).show().map_err(|e| e.to_string())
+}
+
 /// Seconds since the keyboard or mouse was last touched.
 #[tauri::command]
 fn idle_seconds() -> u64 {
@@ -231,6 +239,64 @@ fn display_release(headset: State<Headset>) -> Result<(), String> {
 #[tauri::command]
 fn set_dial(headset: State<Headset>, enabled: bool) {
     headset.set_dial(enabled);
+}
+
+/// The guided check of a headset we have no table for, while it runs. It only listens.
+#[derive(Default)]
+struct Check(std::sync::Mutex<Option<learned::Check>>);
+
+impl Check {
+    fn with<T>(&self, use_it: impl FnOnce(&learned::Check) -> T) -> Result<T, String> {
+        self.0.lock().unwrap().as_ref().map(use_it).ok_or_else(|| "no check is running".into())
+    }
+}
+
+/// `output` and `mic` are device ids, `name` what the names of both contain.
+#[tauri::command]
+fn check_start(check: State<Check>, output: String, name: String, mic: Option<String>) {
+    *check.0.lock().unwrap() = Some(learned::Check::start(&output, &name, mic.as_deref()));
+}
+
+#[tauri::command]
+fn check_step(check: State<Check>, id: String) -> Result<(), String> {
+    check.with(|c| c.step(&id))
+}
+
+#[tauri::command]
+fn check_pressed(check: State<Check>) -> Result<(), String> {
+    check.with(learned::Check::pressed)
+}
+
+/// What the step that runs has seen so far.
+#[tauri::command]
+fn check_live(check: State<Check>) -> Result<Vec<learned::Event>, String> {
+    check.with(learned::Check::live)
+}
+
+/// Ends the check and says what it found.
+#[tauri::command(async)] // off the UI thread: a chatty receiver takes a moment to go through
+fn check_finish(check: State<Check>) -> Result<learned::Findings, String> {
+    let done = check.0.lock().unwrap().take().ok_or("no check is running")?;
+    Ok(done.findings())
+}
+
+/// Ends the check without a result.
+#[tauri::command]
+fn check_stop(check: State<Check>) {
+    check.0.lock().unwrap().take();
+}
+
+/// The headsets a check learned to read. Changes in what they say arrive as "learned" events.
+#[tauri::command]
+fn set_learned(learned: State<Learned>, rules: Vec<learned::Rule>) -> Vec<learned::Heard> {
+    learned.set_rules(rules, || learned::Usb);
+    learned.heard()
+}
+
+/// An empty issue in the browser. What goes into it is up to the person: nothing is passed along.
+#[tauri::command]
+fn open_new_issue(app: tauri::AppHandle) -> Result<(), String> {
+    app.opener().open_url("https://github.com/polachp/EarShotMixer/issues/new", None::<&str>).map_err(|e| e.to_string())
 }
 
 /// Peak level per channel (and "out" for the mix) since the last call, linear, 1.0 = full scale.
@@ -732,6 +798,12 @@ pub fn run() {
             let _ = app.emit("headset", state);
         }
     });
+    let to_ui = events.clone();
+    let learned = Learned::new(move || {
+        if let Some(app) = to_ui.get() {
+            let _ = app.emit("learned", app.state::<Learned>().heard());
+        }
+    });
     tauri::Builder::default()
         // Must be first. A second copy would run a second engine and double the audio.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -768,8 +840,10 @@ pub fn run() {
                 .rotation_strategy(RotationStrategy::KeepSome(3))
                 .build(),
         )
-        .manage(App { engine: Engine::start(Native, headset.clone()), autostart: Box::new(TaskScheduler { task: TASK, args: MINIMIZED }), agent: Default::default() })
+        .manage(App { engine: Engine::start(Native, (headset.clone(), learned.clone())), autostart: Box::new(TaskScheduler { task: TASK, args: MINIMIZED }), agent: Default::default() })
         .manage(headset)
+        .manage(learned)
+        .manage(Check::default())
         .manage(Mic::default())
         .manage(Hotkeys::default())
         .invoke_handler(tauri::generate_handler![
@@ -806,7 +880,16 @@ pub fn run() {
             display_draw,
             display_release,
             idle_seconds,
+            notify,
             set_dial,
+            check_start,
+            check_step,
+            check_pressed,
+            check_live,
+            check_finish,
+            check_stop,
+            set_learned,
+            open_new_issue,
             agent_reply,
             list_mics,
             set_mic,

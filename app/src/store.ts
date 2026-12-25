@@ -1,4 +1,4 @@
-import type { Compressor, MicPitch, Preset } from "./api";
+import type { Compressor, LearnedRule, MicPitch, Preset } from "./api";
 import { BUILTIN } from "./builtin.ts";
 import { isBroadcast, sameDevice } from "./devices.ts";
 import type { EarPoint } from "./eartest.ts";
@@ -149,6 +149,10 @@ export interface Saved {
   screen: ScreenSettings;
   /** The user's choices for a headset's settings, by "model:key". Headsets don't report them, so they are sent again whenever the headset appears. */
   headsetSettings: Record<string, number>;
+  /** How headsets without a table say they were switched off and on, from the guided check. */
+  learned: LearnedRule[];
+  /** The headsets whose offer of a check was hidden, by `hardwareName`. Taking one off the list of outputs forgets it. */
+  checkHidden: string[];
   /** Let an AI agent in through the local MCP endpoint. The token is made the first time this is switched on. */
   agent: boolean;
   agentToken: string;
@@ -160,7 +164,7 @@ export interface SettingsStore {
   save(saved: Saved): void;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT } };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT } };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {

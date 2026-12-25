@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use windows::core::{GUID, PCWSTR};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
-use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, PROPERTYKEY, WAIT_OBJECT_0};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ};
@@ -93,6 +93,27 @@ pub(crate) fn device(id: &str) -> Result<IMMDevice, String> {
     let raw = id.strip_prefix(ID_PREFIX).unwrap_or(id);
     let wide: Vec<u16> = raw.encode_utf16().chain([0]).collect();
     unsafe { enumerator()?.GetDevice(PCWSTR(wide.as_ptr())).map_err(|e| format!("device {raw}: {e}")) }
+}
+
+/// Windows offers this device right now: it is plugged in and not disabled.
+pub(crate) fn is_listed(id: &str) -> bool {
+    device(id).and_then(|d| unsafe { d.GetState() }.map_err(|e| e.to_string())).is_ok_and(|state| state == DEVICE_STATE_ACTIVE)
+}
+
+/// Which hardware an endpoint sits on, as "{1}.USB\VID_046D&PID_0AC4&MI_00\...". Not in Microsoft's
+/// headers, but there on every endpoint; where it isn't, the caller has no receiver to listen to.
+const PKEY_HARDWARE: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xb3f8fa53_0004_438e_9003_51a46e139bfc), pid: 2 };
+
+/// USB vendor and product id of the device behind an endpoint. `None`: it isn't on USB.
+pub(crate) fn usb_ids(id: &str) -> Option<(u16, u16)> {
+    let path = unsafe { device(id).ok()?.OpenPropertyStore(STGM_READ).ok()?.GetValue(&PKEY_HARDWARE).ok()? }.to_string();
+    usb_ids_in(&path)
+}
+
+fn usb_ids_in(path: &str) -> Option<(u16, u16)> {
+    let path = path.to_ascii_uppercase();
+    let after = |tag: &str| u16::from_str_radix(path.split_once(tag)?.1.get(..4)?, 16).ok();
+    path.contains("USB\\").then(|| after("VID_").zip(after("PID_")))?
 }
 
 impl AudioBackend for Native {
@@ -465,7 +486,14 @@ unsafe fn run(mut s: Running, dsp: &Arc<Dsp>, stop: &AtomicBool) -> Result<(), S
 
 #[cfg(test)]
 mod tests {
-    use super::ramp;
+    use super::{ramp, usb_ids_in};
+
+    #[test]
+    fn an_endpoint_says_which_usb_device_it_is() {
+        assert_eq!(usb_ids_in(r"{1}.USB\VID_046D&PID_0AC4&MI_00\7&2F1B&0&0000"), Some((0x046d, 0x0ac4)));
+        assert_eq!(usb_ids_in(r"{1}.HDAUDIO\FUNC_01&VEN_10EC&DEV_0897"), None);
+        assert_eq!(usb_ids_in(r"{1}.BTHENUM\{0000110B}_VID&0001004C_PID&2014"), None);
+    }
 
     #[test]
     fn a_volume_change_ramps_across_the_packet_and_ends_on_the_new_level() {

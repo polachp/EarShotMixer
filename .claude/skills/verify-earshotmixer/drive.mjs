@@ -53,7 +53,7 @@ const base = server.url.replace(/\/$/, "");
 
 const profile = mkdtempSync(join(tmpdir(), "verify-chrome-"));
 const chrome = spawn(process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe",
-  ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
+  ["--headless=new", "--mute-audio", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
     // Pages run side by side: none of them may be slowed down for being in the background.
     "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "about:blank"], { stdio: "ignore" });
 let browser = null;

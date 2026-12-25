@@ -59,6 +59,12 @@ export const shortName = (name: string, among: { name: string }[] = []): string 
   return among.some((d) => d.name !== name && shorten(d.name) === short) ? name.replace(MARKS, "") : short;
 };
 
+/**
+ * "Headset Earphone (3- Logitech G535 Gaming Headset)" -> "Logitech G535 Gaming Headset": what a headset's output and
+ * its microphone have in common. Whole, unlike `shortName`, because it is looked for in other full names.
+ */
+export const hardwareName = (name: string): string => name.match(/\((?:\d+- )?(.+)\)$/)?.[1] ?? name;
+
 /** NVIDIA Broadcast has already removed the noise: RNNoise on top only adds its own artefacts. */
 export const isBroadcast = (name: string | undefined): boolean => !!name?.includes("NVIDIA Broadcast");
 
