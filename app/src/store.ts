@@ -159,14 +159,21 @@ export interface Saved {
   agent: boolean;
   agentToken: string;
   mic: SavedMic;
+  /** Settings that couldn't be read, until the user dismisses the notice about them. */
+  unreadable: Unreadable | null;
 }
+
+/** Where the unreadable settings are. Not copied: they are still in their own place, and nothing is saved over them. */
+export interface Unreadable { key: string; copied: boolean }
 
 export interface SettingsStore {
   load(): Saved;
   save(saved: Saved): void;
+  /** The unreadable settings as they were stored. */
+  text(unreadable: Unreadable): string;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], lowTold: [], agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT } };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], lowTold: [], agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT }, unreadable: null };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {
@@ -415,17 +422,39 @@ export function dropRetired<T extends Record<string, any>>(raw: T): T {
   return out as T;
 }
 
+/** Copies unreadable settings to a key of their own. An earlier copy is never replaced, and loading twice makes one copy. */
+function setAside(key: string): Unreadable {
+  try {
+    const raw = localStorage.getItem(key)!;
+    let copy = `${key}.unreadable`;
+    for (let i = 2; ![null, raw].includes(localStorage.getItem(copy)); i++) copy = `${key}.unreadable.${i}`;
+    localStorage.setItem(copy, raw);
+    return { key: copy, copied: true };
+  } catch {
+    return { key, copied: false }; // storage is full
+  }
+}
+
 export function localSettings(key = "freeseries"): SettingsStore {
+  let readOnly = false;
   return {
     load() {
       try {
-        const raw = dropRetired(dropBalanceWith(migrate(JSON.parse(localStorage.getItem(key) ?? "{}"))));
+        const stored = JSON.parse(localStorage.getItem(key) ?? "{}");
+        if (typeof stored !== "object" || Array.isArray(stored)) throw new Error("not settings");
+        const raw = dropRetired(dropBalanceWith(migrate(stored)));
         const mic = { ...EMPTY.mic, ...migrateMic(raw.mic ?? {}) };
         return loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: ownNames(raw.library ?? []) });
       } catch {
-        return EMPTY; // unreadable settings start fresh rather than block the app
+        // Unreadable settings start fresh rather than block the app, but the first save must not be the end of them.
+        const unreadable = setAside(key);
+        readOnly = !unreadable.copied;
+        return { ...EMPTY, unreadable };
       }
     },
-    save: (saved) => localStorage.setItem(key, JSON.stringify(saved)),
+    save: (saved) => {
+      if (!readOnly) localStorage.setItem(key, JSON.stringify(saved));
+    },
+    text: (unreadable) => localStorage.getItem(unreadable.key) ?? "",
   };
 }

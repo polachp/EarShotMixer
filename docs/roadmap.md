@@ -544,3 +544,9 @@ Checked: the parser in `cargo test`, the words in `npm run check`, and the `pres
 The EQ and preset shortcuts have the Change button the mic's had, with the same rules: Ctrl or Alt with a letter, a digit or an F-key, and not the keys of another of our shortcuts. So "Taken by another app" now has a way out. The picked keys are in `hotkeyKeys` as before, so settings need no migration.
 
 Checked: `npm run check`, and the `hotkeys` and `hotkeys-all` journeys on the mock backend. **Not checked:** the installed app, real keys registered with Windows, and keys that another program really owns.
+
+## Unreadable settings are kept (2026-12-25, issue #54)
+
+Saved settings that couldn't be read made the app start empty, and the first save wrote over them. Now `localSettings` (`store.ts`) first copies them as they were to `freeseries.unreadable` in the same Local Storage (then `.2`, `.3`: an earlier copy is never replaced), and a notice above every page says so, also after a restart, until it is dismissed. "Copy the old settings" puts them on the clipboard. When there is no room for a copy, the old settings stay in place and nothing is saved, at every start until there is room. JSON that isn't an object (a list, a text) counts as unreadable too; it used to start empty the same way.
+
+Checked: `npm run check` (cut off, not an object, broken inside, no room) and the `settings-unreadable` journey on the mock backend. **Not checked:** the installed app, and how settings got damaged in the first place: nobody has seen it happen. If WebView2 itself loses its Local Storage, there is nothing to copy and no notice. There is no way to load a copy back in the app.

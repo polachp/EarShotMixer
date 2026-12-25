@@ -696,6 +696,40 @@ import { BUILTIN } from "./builtin.ts";
 }
 console.log("retired presets ok");
 
+// Settings that can't be read are copied before anything is saved over them (issue #54).
+import { localSettings } from "./store.ts";
+{
+  const kept = new Map<string, string>();
+  let full = false;
+  const real = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => { if (full) throw new Error("quota"); kept.set(k, v); },
+  } });
+  const keys = () => [...kept.keys()].join();
+  const start = () => { const s = localSettings("s"); s.load(); const saved = s.load(); s.save(saved); return { s, saved }; }; // StrictMode loads twice
+  if (start().saved.unreadable !== null || keys() !== "s") throw new Error(`a first start has nothing to copy: ${keys()}`);
+  // Cut off, not an object, and an object the migrations trip over.
+  const broken = ['{"outputs":[{"id"', '"text"', "[]", "null", '{"channels":{"main":null}}'];
+  broken.forEach((raw, i) => {
+    kept.set("s", raw);
+    const { s, saved } = start();
+    if (!saved.unreadable?.copied || s.text(saved.unreadable) !== raw || saved.outputs.length) throw new Error(`${raw}: ${JSON.stringify(saved.unreadable)}`);
+    if (kept.size !== i + 2) throw new Error(`one copy each, none replaced: ${keys()}`);
+    if (start().saved.unreadable?.key !== saved.unreadable.key || kept.size !== i + 2) throw new Error("the notice stays after a restart, without another copy");
+  });
+  // No room for a copy: the old settings stay where they are and nothing is saved over them.
+  kept.set("s", "{broken");
+  full = true;
+  const { s, saved } = start();
+  full = false;
+  s.save(saved);
+  if (saved.unreadable?.copied !== false || kept.get("s") !== "{broken" || s.text(saved.unreadable) !== "{broken") throw new Error(`no room: ${JSON.stringify(saved.unreadable)}`);
+  if (real) Object.defineProperty(globalThis, "localStorage", real);
+  else delete (globalThis as { localStorage?: unknown }).localStorage;
+}
+console.log("unreadable settings ok");
+
 // Devices named while the app was FreeSeries (issue #21) are still ours until the app renames them, and they are the ones it renames.
 import { findVirtualDevice as findOurs, isCableUnnamed, isOldName, lostNames, virtualChannels as ourChannels } from "./devices.ts";
 {

@@ -407,6 +407,15 @@ a,
   min-height: 0;
 }
 
+/* The notice about unreadable settings, above whichever page is open. */
+.main:has(> .notice) {
+  grid-template-rows: 56px auto minmax(0, 1fr);
+}
+
+.main > .notice {
+  margin: 16px 28px 0;
+}
+
 /* Pages never widen the window: what doesn't fit scrolls inside its own box. */
 .main > * {
   min-width: 0;
