@@ -172,7 +172,7 @@ export const journeys = {
   // Ten bands: the one picked on the graph before opening is the column in view after it.
   "eq-ten": [...playing, `call ${tenBands("s.channels.main = { ...s.channels.main, presetName: 'Ten', preset: P }")}`, "go /", "click button.nav::Everything", "see .handle[aria-label=\"Band 10\"]",
     "click .handle[aria-label=\"Band 10\"]", "see .eq-advanced:not([open])", "click .eq-advanced summary", columnShown, "see body[data-column=yes]", "shot eq-ten"],
-  "mic-eq-ten": [...micOn, `call ${tenBands("s.mic.eq = P")}`, "go /", "click button.nav::Mic", "see .handle[aria-label=\"Band 10\"]",
+  "mic-eq-ten": [...micOn, `call ${tenBands("s.mic.eq = P")}`, "go /", "click button.nav::Mic", "see .toolbar-switch::Live in EarShotMixer Mic", "see .handle[aria-label=\"Band 10\"]",
     "click .handle[aria-label=\"Band 10\"]", "click .eq-advanced summary", columnShown, "see body[data-column=yes]", "inview .eq-advanced", "shot mic-eq-ten"],
   // What the field shows can be typed into it; Escape means no.
   typing: [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "wait 500",
