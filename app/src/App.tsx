@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import appIcon from "../src-tauri/icons/128x128.png";
 import type { AgentApi, HeadsetApi, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Preset, SetupApi, StartupApi, Status, TrayApi, WindowApi } from "./api";
 import { trayMenu, trayPick } from "./tray";
 import { unchanged } from "./api";
@@ -696,14 +697,12 @@ export default function App(p: {
     <div className="window">
       <aside className="sidebar">
         <h1 className="brand" data-tauri-drag-region>
-          EarShotMixer
-          {import.meta.env.DEV && <small>dev</small>}
+          <img src={appIcon} alt="" data-tauri-drag-region />
+          <span data-tauri-drag-region>
+            EarShotMixer
+            {import.meta.env.DEV && <small>dev</small>}
+          </span>
         </h1>
-        <div className="codes" aria-hidden="true" data-tauri-drag-region>
-          {(channels.length ? channels : [{ key: "main" }]).map((c) => (
-            <i key={c.key} style={{ background: channelColor(c.key) }} />
-          ))}
-        </div>
         <nav className="nav-primary" aria-label="Pages">
           {navButton("mixer", "Mixer", { icon: "mixer" })}
           {channels.map((c) =>
