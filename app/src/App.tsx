@@ -786,6 +786,7 @@ export default function App(p: {
           devices={virtual ? outputRail : null}
           active={listening}
           activeWord="Playing"
+          live={status.state === "running"}
           what="Outputs"
           onPick={(id) => outputs.length > 1 && setChosenOutput(id)}
         >
@@ -809,6 +810,7 @@ export default function App(p: {
             devices={micRail}
             active={micInUse}
             activeWord="In use"
+            live={micLive && !micStatus.error}
             what="Microphones"
             onPick={(id) => mic.list.length > 1 && setMicSettings((m) => ({ ...m, chosen: id }))}
           >
