@@ -9,7 +9,7 @@ Channels with their own volume and EQ, and apps sorted onto them.
 - `output-volume` turns the Output card's fader down (the channels stay), reloads, mutes it, sees that said on the ear test and the channel's page, unmutes it there, and a double-click puts it back. The gain the engine would get is in `window.outputVolume`.
 - `output-master` (issue #78): the Output beside the channels lists each with the level it arrives at, follows the balance and Mute, and leaves out a channel that isn't set up; the Balance's names have their channels' colours.
 - `advanced-channel` (on a channel's page): the same for the strip.
-- `reset-channel` (on a channel's page): the compressor's Reset puts its numbers back, leaves it on, and leaves Chat's alone.
+- `reset-channel` (on a channel's page): the compressor's Reset is there only while a number is changed, and nothing moves when it appears; from the keyboard it puts the numbers back, leaves the compressor on and Chat's alone, and hands the focus to the switch.
 - `loudness-channel` (on a channel's page): "Loudness equalization (compressor)". Soften loud sounds moves Sensitivity and Ratio together, a hand-set Ratio reads "Custom" with "Advanced (changed)", Reset puts it back; the "i" opens on hover, on a click (the switch stays) and from the keyboard, and its numbers follow Boost.
 - `chat-noise` (on Chat's page): "Remove background noise" sits between the EQ and the compressor, Off by default, survives a reload, a preset, Flat and EQ off, reaches the plan as `noiseRemoval` on Chat only, is not on Game or Media, reads Off and is disabled at `?chat44` (the Chat device at 44.1 kHz), and a double-click puts it back to Off.
 - `mixer-move` moves an app to another channel.

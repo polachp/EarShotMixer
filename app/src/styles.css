@@ -555,6 +555,20 @@ a,
   text-decoration-color: var(--ink);
 }
 
+/* "Reset" beside an effect's switch, "Undo" beside Keep: quieter than what they stand next to. */
+.link-quiet {
+  flex: none;
+  min-height: 24px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dim);
+}
+
+.link-quiet:hover,
+.link-quiet:focus-visible {
+  color: var(--ink);
+}
+
 .link-danger {
   color: var(--red);
   text-decoration-color: rgb(255 90 79 / 0.5);
@@ -1383,6 +1397,7 @@ select.cell {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: 40px; /* with or without Reset, so nothing below moves */
   padding: 8px 14px;
 }
 
@@ -2732,12 +2747,6 @@ li.row > .row-title:has(> small) {
   color: var(--ink);
 }
 
-.button-reset {
-  height: 28px;
-  padding: 0 12px;
-  font-size: 12px;
-}
-
 .balance-track {
   position: relative;
   flex: 1;
@@ -3082,6 +3091,7 @@ li.row > .row-title:has(> small) {
 }
 
 .voice-setup .actions-tight {
+  gap: 12px;
   margin-top: 0;
 }
 

@@ -618,3 +618,11 @@ Checked: `npm run check` (the words) and the `balance-with` journey at 1040x700 
 The Output looked like a fourth channel. It is now beside the channels at the full height of the page (variant C of the mockup), one step lighter, with an arrow from them to it, and lists the channels where a channel lists its apps. Each shows the level it arrives at: its volume less what the Balance takes off, or "Muted". The Balance ends where the channels do, because it acts only on them, and its "Game" and "Media" have their channels' colours. The page's column is 1010 px instead of 986, for the wider gap. Nothing in the engine changed.
 
 Checked: the `output-master` journey at 1040x700 and 860x600 and `wide-window`, on the mock backend. **Not checked:** the page in the real app, and a screen reader.
+
+## Reset is a quiet link (2026-12-25, issue #80)
+
+The Reset of "Loudness equalization (compressor)", on the channel pages and the Mic page, was the only Reset button left. It is a muted text link in the same place now (variant B of the mockup), and it is there only while one of the six numbers, the ones in the closed "Advanced" included, differs from its default. The head keeps its height, so nothing below moves. The tooltip says "Reset to default"; after a reset the focus goes to the effect's switch. What it does is unchanged.
+
+One wording in the whole app: a control that puts values back to their defaults says "Reset", and "default" is only a noun or a state ("your default output"). Every page, the flyout, the widget, Settings and the agent's descriptions were checked; no other control needed a change. "Put back" at the end of the voice setup is "Undo" now, a quiet link beside Keep (variant A of its mockup): it goes back to the values from before the setup, not to the defaults, and "Undo" is the app's word for that everywhere else. What it does is unchanged.
+
+Checked: the journeys that use Reset and the voice setup, at 1040x700 and 860x600, on the mock backend (default, changed, hover, keyboard focus, off). **Not checked:** the real app and a screen reader.
