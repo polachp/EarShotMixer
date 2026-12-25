@@ -465,7 +465,7 @@ The tray icon has no menu any more. What it had besides the devices and the mic 
 
 "Show desktop widget" in Settings (off by default) puts the same panel on the desktop, below the other windows. Its place is kept per monitor, and it stays whole on the work area: while it is dragged, when it is put back, and by a look once a second after a monitor, resolution or taskbar change. The owner tried a first version, 264 x 292 px with names, green pills, the mic switch and "Follow the order", and wanted all of that gone; an icon strip of 122 x 67 px was tried for the widget too, and the owner preferred the flyout's look.
 
-Ctrl+Shift+F8 is the mic on / off. Its keys can be changed in Settings; the three old ones are fixed as before.
+Ctrl+Shift+F8 is the mic on / off. Its keys can be changed in Settings; the three old ones are fixed as before (until issue #55, below).
 
 `App` stays the only controller: it sends the state to the small windows by Tauri event, and a click comes back with an id. The shortcuts' keys moved from Rust to `hotkeys.ts`. Settings gained `hotkeyKeys` and `widget`; older ones load with the defaults. The mics are now listed at every start, also with the mic off, and with the widget on the devices are looked up every 30 s, so that "offline" is true there too. What that lookup costs is not measured.
 
@@ -538,3 +538,9 @@ Checked on the mock backend: `battery-bar` and `headset-off-selected` at 1040x70
 Importing an Equalizer APO file dropped filters EarShotMixer has no type for (high-pass, notch and so on) without a word. The supported ones are still imported, and the preset menu now stays open with a notice: how many were left out and of which type. A peak or shelf without a readable frequency or gain counts too, as "incomplete". Filters that are OFF and Room EQ Wizard's empty "ON None" slots don't. Lines written `Filter:` without a number, which the engine's parser ignored, are read now. No filter type was added.
 
 Checked: the parser in `cargo test`, the words in `npm run check`, and the `preset-import` journey on the mock backend, on the channel's page and in the Mixer. **Not checked:** the installed app with a real file picker, and a screen reader. Other Equalizer APO commands in a file (`GraphicEQ:`, `Include:`, `Channel:`) are still ignored without a notice, and so are filters an AutoEq correction might hold that EarShotMixer can't use.
+
+## Every shortcut can be changed (2026-12-25, issue #55)
+
+The EQ and preset shortcuts have the Change button the mic's had, with the same rules: Ctrl or Alt with a letter, a digit or an F-key, and not the keys of another of our shortcuts. So "Taken by another app" now has a way out. The picked keys are in `hotkeyKeys` as before, so settings need no migration.
+
+Checked: `npm run check`, and the `hotkeys` and `hotkeys-all` journeys on the mock backend. **Not checked:** the installed app, real keys registered with Windows, and keys that another program really owns.

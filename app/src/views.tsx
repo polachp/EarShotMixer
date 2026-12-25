@@ -1837,27 +1837,25 @@ export function Settings(p: {
           <li key={h.action} className={`row${p.hotkeysOn ? "" : " is-unused"}`}>
             <span className="row-title">{h.label}</span>
             {p.refusedHotkeys.includes(h.keys) && <span className="row-detail">Taken by another app</span>}
-            {h.custom && (
-              <button
-                className="link"
-                aria-label={recording === h.action ? "Cancel" : `Change the keys for ${h.label}`}
-                onClick={() => record(recording === h.action ? null : h.action)}
-                onBlur={() => record(null)}
-                onKeyDown={(e) => {
-                  if (recording !== h.action || e.key === "Tab") return;
-                  e.preventDefault();
-                  if (e.key === "Escape") return record(null);
-                  const keys = shortcutOf(e);
-                  if (!keys) return;
-                  const other = p.hotkeys.find((o) => o.keys === keys && o !== h);
-                  if (other) return setClash(`${keys} is already “${other.label}”. Press other keys.`);
-                  p.onHotkey(h.action, keys);
-                  record(null);
-                }}
-              >
-                {recording === h.action ? "Cancel" : "Change"}
-              </button>
-            )}
+            <button
+              className="link"
+              aria-label={recording === h.action ? "Cancel" : `Change the keys for ${h.label}`}
+              onClick={() => record(recording === h.action ? null : h.action)}
+              onBlur={() => record(null)}
+              onKeyDown={(e) => {
+                if (recording !== h.action || e.key === "Tab") return;
+                e.preventDefault();
+                if (e.key === "Escape") return record(null);
+                const keys = shortcutOf(e);
+                if (!keys) return;
+                const other = p.hotkeys.find((o) => o.keys === keys && o !== h);
+                if (other) return setClash(`${keys} is already “${other.label}”. Press other keys.`);
+                p.onHotkey(h.action, keys);
+                record(null);
+              }}
+            >
+              {recording === h.action ? "Cancel" : "Change"}
+            </button>
             <kbd>{recording === h.action ? "Press the new keys" : h.keys}</kbd>
           </li>
         ))}
