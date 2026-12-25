@@ -269,6 +269,14 @@ export default function App(p: {
     const look = setInterval(relist, lookEvery);
     return () => clearInterval(look);
   }, [lookEvery, relist]);
+  // The two pages that list the devices follow what is plugged in and out while they are open; in the tray nobody looks at them.
+  const listing = view === "devices" || view === "mic";
+  useEffect(() => {
+    if (!listing) return;
+    relist();
+    const look = setInterval(() => document.hidden || relist(), 5000);
+    return () => clearInterval(look);
+  }, [listing, relist]);
   const idle = planned.filter((o) => o.id !== activeNow).map((o) => o.correction?.preset);
   const shape = running && plannedChannels.length && planned.length ? `${JSON.stringify(plannedChannels)}|${planned.map((o) => o.id).join("|")}|${JSON.stringify(idle)}` : null;
   useEffect(() => {
@@ -1038,7 +1046,6 @@ export default function App(p: {
               setRunning(next);
               if (next) setView("mixer"); // just started: see it play
             }}
-            onRefresh={() => engine.listOutputs().then(setDevices)}
             onSetup={() => setView("setup")}
             setup={p.setup}
             autoEq={p.autoEq}

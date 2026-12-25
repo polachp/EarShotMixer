@@ -1414,7 +1414,6 @@ export function Devices(p: {
   onSource(id: string): void;
   onOutputs(outputs: SavedOutput[]): void;
   onRunning(running: boolean): void;
-  onRefresh(): void;
   onSetup(): void;
   setup: SetupApi;
   autoEq: AutoEqApi;
@@ -1477,7 +1476,7 @@ export function Devices(p: {
           </ul>
           <p className="hint hint-below">
             Everything plays into this device and EarShotMixer passes it on to what you listen on. Turn spatial sound on for it if you use Atmos or DTS.
-            Stop or Quit gives Windows back the output it had before.
+            Quit in Settings gives Windows back the output it had before.
             {extras.length > 0 && ` ${extras.join(" and ")} ${extras.length === 1 ? "is a channel" : "are channels"} for the Mixer, not a default to pick.`}
           </p>
         </>
@@ -1534,21 +1533,15 @@ export function Devices(p: {
             : `Only ${shownName(first!)} plays. It never switches by itself.`}
         {pinned && <> <FollowOrder onClick={() => p.onChoose(null)} /></>}
       </p>
-      <div className="actions actions-tight">
-        {p.running ? (
-          <button className="button" onClick={() => p.onRunning(false)}>
-            Stop
-          </button>
-        ) : (
+      {!p.running ? (
+        <div className="actions actions-tight">
           <button className="button button-primary" disabled={!virtual || p.outputs.length === 0} onClick={() => p.onRunning(true)}>
             Start
           </button>
-        )}
-        <button className="button button-quiet" onClick={p.onRefresh}>
-          Refresh devices
-        </button>
-        {p.status.state === "reconnecting" && <span className="hint">{p.status.error}</span>}
-      </div>
+        </div>
+      ) : (
+        p.status.state === "reconnecting" && <p className="hint">{p.status.error}</p>
+      )}
       {doubled.length > 0 && (
         <p className="notice">
           Spatial sound is also switched on for {doubled.join(" and ")}. Sound that was already made spatial on the EarShotMixer device goes

@@ -302,7 +302,7 @@ if (trayPick("output:wasapi:{a}").join("|") !== "output|wasapi:{a}") throw new E
 console.log("tray ok");
 
 // The quick controls: the device in use by name, and a missing one ahead of it said.
-const tiles = [{ id: "a", name: "Arctis", icon: "headset", online: false }, { id: "b", name: "Odyssey", icon: "monitor", online: true }] as const;
+const tiles = [{ id: "a", name: "Arctis", fullName: "Headphones (Arctis)", icon: "headset", online: false }, { id: "b", name: "Odyssey", fullName: "Odyssey (NVIDIA)", icon: "monitor", online: true }] as const;
 const row = (current: string | null, chosen: string | null, state: "active" | "fault" | "idle", error?: string) => quickRow([...tiles], current, chosen, { state, word: "x", error });
 if (row("b", null, "active").note !== "Arctis is offline") throw new Error(`the first in the order is missing: ${JSON.stringify(row("b", null, "active"))}`);
 if (row("b", "b", "active").note !== null) throw new Error("a device picked by hand misses nothing");

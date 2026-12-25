@@ -75,9 +75,9 @@ function Row(p: { label: string; row: QuickRow; onPick(id: string): void }) {
         {row.devices.map((d) => {
           const current = d.id === row.current;
           const fault = current && row.state === "fault";
-          const says = [d.online ? d.name : `${d.name} (offline)`, current && row.word, current && row.note].filter(Boolean).join(". ");
+          const says = (name: string) => [d.online ? name : `${name} (offline)`, current && row.word, current && row.note].filter(Boolean).join(". ");
           return (
-            <button key={d.id} className={`quick-tile${fault ? " is-fault" : ""}`} data-icon={d.icon} aria-label={says} aria-pressed={current && row.state === "active"} title={says} disabled={!d.online && !fault} onClick={() => p.onPick(d.id)}>
+            <button key={d.id} className={`quick-tile${fault ? " is-fault" : ""}`} data-icon={d.icon} aria-label={says(d.name)} aria-pressed={current && row.state === "active"} title={says(d.fullName)} disabled={!d.online && !fault} onClick={() => p.onPick(d.id)}>
               <DeviceIconSvg icon={d.icon} />
             </button>
           );
