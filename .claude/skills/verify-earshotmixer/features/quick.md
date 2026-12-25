@@ -5,6 +5,7 @@ Switch the output or the microphone from the tray flyout or the desktop widget.
 ## Sub-features
 
 - `flyout` reads the tooltips, picks another output and mic, closes on Escape, opens the app, and switches the mic off and on.
+- `flyout-1`, `flyout-2`, `flyout-3`, `flyout-8`: that many outputs and mics: at most two icons and "+N", the panel's size, and with eight the list behind "+N" (picking, Escape, offline devices).
 - `flyout-faults`: the headset off (`?away`), a mic that won't open (`?micfail`), no VB-CABLE (`?nocable`), all in the tooltips and marks.
 - `widget`: off by default, switched on in Settings, one place per monitor kept over a restart, draggable except on its buttons, the same markup as the flyout; picks and faults on the icons.
 - `quit`: the Quit button in Settings, in sight without scrolling.
@@ -18,7 +19,7 @@ Switch the output or the microphone from the tray flyout or the desktop widget.
 
 Preconditions: set the app up on `/` first, then `go /?flyout`.
 
-- `journeys flyout flyout-faults widget hotkeys`
+- `journeys flyout flyout-1 flyout-2 flyout-3 flyout-8 flyout-faults widget hotkeys`
 
 ## Gotchas
 

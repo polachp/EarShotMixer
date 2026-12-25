@@ -409,11 +409,17 @@ export function mockEngine(): EngineApi {
       { id: "wasapi:hdmi", name: "Odyssey G65B (NVIDIA High Definition Audio)", channels: 2, sampleRate: 48000, spatial: true },
       { id: "wasapi:rtk", name: "Speakers (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
       { id: "wasapi:arctis", name: "Headphones (Arctis Nova Pro Wireless)", channels: 2, sampleRate: 48000 },
-      ...(location.search.includes("many")
+      ...(/many|eight/.test(location.search)
         ? [
             { id: "wasapi:scarlett", name: "Speakers (Focusrite USB Audio)", channels: 2, sampleRate: 48000 },
             { id: "wasapi:airpods", name: "Headphones (AirPods Pro)", channels: 2, sampleRate: 48000 },
             { id: "wasapi:bar", name: "Soundbar (Samsung HW-Q60)", channels: 2, sampleRate: 48000 },
+          ]
+        : []),
+      ...(location.search.includes("eight")
+        ? [
+            { id: "wasapi:sony", name: "Headphones (WH-1000XM5)", channels: 2, sampleRate: 48000 },
+            { id: "wasapi:flip", name: "Speakers (JBL Flip 6)", channels: 2, sampleRate: 48000 },
           ]
         : []),
       ...(location.search.includes("nocable") ? [] : [{ id: "wasapi:cable", name: "EarShotMixer Mic Feed - do not pick (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 }]),
@@ -671,6 +677,7 @@ export function mockMic(): MicApi {
       ...(location.search.includes("g535") ? [{ id: "mic:g535", name: "Headset Microphone (Logitech G535 Gaming Headset)", channels: 1, sampleRate: 48000 }] : []),
       { id: "mic:arctis", name: "Microphone (7- Arctis Nova Pro Wireless)", channels: 1, sampleRate: 48000 },
       { id: "mic:rtk", name: "Microphone Array (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
+      ...(location.search.includes("eight") ? ["Brio 505", "Shure MV7", "Focusrite USB Audio", "AirPods Pro", "WH-1000XM5", "HD Pro Webcam C920"].map((name) => ({ id: `mic:${name}`, name: `Microphone (${name})`, channels: 1, sampleRate: 48000 })) : []),
     ],
     setMic: async (route) => void (running = route !== null),
     setStrength: async () => {},

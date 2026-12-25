@@ -572,6 +572,17 @@ for (const [n, active, want] of [
 // Preset labels on a device's row: all when they fit, else what leaves room for "+N", never none.
 for (const [widths, room, want] of [[[50, 50], 112, 2], [[50, 50], 111, 1], [[50, 50, 50], 140, 2], [[50, 50, 50], 139, 1], [[130], 40, 1]] as const)
   if (fitLabels([...widths], room) !== want) throw new Error(`fitLabels(${widths}, ${room}) = ${fitLabels([...widths], room)}`);
+// The quick controls show two at most (issue #45).
+for (const [n, active, want] of [
+  [1, "d1", "d1+0"],
+  [2, "d2", "d1,d2+0"],
+  [3, "d1", "d1,d2+1"],
+  [3, "d3", "d1,d3+1"],
+  [8, "d7", "d1,d7+6"],
+  [8, null, "d1,d2+6"],
+] as const) {
+  if (ids(railItems(devs(n), active, 2, 2)) !== want) throw new Error(`quick controls, ${n} devices, ${active} in use: ${ids(railItems(devs(n), active, 2, 2))}, expected ${want}`);
+}
 // The icon stays with a device Windows gives a new id, and comes back with a removed output.
 const reId = adoptRenamed([{ id: "old", name: "Headphones (7- Arctis Nova Pro Wireless)", icon: "speaker" as const }], [{ id: "new", name: "Headphones (8- Arctis Nova Pro Wireless)", channels: 2, sampleRate: 48000 }]);
 if (reId[0].id !== "new" || reId[0].icon !== "speaker") throw new Error(`icon after a new id: ${JSON.stringify(reId)}`);
