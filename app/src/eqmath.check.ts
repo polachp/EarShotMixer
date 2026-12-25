@@ -181,11 +181,12 @@ const compressed: [string, typeof DEFAULT_COMPRESSOR][] = [];
 let comparing: [string, string, string] | null = null;
 let ended: unknown;
 let earOpened = false;
+const setup = { loud: false, saves: true };
 let chat: Record<string, unknown> | null = null; // the Chat channel, once a check adds it
 const chatSet: number[] = [];
 let mic = { strength: 1, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: { preampDb: 0, bands: [] } as ReturnType<typeof toPreset> };
 const host = {
-  state: () => ({ running: true, bypass: false, channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }, ...(chat ? [chat] : [])], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] } }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" }, battery: "72 %" }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null }),
+  state: () => ({ running: true, bypass: false, ...setup, headsets: [{ name: "G535", status: "Off" }], channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }, ...(chat ? [chat] : [])], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] } }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" }, battery: "72 %" }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null }),
   preset: (name: string) => (name === "Footsteps" ? { preampDb: -3, bands: [{ kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }] } : null),
   saveCurve: (name: string, preset: ReturnType<typeof toPreset>) => void saved.push({ name, preset }),
   setSound: (channel: string, name: string, preset: ReturnType<typeof toPreset>) => void applied.push({ channel, name, preset }),
@@ -282,6 +283,14 @@ const read = await tool("get_preset", { name: "Footsteps" });
 if (read.error || read.bands[0].fc !== 3000 || !(await tool("get_preset", { name: "Nope" })).error) throw new Error(`get_preset: ${JSON.stringify(read)}`);
 const state = await tool("get_state", {});
 if (!state.earshotmixer_device.spatial_sound.startsWith("on") || state.output.spatial_sound !== "off" || state.headset.set_by_earshotmixer["Noise cancelling"] !== "On" || state.headset.battery !== "72 %") throw new Error(`get_state: ${JSON.stringify(state)}`);
+// A switched-off headset, the Loud level (preamp cuts don't count) and settings that can't be saved are all said.
+if (state.headsets[0].status !== "Off" || !state.level.startsWith("headroom") || state.warning) throw new Error(`get_state: ${JSON.stringify(state)}`);
+Object.assign(setup, { loud: true, saves: false });
+const boosted = await tool("preview_eq", { channel: "main", bands: [{ type: "peak", fc: 1000, gain_db: 6, q: 1 }] });
+near(boosted.loudest_point_db, 6, "Loud skips the preamp cut");
+const unsavedState = await tool("get_state", {});
+if (!unsavedState.level.startsWith("loud") || !unsavedState.warning || !(await tool("save_preset", { name: "Silent", bands: [] })).warning) throw new Error(`loud and unsaved: ${JSON.stringify(unsavedState)}`);
+Object.assign(setup, { loud: false, saves: true });
 // set_device_preset: a known preset or null reaches the host by channel key; an unknown one doesn't.
 if ((await tool("set_device_preset", { channel: "Game", name: "Footsteps" })).error || (await tool("set_device_preset", { channel: "main", name: null })).error) throw new Error("set_device_preset");
 if (!(await tool("set_device_preset", { channel: "main", name: "Nope" })).error || JSON.stringify(rules) !== '[["main","Footsteps"],["main",null]]') throw new Error(`set_device_preset rules: ${JSON.stringify(rules)}`);

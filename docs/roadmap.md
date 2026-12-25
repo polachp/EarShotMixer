@@ -580,3 +580,9 @@ Checked: `cargo test --lib` in the shell (claim, quit, first Start, a default th
 After an export, Settings says "Saved to Downloads as" the file's name, with "Open folder", until the next export or import or until the page is left. The same line replaces "Export it first" in the import question. The shell now writes the file itself (`save_export`) instead of WebView2's download, which couldn't tell the page the name it used: a taken name gets " (1)" and the message shows that name. A file that can't be written says why; before, the button said "Exported" either way.
 
 Checked: `cargo test --lib` in the shell (taken names, a name that is a path, a missing folder), the `settings-file` journey at 1040x700 and 860x600, and the development build: with three exports of that day in Downloads it saved " (3)", said so, and "Open folder" opened Downloads. **Not checked:** the installed app, a Downloads folder moved elsewhere or one Windows refuses to write to, a full disk, and a screen reader.
+
+## The agent's get_state catches up (2026-12-25, issue #70)
+
+The MCP tools were compared with what was merged up to #69. `get_state` now has `headsets`: every headset whose battery or power switch is followed, learned ones too, with its level, "Charging" or "Off". A headset that was switched off looked like no headset before. It has `level`, Headroom or Loud, and with Loud `loudest_point_db` and the warning of `set_eq` count without the preamp cuts, as the engine plays. While the app can't save (unreadable settings with no room for a copy, issue #54), `get_state` and `save_preset` say so. There is no new tool: export, import, shortcuts, setup and the check for updates stay with the person.
+
+Checked: `npm run check` and the `agent-state` journey, which asks the app's own handler on the mock backend. **Not checked:** the endpoint of the installed app, a real headset switched off, and a learned headset.

@@ -60,6 +60,12 @@ const offAndOn = [later(11), "see .check-now h3::Switch the headset off", ...did
 const charger = ["see .check-now h3::Plug the charger in", ...didIt("It is plugged in"), "see .check-now h3::Unplug the charger", ...didIt("It is unplugged"), "see .check-now h3::Plug it in again", ...didIt("It is plugged in"), "see .check-now h3::Unplug it again", ...didIt("It is unplugged")];
 const startCheck = ["click .hint button.link::Check what it can report", "click button.button-primary::Start", "see .check-now h3::Leave it on"];
 
+/** Asks the agent's get_state and leaves the answer on <body>. */
+const agentState = [`call window.agent(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_state" } })).then((reply) => {
+  const state = JSON.parse(JSON.parse(reply).result.content[0].text);
+  Object.assign(document.body.dataset, { headsets: state.headsets.map((h) => h.name + ": " + h.status).join(), level: state.level.split(":")[0], warning: String(state.warning) });
+})`];
+
 export const journeys = {
   // Issue #41: a headset without a table. The check learns on and off, offers it, and the output then moves with it, also after a restart.
   "headset-check": [...checking(), "shot check-offer", "click .hint button.link::Check what it can report", "see h2.toolbar-title::Check Wireless Headset X200", "shot check-start",
@@ -316,6 +322,10 @@ export const journeys = {
     "click button[aria-label^=Move][aria-label*=G535][aria-label$=up]", "see .row-device:nth-child(1).is-active .row-title::G535",
     "call window.headset({ online: false })", "see .row-device:nth-child(2).is-active .row-title::Brio 505", "see [aria-label=Outputs] button[aria-pressed=true][aria-label^=\"Realtek Digital\"]", "call window.headset({ online: true })", "see .row-device:nth-child(1).is-active .row-title::G535", "see [aria-label=Outputs] button[aria-pressed=true][aria-label^=G535]",
     "click .group-below input[role=switch]", "call window.headset({ online: false })", "see [aria-label=Outputs] button[aria-pressed=true][aria-label^=\"Realtek Digital\"]", "see [aria-label=Microphones] button[aria-pressed=true][aria-label^=G535]"],
+  // Issue #70: the agent's get_state names a switched-off headset, the Loud level and settings that can't be saved.
+  "agent-state": ["go /?g535&battery=72", ...playing.slice(1), ...agentState, "see body[data-headsets=\"Logitech G535: 72 %\"][data-level=headroom][data-warning=undefined]",
+    "call window.headset({ online: false })", "click button.nav::Everything", "click button[role=radio]::Loud", "wait 300", ...agentState, "see body[data-headsets=\"Logitech G535: Off\"][data-level=loud]",
+    "call (() => { localStorage.clear(); localStorage.setItem('freeseries', '{'.repeat(3e6)); })()", "go /", "click .notice button::Dismiss", "wait 300", ...agentState, "see body[data-warning^=\"Nothing is being saved\"]"],
   // Issue #49: the level as a bar under the headset's icon wherever it stands, and a selected headset that is off isn't green.
   "battery-bar": ["go /?g535", ...playing.slice(1), "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see button.status::Mic live",
     ...[[100, ""], [40, ""], [15, ", low"]].flatMap(([level, low]) => [
