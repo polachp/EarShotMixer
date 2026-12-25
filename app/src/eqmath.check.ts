@@ -311,7 +311,7 @@ if (quickRow([], null, null, { state: "active", word: "Active" }).note !== null)
 if (JSON.stringify(keepPlace([{ monitor: "1", x: 1, y: 1 }, { monitor: "2", x: 2, y: 2 }], { monitor: "1", x: 5, y: 5 })) !== '[{"monitor":"2","x":2,"y":2},{"monitor":"1","x":5,"y":5}]') throw new Error("one place per monitor, the latest last");
 console.log("quick controls ok");
 
-// Shortcuts: only presses that leave typing and games alone, and only the two new ones can be changed.
+// Shortcuts: only presses that leave typing and games alone, and only the mic's can be changed.
 const press = (keyCode: number, held = "") => shortcutOf({ keyCode, ctrlKey: held.includes("c"), altKey: held.includes("a"), shiftKey: held.includes("s") });
 if (press(119, "cs") !== "Ctrl+Shift+F8" || press(77, "ca") !== "Ctrl+Alt+M" || press(49, "a") !== "Alt+1") throw new Error("shortcut names");
 if (press(77) || press(77, "s") || press(119) || press(17, "c") || press(13, "c")) throw new Error("a bare key, Shift alone, a modifier alone and Enter are no shortcuts");

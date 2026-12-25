@@ -107,15 +107,11 @@ pub fn blurred(app: &AppHandle) {
     crate::hide_flyout(app);
 }
 
-/// A right-click on the tray icon.
+/// A right-click on the tray icon opens the flyout, or closes it when it is open.
 pub fn tray_clicked(app: &AppHandle) {
-    if CLOSED.lock().unwrap().is_none_or(|t| t.elapsed() > Duration::from_millis(400)) {
-        toggle(app);
+    if CLOSED.lock().unwrap().is_some_and(|t| t.elapsed() <= Duration::from_millis(400)) {
+        return;
     }
-}
-
-/// Opens the flyout, or closes it when it is open.
-pub fn toggle(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
         let window = match app.get_webview_window(FLYOUT) {
