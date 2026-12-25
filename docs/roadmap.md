@@ -257,7 +257,7 @@ Fixed, each reproduced first and seen in a screenshot after:
 
 Open:
 
-- No release build. This is what stops people first.
+- ~~No release build. This is what stops people first.~~ Released as v0.3.0 on 2026-12-25.
 - Import is folded at the bottom of the preset menu, there is no paste, and Tab in the band table goes across bands, not down one.
 - "Waiting for Windows..." ending without a new channel shows nothing if the driver reports success but no device appears. Only seen on the old mock.
 
@@ -440,3 +440,7 @@ Checked on the mock backend: the `wide-window` journey, all journeys, and screen
 The Mic page showed the same effects as Game, Media and Chat in Settings rows under their own headings, with the EQ last. It now uses the channels' cards: the EQ first, then Remove background noise, Mic volume, Pitch and Loudness equalization as strips, from the same components (`SliderStrip`, `EffectStrip`, `CompressorStrip`). "Tune to my voice" is the last row of the compressor's strip. The microphone list, the Test mic row, the settings and the order the voice is processed in did not change.
 
 Checked on the mock backend: all journeys (the Mic ones follow the new markup, the behaviour they check is the same; `mic-column` now measures the strips' edges and the two one-row sliders) and screenshots at 860x600, 1040x1500 and 1900x1000. Not checked: a real microphone in the installed app.
+
+## First release: v0.3.0 (2026-12-25)
+
+The tag `v0.3.0` is on the merge of PR #30. The release carries the installer GitHub Actions built from that commit, and its SHA-256. It is not code-signed, and there is still no in-app updater. Checked: a download without a login gives the same hash. **Not checked:** installing the downloaded file on a PC that never had EarShotMixer, and what SmartScreen says there.
