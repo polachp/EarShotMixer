@@ -22,6 +22,13 @@ export const isOurName = (name: string): boolean => new RegExp(`^${OURS} `, "i")
 /** Named when the app was FreeSeries: the app renames it. */
 export const isOldName = (name: string): boolean => /^freeseries /i.test(name);
 
+/**
+ * Instances of our driver back under Windows' default name ("Speakers (FxSound ...)") while another one
+ * still has ours: a reboot has been seen to reset some of them. Only then, so a lone FxSound device nobody named is left alone.
+ */
+export const lostNames = (devices: Device[]): Device[] =>
+  devices.some((d) => isVirtualDevice(d) && isOurName(d.name)) ? devices.filter((d) => isVirtualDevice(d) && !isOurName(d.name)) : [];
+
 // With more than one instance of the driver installed (channels), the main one is the endpoint
 // setup named plain "EarShotMixer"; "EarShotMixer Media" and the like are not what apps play into by default.
 const MAIN = new RegExp(`^${OURS} \\(`, "i");
