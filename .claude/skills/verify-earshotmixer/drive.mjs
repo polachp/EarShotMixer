@@ -4,12 +4,13 @@
 //   node drive.mjs journeys [name...]          run the checks in journeys.mjs, exit 1 on a failure
 //   node drive.mjs run <step> [<step>...]      run your own steps, e.g.  run "go /" "click button::Save" "shot saved"
 //   JOBS=1  journeys at a time (default: half the CPU threads, 8 at most)
+//   SCALE=2  pixels per CSS pixel in the PNGs (default 1)
 //   WIDTH=390 HEIGHT=844  viewport (default: app.size, else 1440x900)     OUT=<dir>  where PNGs go
 //
 // Steps (a selector may end in ::text to pick the element containing that text):
 //   go <path> | click <sel> | dblclick <sel> | rclick <sel> | hover <sel> | drag <sel> >> <sel>
 //   type <text> | key <Name or Ctrl+Name> | shot <name> | wheel <sel> >> <deltaY>  (a real wheel notch, which can scroll the page)
-//   wait <ms> | value <sel> >> <text>  (what a field holds)
+//   size <width>x<height>  (of the viewport, from here on) | wait <ms> | value <sel> >> <text>  (what a field holds)
 //   pick <sel> >> <option>  (in a select) | call <js>  (a hook the mock puts on window)
 //   see <sel> | gone <sel> | inview <sel>   (each waits up to 4 s, then fails)
 import { spawn, spawnSync } from "node:child_process";
@@ -22,6 +23,7 @@ import { app, journeys } from "./journeys.mjs";
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const width = Number(process.env.WIDTH ?? app.size?.[0] ?? 1440);
 const height = Number(process.env.HEIGHT ?? app.size?.[1] ?? 900);
+const scale = Number(process.env.SCALE ?? 1);
 const out = process.env.OUT ?? mkdtempSync(join(tmpdir(), "verify-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -169,6 +171,10 @@ const openPage = async () => {
       const { result } = await send("Page.captureScreenshot", { format: "png" });
       writeFileSync(join(out, `${name}.png`), Buffer.from(result.data, "base64"));
     },
+    async size(wxh) {
+      const [w, h] = wxh.split("x").map(Number);
+      await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: scale, mobile: false });
+    },
     wait: (ms) => sleep(Number(ms)),
     async value(arg) {
       const [sel, want] = arg.split(">>").map((s) => s.trim());
@@ -193,7 +199,7 @@ const openPage = async () => {
 
   await send("Page.enable");
   await send("Runtime.enable");
-  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: width < 600 });
   await send("Emulation.setFocusEmulationEnabled", { enabled: true }); // every page has the focus, as if it were the only one
   return { steps, errors, close: () => command("Target.disposeBrowserContext", { browserContextId }) };
 };

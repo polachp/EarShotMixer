@@ -575,5 +575,14 @@ export const journeys = {
     "click button.nav::Settings", "call (() => { const s = JSON.parse(localStorage.getItem('freeseries')); s.updates = { auto: true, checked: Date.now() - 9e7, latest: '0.4.0' }; localStorage.setItem('freeseries', JSON.stringify(s)); })()", "go /", "gone .nav .status-dot", "click button.nav::Settings", "see .row [role=status]::Up to date",
     "call document.body.dataset.checked = String(window.versionChecks > 0)", "see body[data-checked=true]", "go /", "wait 500", "call document.body.dataset.checks = window.versionChecks ?? 0", "see body[data-checks='0']",
     "click button.nav::Settings", "click label::Check automatically once a day", "wait 200", "call document.body.dataset.auto = String(JSON.parse(localStorage.getItem('freeseries')).updates.auto)", "see body[data-auto=false]"],
+  // The README's pictures, taken with OUT and SCALE set: see "README screenshots" in SKILL.md. The dev badge goes, a correction
+  // is put in the settings (the picker would download it) and the mic is live.
+  readme: ["go /?g535&media&chat&battery=72", ...playing.slice(1), "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic",
+    `call (() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.outputs[0].correction = { name: "Logitech G535", preset: { preampDb: -4, bands: [{ kind: "lowShelf", fc: 105, gainDb: 4, q: 0.7 }, { kind: "peak", fc: 3200, gainDb: -3, q: 1.4 }] } }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`,
+    "go /?g535&media&chat&battery=72", "call document.querySelector('.brand small').style.display = 'none'", "click button.nav::Mixer",
+    "drag li.app::Spotify >> section[aria-label=\"Media channel\"]", "drag li.app::Discord >> section[aria-label=\"Chat channel\"]", "see section[aria-label=\"Media channel\"] li.app::Spotify", "see section[aria-label=\"Chat channel\"] li.app::Discord",
+    "click button.nav::Game", "click button.preset-trigger", "click button.preset-row::Footsteps", "wait 600", "shot equalizer", "click button.nav::Mixer", "wait 300", "shot mixer",
+    "click button.nav::Devices", "wait 300", "shot devices", "click button.nav::Mic", "see section[aria-label=Pitch]", "call document.querySelector('.page').scrollTop = 1e6", "wait 300", "shot mic",
+    "size 141x198", "go /?flyout&g535&media&chat&battery=72", "see .quick-mic::Mic live", "shot quick"],
   log: ["go /", "click button.nav::Settings", "click button.button::View log", "see h2.toolbar-title::Log", "shot log"],
 };

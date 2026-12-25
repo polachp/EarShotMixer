@@ -147,9 +147,9 @@ On the capture of a G535 (2026-12-25, `046d:0ac4`) with the polled answers taken
 the charger comes out) nor the level (its descriptor declares none). The report a user sends holds the ids,
 the usage pages and the messages of each step: what a table's `reports` are written from.
 
-![A step of the check](screenshots/headset-check-step.png)
-![What it found](screenshots/headset-check-found.png)
-![A headset that tells only on and off](screenshots/headset-check-power.png)
+![A step of the check](images/headset-check-step.png)
+![What it found](images/headset-check-found.png)
+![A headset that tells only on and off](images/headset-check-power.png)
 
 ## Adding a headset
 
