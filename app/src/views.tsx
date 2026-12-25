@@ -1610,6 +1610,7 @@ export function Settings(p: {
   onWidget(on: boolean): void;
   agent: { on: boolean; url: string | null; token: string; error: string | undefined };
   onAgent(enabled: boolean): void;
+  onQuit(): void;
   onSetup(): void;
   onLog(): void;
   onOpenLogFolder(): void;
@@ -1659,6 +1660,20 @@ export function Settings(p: {
       </ul>
       <p className="hint hint-below">Starts in the tray and picks up your devices and EQ from last time, so your audio works before you open anything.</p>
       {error && <p className="notice">{error}</p>}
+
+      <h2>Closing and quitting</h2>
+      <ul className="group">
+        <li className="row">
+          <span className="row-title">Closing the window leaves your audio running, in the tray</span>
+          <button className="button" onClick={p.onQuit}>
+            Quit EarShotMixer
+          </button>
+        </li>
+      </ul>
+      <p className="hint hint-below">
+        Quit ends EarShotMixer: sound goes straight to your output and EarShotMixer Mic falls silent. While it runs, left-click the tray icon for this window,
+        right-click it for the quick controls: your outputs and microphones as icons, and the mic switch.
+      </p>
 
       <h2>Keyboard shortcuts</h2>
       <ul className="group">
@@ -1710,7 +1725,7 @@ export function Settings(p: {
         </li>
       </ul>
       <p className="hint hint-below">
-        The quick controls on the desktop, below your other windows: your outputs and microphones as icons. Point at one for its name. Drag it by any free spot; each monitor remembers its place.
+        The quick controls on the desktop, below your other windows: your outputs and microphones as icons, and the mic switch. Point at one for its name. Drag it by any free spot; each monitor remembers its place.
       </p>
 
       <h2>AI agents</h2>
@@ -1754,15 +1769,9 @@ export function Settings(p: {
 
       <h2>Removing EarShotMixer</h2>
       <p className="hint">
-        Quit first (right-click the tray icon, More): Windows gets back the output it had before. Then uninstall EarShotMixer under Installed apps in Windows Settings. The audio device
+        Quit first (above, under Closing and quitting): Windows gets back the output it had before. Then uninstall EarShotMixer under Installed apps in Windows Settings. The audio device
         stays until you remove it too: in Device Manager, under Sound, video and game controllers, uninstall each “FxSound Audio Enhancer”. That is the driver behind
         the EarShotMixer device and its channels.
-      </p>
-
-      <h2>Closing the window</h2>
-      <p className="hint">
-        Closing EarShotMixer hides it in the tray next to the clock and your audio keeps running. Right-click the tray icon for the quick controls: your
-        outputs and microphones as icons, with the Game preset, the EQ and Quit under More. Quit ends EarShotMixer: sound goes straight to your output and EarShotMixer Mic falls silent.
       </p>
 
       <h2>Log</h2>

@@ -1,11 +1,10 @@
 //! The quick controls: a small window over the tray icon (the flyout), and the same page as a widget
-//! on the desktop. Both only show what the main window tells them and send back the tray menu's ids
+//! on the desktop. Both only show what the main window tells them and send back ids
 //! (`app/src/Quick.tsx`); this file makes the windows and puts them in their place.
 
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Monitor, PhysicalPosition, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub const FLYOUT: &str = "flyout";
 pub const WIDGET: &str = "widget";
@@ -101,15 +100,11 @@ pub fn keep_on_screen(app: &AppHandle) {
 /// When the flyout last lost the focus and closed. A right-click on the tray icon while it is open closes it
 /// that way first, and must not open it again.
 static CLOSED: Mutex<Option<Instant>> = Mutex::new(None);
-/// The "More" menu is open over the flyout, which must stay under it.
-static MENU_OPEN: AtomicBool = AtomicBool::new(false);
 
 /// The flyout lost the focus: a click elsewhere, usually.
 pub fn blurred(app: &AppHandle) {
-    if !MENU_OPEN.load(Relaxed) {
-        *CLOSED.lock().unwrap() = Some(Instant::now());
-        crate::hide_flyout(app);
-    }
+    *CLOSED.lock().unwrap() = Some(Instant::now());
+    crate::hide_flyout(app);
 }
 
 /// A right-click on the tray icon.
@@ -147,19 +142,6 @@ pub fn fit_quick(window: WebviewWindow, width: f64, height: f64) {
     } else {
         keep_on_screen(window.app_handle());
     }
-}
-
-/// The "More" menu under the flyout's button, at `x`, `y` in the window: what the flyout itself doesn't show, Quit
-/// included. Async, because the menu holds the main thread until it closes and that must not be inside a call
-/// from the webview. The flyout goes with it, as a menu does.
-#[tauri::command(async)]
-pub fn quick_menu(window: WebviewWindow, items: State<crate::TrayItems>, x: f64, y: f64) -> Result<(), String> {
-    let menu = crate::tray_menu(&window, &items.0.lock().unwrap()).map_err(|e| e.to_string())?;
-    MENU_OPEN.store(true, Relaxed);
-    let shown = window.popup_menu_at(&menu, LogicalPosition::new(x, y));
-    MENU_OPEN.store(false, Relaxed);
-    crate::hide_flyout(window.app_handle());
-    shown.map_err(|e| e.to_string())
 }
 
 #[tauri::command]

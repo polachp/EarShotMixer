@@ -3279,6 +3279,24 @@ li.row > .row-title:has(> small) {
   padding: 0 10px;
 }
 
+/* Off is a struck-through icon on amber, as Mute in the Mixer. */
+.quick-foot .quick-mic {
+  flex: none;
+  width: 40px;
+  padding: 0;
+}
+
+.quick-mic .device-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.quick-mic[aria-checked="false"]:not(:disabled) {
+  border-color: var(--amber);
+  background: var(--amber);
+  color: var(--ground);
+}
+
 .quick img {
   width: 18px;
   height: 18px;

@@ -1,8 +1,7 @@
 import type { ExtraChannel } from "./devices";
-import type { QuickState, TrayItem } from "./tray";
+import type { QuickState } from "./tray";
 import type { WidgetPlace } from "./store";
 import { curve } from "./micsetup";
-export type { TrayItem } from "./tray";
 // Everything the UI needs from outside the webview goes through these interfaces. The Tauri
 // implementations are built in main.tsx; a browser preview (plain `npm run dev`) gets the mocks.
 
@@ -58,6 +57,8 @@ export interface WindowApi {
   minimize(): void;
   toggleMaximize(): void;
   close(): void;
+  /** Ends the app; `close` only hides it. */
+  quit(): void;
   /** Called when the window goes to the tray (closed, not minimized). Resolves to the unsubscribe. */
   onHidden(callback: () => void): Promise<() => void>;
 }
@@ -139,11 +140,9 @@ export interface HotkeyApi {
   subscribe(onAction: (action: HotkeyAction) => void): Promise<() => void>;
 }
 
-/** The quick controls' windows and their "More" menu. The UI owns what they show: see `tray.ts`. */
+/** The quick controls' windows. The UI owns what they show: see `tray.ts`. */
 export interface TrayApi {
-  /** Replaces the menu's items above Quit. */
-  setMenu(items: TrayItem[]): Promise<void>;
-  /** Calls `onPick` with the id of the item clicked, in the menu or the quick controls. "hello": the quick controls opened and want the state. */
+  /** Calls `onPick` with the id of what was clicked. "hello": the quick controls opened and want the state. */
   subscribe(onPick: (id: string) => void): Promise<() => void>;
   /** What the flyout and the desktop widget show. */
   setQuick(state: QuickState): Promise<void>;
@@ -156,13 +155,11 @@ export interface TrayApi {
 /** What the quick controls' own window needs (Quick.tsx). */
 export interface QuickApi {
   subscribe(onState: (state: QuickState) => void): Promise<() => void>;
-  /** An id for `trayPick`, as the menu's. */
+  /** An id for `trayPick`. */
   pick(id: string): void;
   openApp(): void;
   /** Closes the flyout. The widget stays. */
   close(): void;
-  /** Opens the "More" menu there in the window. */
-  menu(x: number, y: number): void;
   /** The size of the content, for the window to take. */
   fit(width: number, height: number): void;
 }
@@ -371,7 +368,8 @@ export async function tauriWindow(): Promise<WindowApi> {
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   const w = getCurrentWindow();
   const { listen } = await import("@tauri-apps/api/event");
-  return { minimize: () => void w.minimize(), toggleMaximize: () => void w.toggleMaximize(), close: () => void w.close(), onHidden: (callback) => listen("window-hidden", () => callback()) };
+  const { invoke } = await import("@tauri-apps/api/core");
+  return { minimize: () => void w.minimize(), toggleMaximize: () => void w.toggleMaximize(), close: () => void w.close(), quit: () => void invoke("quit"), onHidden: (callback) => listen("window-hidden", () => callback()) };
 }
 
 // Browser preview state. `?fresh` previews a PC where nothing is set up yet, `?away` a headset that is switched off, `?micfail` a mic that won't open.
@@ -526,7 +524,6 @@ export async function tauriTray(): Promise<TrayApi> {
   const { invoke } = await import("@tauri-apps/api/core");
   const { emit, listen } = await import("@tauri-apps/api/event");
   return {
-    setMenu: (items) => invoke("set_tray_menu", { items }),
     subscribe: (onPick) => listen<string>("tray", (e) => onPick(e.payload)),
     setQuick: (state) => emit("quick", state),
     setWidget: (on, places) => invoke("set_widget", { on, places }),
@@ -553,7 +550,6 @@ export async function tauriQuick(): Promise<QuickApi> {
     pick: (id) => void emit("tray", id),
     openApp: () => void invoke("open_app"),
     close: () => void getCurrentWindow().close(),
-    menu: (x, y) => void invoke("quick_menu", { x, y }),
     fit: (width, height) => void invoke("fit_quick", { width, height }),
   };
 }
@@ -571,9 +567,8 @@ const sendChannel = (message: QuickMessage) => {
   channel.close();
 };
 
-/** `window.menu` is the "More" menu, `window.widget` is what the shell was told; `window.moveWidget(place)` drags it. */
+/** `window.widget` is what the shell was told; `window.moveWidget(place)` drags it. */
 export const mockTray = (): TrayApi => ({
-  setMenu: async (items) => void ((window as any).menu = items),
   subscribe: async (onPick) => listenChannel((m) => "pick" in m && onPick(m.pick)),
   setQuick: async (state) => sendChannel({ state }),
   setWidget: async (on, places) => void ((window as any).widget = { on, places }),
@@ -599,7 +594,6 @@ export function mockQuick(): QuickApi {
     pick: (pick) => sendChannel({ pick }),
     openApp: () => void (document.body.dataset.quick = "app"),
     close: () => void (document.body.dataset.quick = "closed"),
-    menu: () => void (document.body.dataset.quick = "menu"),
     fit: (width, height) => void (document.body.dataset.fit = `${width}x${height}`),
   };
 }
@@ -629,7 +623,7 @@ export const mockLog = (): LogApi => ({
   openFolder: async () => {},
 });
 
-export const mockWindow = (): WindowApi => ({ minimize() {}, toggleMaximize() {}, close() {}, onHidden: async () => () => {} });
+export const mockWindow = (): WindowApi => ({ minimize() {}, toggleMaximize() {}, close() {}, quit: () => void (document.body.dataset.quit = "yes"), onHidden: async () => () => {} });
 
 export async function tauriMic(): Promise<MicApi> {
   const { invoke } = await import("@tauri-apps/api/core");

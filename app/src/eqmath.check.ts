@@ -1,7 +1,7 @@
 // Runnable check that the drawn curve matches the engine's filters: `npm run check`.
 import { bandGainDb, combine, formatPreset, levelMatch, loudnessDb, totalGainDb, parseValue } from "./eqmath.ts";
 import { FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepPlace, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
-import { quickRow, trayMenu, trayPick } from "./tray.ts";
+import { quickRow, trayPick } from "./tray.ts";
 import { hotkeysWith, shortcutOf } from "./hotkeys.ts";
 import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, tickAt, sameDevice, shortName, straysInto, virtualChannels } from "./devices.ts";
 import { DEFAULT_COMPRESSOR, DEFAULT_PITCH, migrateMic, plannedNoiseRemoval } from "./store.ts";
@@ -297,12 +297,8 @@ if (before.error || before.stage !== "before_eq" || before.bands[0].db !== -30 |
 if (!(await tool("listen", { stage: "after_eq" })).error || !(await tool("listen", { channel: "main", stage: "raw" })).error) throw new Error("listen refuses a stage without a channel, and an unknown stage");
 console.log("agent ok");
 
-// The "More" menu: an edited preset still ticks the one it came from, and a device id with colons in it survives the round trip.
-const tray = trayMenu({ sounds: ["Flat", "Footsteps"], sound: "Footsteps (edited)", bypass: false, running: true });
+// A device id with colons in it survives the round trip.
 if (trayPick("output:wasapi:{a}").join("|") !== "output|wasapi:{a}") throw new Error("device id round trip");
-if (!tray.find((i) => i.id === "sounds")!.items![1].checked) throw new Error("an edited preset ticks the one it came from");
-if (!tray.find((i) => i.id === "bypass")!.checked) throw new Error("the EQ is ticked while not bypassed");
-if (!tray.find((i) => i.id === "running")!.checked) throw new Error("sound through EarShotMixer is ticked while it runs");
 console.log("tray ok");
 
 // The quick controls: the device in use by name, and a missing one ahead of it said.

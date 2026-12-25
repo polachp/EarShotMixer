@@ -14,7 +14,6 @@ use freeseries::routing::{AppRouting, AudioApp, Icon, WindowsRouting};
 use freeseries::native::Native;
 use freeseries::wasapi::Wasapi;
 use std::os::windows::process::CommandExt;
-use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, State, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
@@ -673,78 +672,24 @@ fn release_apps(routing: &dyn AppRouting) {
 
 const TRAY: &str = "main";
 
-/// An entry of the quick controls' "More" menu. The UI owns what the menu shows (presets, the
-/// switches) and sends the whole list whenever that changes; a click comes back as a "tray" event
-/// carrying the id.
-#[derive(serde::Deserialize)]
-struct TrayItem {
-    id: String,
-    /// "-" is a separator.
-    label: String,
-    /// Set for a check item.
-    checked: Option<bool>,
-    /// Set for a submenu.
-    items: Option<Vec<TrayItem>>,
-}
-
-/// What the UI last sent for the menu.
-#[derive(Default)]
-struct TrayItems(std::sync::Mutex<Vec<TrayItem>>);
-
-type MenuEntry = Box<dyn IsMenuItem<tauri::Wry>>;
-
-fn tray_items<M: Manager<tauri::Wry>>(app: &M, items: &[TrayItem]) -> tauri::Result<Vec<MenuEntry>> {
-    items
-        .iter()
-        .map(|item| -> tauri::Result<MenuEntry> {
-            Ok(if item.label == "-" {
-                Box::new(PredefinedMenuItem::separator(app)?)
-            } else if let Some(sub) = &item.items {
-                let inner = tray_items(app, sub)?;
-                Box::new(Submenu::with_id_and_items(app, &item.id, &item.label, true, &inner.iter().map(|i| i.as_ref()).collect::<Vec<_>>())?)
-            } else if let Some(checked) = item.checked {
-                Box::new(CheckMenuItem::with_id(app, &item.id, &item.label, true, checked, None::<&str>)?)
-            } else {
-                Box::new(MenuItem::with_id(app, &item.id, &item.label, true, None::<&str>)?)
-            })
-        })
-        .collect()
-}
-
-/// The UI's items, and Quit at the bottom.
-fn tray_menu<M: Manager<tauri::Wry>>(app: &M, items: &[TrayItem]) -> tauri::Result<Menu<tauri::Wry>> {
-    let mut all = tray_items(app, items)?;
-    all.push(Box::new(PredefinedMenuItem::separator(app)?));
-    all.push(Box::new(MenuItem::with_id(app, "quit", "Quit EarShotMixer (the mic stops too)", true, None::<&str>)?));
-    Menu::with_items(app, &all.iter().map(|i| i.as_ref()).collect::<Vec<_>>())
-}
-
+/// Ends the app. The tray icon has no menu, so this is behind a button in Settings.
 #[tauri::command]
-fn set_tray_menu(menu: State<TrayItems>, items: Vec<TrayItem>) {
-    *menu.0.lock().unwrap() = items;
+fn quit(app: tauri::AppHandle) {
+    release_apps(app.state::<Box<dyn AppRouting>>().inner().as_ref());
+    if !cfg!(debug_assertions) {
+        if let Ok(dir) = app.path().app_data_dir() {
+            let ours: Vec<String> = virtual_devices().into_iter().map(|d| d.id).collect();
+            WindowsHandback { defaults: freeseries::default_output::WindowsDefaults, store: handback::FileStore(dir.join(HANDBACK_FILE)) }.away(&ours);
+        }
+    }
+    app.state::<Headset>().stop(); // gives the dial back to the hardware
+    app.exit(0);
 }
 
 fn tray(app: &tauri::App) -> tauri::Result<()> {
     let name = app.config().product_name.clone().unwrap_or_else(|| "EarShotMixer".into());
     let mut tray = TrayIconBuilder::with_id(TRAY)
         .tooltip(&name)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "quit" => {
-                release_apps(app.state::<Box<dyn AppRouting>>().inner().as_ref());
-                if !cfg!(debug_assertions) {
-                    if let Ok(dir) = app.path().app_data_dir() {
-                        let ours: Vec<String> = virtual_devices().into_iter().map(|d| d.id).collect();
-                        WindowsHandback { defaults: freeseries::default_output::WindowsDefaults, store: handback::FileStore(dir.join(HANDBACK_FILE)) }.away(&ours);
-                    }
-                }
-                app.state::<Headset>().stop(); // gives the dial back to the hardware
-                app.exit(0);
-            }
-            // The UI's items: it knows what they mean.
-            id => {
-                let _ = app.emit("tray", id);
-            }
-        })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, .. } = event {
                 match button {
@@ -831,7 +776,6 @@ pub fn run() {
         .manage(headset)
         .manage(Mic::default())
         .manage(Hotkeys::default())
-        .manage(TrayItems::default())
         .invoke_handler(tauri::generate_handler![
             list_outputs,
             snapshot,
@@ -858,7 +802,7 @@ pub fn run() {
             open_sound_settings,
             about,
             set_hotkeys,
-            set_tray_menu,
+            quit,
             set_agent,
             headset_state,
             headset_features,
@@ -885,7 +829,6 @@ pub fn run() {
             open_cable_site,
             quick::fit_quick,
             quick::open_app,
-            quick::quick_menu,
             quick::set_widget
         ])
         .setup(move |app| {
@@ -920,7 +863,7 @@ pub fn run() {
             }
             Ok(())
         })
-        // Closing the window must not stop the audio: hide to the tray, quit only from its menu.
+        // Closing the window must not stop the audio: hide to the tray, quit only from Settings.
         // The widget stays: Settings is where it is switched off.
         .on_window_event(|window, event| match (window.label(), event) {
             (label, WindowEvent::CloseRequested { api, .. }) => {

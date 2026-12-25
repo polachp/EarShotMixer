@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import appIcon from "../src-tauri/icons/128x128.png";
 import type { QuickApi } from "./api";
+import { iconPath } from "./deviceicons";
 import type { QuickRow, QuickState } from "./tray";
 import { DeviceIconSvg } from "./views";
 
@@ -40,20 +41,24 @@ export default function Quick(p: { api: QuickApi; widget: boolean }) {
         </div>
       )}
       <div className="quick-foot">
+        {state && (
+          <button
+            className="button quick-mic"
+            role="switch"
+            aria-checked={state.micOn ?? false}
+            aria-label="Mic on"
+            title={state.micOn === null ? "No microphone set up" : state.micOn ? "Mic is on. Click to turn it off" : "Mic is off. Click to turn it on"}
+            disabled={state.micOn === null}
+            onClick={() => api.pick("mic")}
+          >
+            <svg className="device-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d={state.micOn ? iconPath("deskmic") : `${iconPath("deskmic")}M2 2l12 12`} />
+            </svg>
+          </button>
+        )}
         <button className="button" onClick={api.openApp} aria-label="Open EarShotMixer" title="Open EarShotMixer">
           <img src={appIcon} alt="" />
           Open
-        </button>
-        <button
-          className="button"
-          aria-haspopup="menu"
-          title="Game preset, EQ, sound through EarShotMixer, Quit"
-          onClick={(e) => {
-            const at = e.currentTarget.getBoundingClientRect();
-            api.menu(at.left, at.bottom + 4);
-          }}
-        >
-          More
         </button>
       </div>
     </div>
