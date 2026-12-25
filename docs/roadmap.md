@@ -444,3 +444,9 @@ Checked on the mock backend: all journeys (the Mic ones follow the new markup, t
 ## First release: v0.3.0 (2026-12-25)
 
 The tag `v0.3.0` is on the merge of PR #30. The release carries the installer GitHub Actions built from that commit, and its SHA-256. It is not code-signed, and there is still no in-app updater. Checked: a download without a login gives the same hash. **Not checked:** installing the downloaded file on a PC that never had EarShotMixer, and what SmartScreen says there.
+
+## The device in use stands out (2026-12-25, issue #32)
+
+In Devices and on the Mic page every connected device had the same green dot, and the one in use only a grey badge. Its row now has a green bar on the left, a light green tint, a green icon and a green "Active" pill (it said "Playing" and "In use"); a device that is only connected has a grey dot, an offline one stays red. "Follow the order" is muted on that row. As before, no microphone is marked while the mic is off, and no output while audio is stopped. Both lists are the one `DeviceOrder` component. The sidebar and the tray did not change.
+
+Checked on the mock backend: the `device-active` journey and its screenshots at 1040x700 and 860x600, and all journeys. The README screenshots of both pages are re-shot. Not checked: the installed app with real devices.

@@ -1230,8 +1230,7 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
   chosen: string | null;
   /** Greyed: it won't be used, because switching is off. */
   unused(item: T): boolean;
-  /** The badge on the one in use, and the button that pins another. */
-  active: string;
+  /** The button that pins another. */
   use: string;
   useTitle: string;
   canUse: boolean;
@@ -1251,11 +1250,12 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
     <ol className="group" onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node) || setOver(null)}>
       {p.items.map((o, i) => {
         const state = p.stateOf(o);
+        const word = { active: "Active", online: "Online", offline: "Offline" }[state];
         const name = p.nameOf(o);
         return (
           <li
             key={o.id}
-            className={`row row-draggable${drag === i ? " is-dragging" : ""}${over === i && drag !== null && drag !== i ? (drag < i ? " is-over-below" : " is-over-above") : ""}${p.unused(o) ? " is-unused" : ""}`}
+            className={`row row-draggable${drag === i ? " is-dragging" : ""}${over === i && drag !== null && drag !== i ? (drag < i ? " is-over-below" : " is-over-above") : ""}${state === "active" ? " is-active" : ""}${p.unused(o) ? " is-unused" : ""}`}
             draggable={picking !== o.id}
             onDragStart={(e) => {
               setDrag(i);
@@ -1280,7 +1280,7 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
               <path d="M3 3h.01M7 3h.01M3 8h.01M7 8h.01M3 13h.01M7 13h.01" />
             </svg>
             <span className="row-order">{i + 1}</span>
-            <span className={`status-dot is-${state === "active" ? "running" : state}`} role="img" aria-label={state === "active" ? p.active : state} title={state === "offline" ? "Offline" : "Online"} />
+            <span className={`status-dot is-${state === "active" ? "running" : state}`} role="img" aria-label={word} title={word} />
             <IconPick
               name={name}
               icon={iconOf(o, p.kind)}
@@ -1292,7 +1292,12 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
               {name}
               {p.detail?.(o)}
             </span>
-            {state === "active" && <span className="badge">{p.active}</span>}
+            {state === "active" && (
+              <span className="badge badge-active">
+                <DeviceIconSvg icon={p.kind === "mic" ? "deskmic" : "speaker"} />
+                {word}
+              </span>
+            )}
             {o.id === p.chosen ? (
               <button className="link" onClick={p.onUnpin} title="Stop using this one whatever the order says">
                 Follow the order
@@ -1436,7 +1441,6 @@ export function Devices(p: {
           onItems={p.onOutputs}
           chosen={p.chosen}
           unused={(o) => !p.autoSwitch && o.id !== first}
-          active="Playing"
           use="Play here"
           useTitle="Play on this one now, whatever the order says"
           canUse={p.running || !!virtual}
@@ -3048,7 +3052,6 @@ export function Mic(p: {
           onItems={(list) => p.onMic({ ...p.mic, list, chosen: list.some((m) => m.id === p.mic.chosen) ? p.mic.chosen : null, on: p.mic.on && list.length > 0 })}
           chosen={p.mic.chosen}
           unused={(m) => !p.mic.autoSwitch && m.id !== p.inUse}
-          active="In use"
           use="Use this"
           useTitle="Talk into this one now, whatever the order says"
           canUse={p.mic.list.length > 1}

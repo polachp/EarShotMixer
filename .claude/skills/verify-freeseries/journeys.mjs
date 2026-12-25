@@ -61,6 +61,12 @@ export const journeys = {
     "click button.nav::Chat", "see .effect", "gone .effect-sliders", "click button.nav::Game", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB", "shot compressor-bands",
     "go /?media&chat", "click button.nav::Game", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB"],
   // Pinning the second mic with switching off used to leave "Only the first one is used." on the page.
+  // Issue #32: one row marked as active in each list, and it moves with the device; a connected one has no green dot.
+  "device-active": [...playing, "click button.nav::Devices", "see .row.is-active:nth-child(1) .badge-active::Active", "see .row:nth-child(2):not(.is-active) .status-dot.is-online[aria-label=Online]", "shot active-devices",
+    "click .row button.link::Play here", "see .row.is-active:nth-child(2) button.link::Follow the order", "gone .row.is-active:nth-child(1)", "shot active-devices-pinned",
+    "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "gone .badge-active", "shot active-mic-off", "click input[aria-label=\"Mic on\"]",
+    "see .row.is-active:nth-child(1) .badge-active::Active", "see .row:nth-child(2):not(.is-active) .status-dot.is-online", "shot active-mic",
+    "click .row button.link::Use this", "see .row.is-active:nth-child(2) button.link::Follow the order", "gone .row.is-active:nth-child(1)", "shot active-mic-pinned"],
   "mic-pinned": [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic",
     "click .group-below input[role=switch]",
     "see .hint::Only Arctis Nova Pro Wireless is used", "click button.link::Use this", "see .hint::Only Realtek(R) Audio is used", "shot mic-pinned"],
