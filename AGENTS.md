@@ -50,7 +50,7 @@ Never skip, delete or loosen a check to get a pass. If a check is wrong, say so 
 ## Proving a UI change
 
 ```
-node .claude/skills/verify-freeseries/drive.mjs journeys   # about 30 s, mock backend, prints where the screenshots are
+node .claude/skills/verify-freeseries/drive.mjs journeys   # about 45 s, mock backend, prints where the screenshots are
 ```
 
 Open the screenshots. How to add a journey and what this cannot prove: [the skill](.claude/skills/verify-freeseries/SKILL.md).

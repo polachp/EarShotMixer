@@ -434,3 +434,9 @@ The names on this PC were put back by hand with the installed `setup.ps1 -Rename
 DESIGN.md capped the channel page at 1040 px, but the CSS never did: the graph took the whole width and height of the window. Every page is now one column that stops growing and is centred beside the sidebar: 720 px, the Mixer 986 px (three channels at their widest and the output; its Balance panel used to run the full width), the Log 1040 px. The graph is 360 px high at most (2 : 1); it still gives way to Advanced down to 200 px, then the page scrolls. The toolbar's controls end at the 720 px column's edge. In the default 1040x700 window the channel page went from 776 to 720 px, so the band table keeps the tighter sizes it had only under 980 px and a starter preset's five bands fit without scrolling sideways. The smallest window was already 860x600 (`tauri.conf.json`) and stays so. CSS only, with a grid and `subgrid` (Chromium 117 or newer in WebView2).
 
 Checked on the mock backend: the `wide-window` journey, all journeys, and screenshots of the pages at 860x600, 1040x700, 1474x842 and 1900x1000.
+
+## The Mic page looks like a channel's page (2026-12-25)
+
+The Mic page showed the same effects as Game, Media and Chat in Settings rows under their own headings, with the EQ last. It now uses the channels' cards: the EQ first, then Remove background noise, Mic volume, Pitch and Loudness equalization as strips, from the same components (`SliderStrip`, `EffectStrip`, `CompressorStrip`). "Tune to my voice" is the last row of the compressor's strip. The microphone list, the Test mic row, the settings and the order the voice is processed in did not change.
+
+Checked on the mock backend: all journeys (the Mic ones follow the new markup, the behaviour they check is the same; `mic-column` now measures the strips' edges and the two one-row sliders) and screenshots at 860x600, 1040x1500 and 1900x1000. Not checked: a real microphone in the installed app.
