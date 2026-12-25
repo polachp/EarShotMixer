@@ -437,13 +437,13 @@ export const journeys = {
     "call document.querySelector('section[aria-label=\"Loudness equalization (compressor)\"] .info-button').focus()", "key Enter", "see .info-tip::Turns down your loud voice", "see .info-tip li::Whisper", "see .info-tip output::+5 dB", "see .info-tip output::−6 dB", "inview .info-tip", "shot loudness-mic-explainer", "key Escape", "gone .info-tip",
     // Escape closes the explainer and only the explainer: the voice setup stays until a second Escape.
     "click button::Tune to my voice", "see .voice-setup::Stay silent", "gone button[aria-label=\"Reset Loudness equalization (compressor)\"]", "click section[aria-label=\"Loudness equalization (compressor)\"] .info-button", "see .info-tip", "key Escape", "gone .info-tip", "see .voice-setup::Stay silent", "key Escape", "gone .voice-setup", "see section[aria-label=\"Loudness equalization (compressor)\"] > .effect-sliders label:nth-child(1) output::50 %"],
-  // Put back after the four takes brings back what the slider said before; Keep is in mic-setup.
-  "mic-setup-putback": [...micOn, "click section[aria-label=\"Loudness equalization (compressor)\"] input[role=switch]", "click section[aria-label=\"Loudness equalization (compressor)\"] > .effect-sliders label:nth-child(1) input", "key ArrowRight", "see section[aria-label=\"Loudness equalization (compressor)\"] > .effect-sliders label:nth-child(1) output::55 %", "click button::Tune to my voice",
+  // Undo after the four takes brings back what the slider said before; Keep is in mic-setup.
+  "mic-setup-undo": [...micOn, "click section[aria-label=\"Loudness equalization (compressor)\"] input[role=switch]", "click section[aria-label=\"Loudness equalization (compressor)\"] > .effect-sliders label:nth-child(1) input", "key ArrowRight", "see section[aria-label=\"Loudness equalization (compressor)\"] > .effect-sliders label:nth-child(1) output::55 %", "click button::Tune to my voice",
     "call window.mockVoice(-80)", "click .voice-setup button::Start", "wait 3300",
     "call window.mockVoice(-45)", "click .voice-setup button::Go", "wait 6300",
     "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 6300",
     "call window.mockVoice(-12)", "click .voice-setup button::Go", "wait 6300",
-    "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 4300", "see .voice-setup output::Your voice", "click .voice-setup button::Put back", "gone .voice-setup",
+    "call window.mockVoice(-25)", "click .voice-setup button::Go", "wait 4300", "see .voice-setup output::Your voice", "inview .voice-setup button::Undo", "shot mic-setup-undo", "click .voice-setup button::Undo", "gone .voice-setup",
     "see section[aria-label=\"Loudness equalization (compressor)\"] > .effect-sliders label:nth-child(1) output::55 %", "see section[aria-label=\"Mic volume\"] output::Normal"],
   // Issue #20: Chat's own noise removal, Off by default, between its EQ and its compressor; it belongs to the channel, so a
   // restart, a preset and EQ off leave it; Game and Media have none; a Chat device not at 48 kHz shows Off and keeps the value.

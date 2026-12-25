@@ -16,7 +16,7 @@ Turn the cleaned-up mic on, or be told VB-CABLE is missing.
 - `rail-mic` switches the microphone from its icon in the sidebar.
 - `loudness-mic`: the two main sliders (Soften loud sounds moves Sensitivity and Ratio together), a hand-set Sensitivity reads "Custom" with "Advanced (changed)", Reset puts it all back; the "i" opens and closes from the keyboard, and its Escape doesn't cancel the voice setup.
 - `mic-setup` walks "Tune to my voice" through all five takes ("Soften loud sounds: Your voice", +10 dB, mic volume +12 dB, "Your voice is quiet"), keeps the result, sees 39 dB and 3.7:1 under Advanced and "Your voice" on the slider, and finds it again after a restart.
-- `mic-setup-putback` runs the takes from 55 % and puts back: the slider says 55 % again.
+- `mic-setup-undo` runs the takes from 55 % and presses Undo: the slider says 55 % again.
 - `mic-setup-cancel` gets "We didn't hear you" in the whisper take, takes it again, and puts the old settings back on Escape.
 
 ## How to get to it (user POV)
@@ -31,7 +31,7 @@ Preconditions: none for `mic-nocable`; `mic` starts audio first.
 - `journeys mic-effects`
 - `journeys mic-nocable`
 - `journeys loudness-mic`
-- `journeys mic-setup mic-setup-cancel mic-setup-putback` (about a minute and a half: the takes run in real time)
+- `journeys mic-setup mic-setup-cancel mic-setup-undo` (about a minute and a half: the takes run in real time)
 
 ## Gotchas
 

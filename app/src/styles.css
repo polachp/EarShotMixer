@@ -555,8 +555,8 @@ a,
   text-decoration-color: var(--ink);
 }
 
-/* "Reset" beside an effect's switch: quieter than the settings it puts back. */
-.link-reset {
+/* "Reset" beside an effect's switch, "Undo" beside Keep: quieter than what they stand next to. */
+.link-quiet {
   flex: none;
   min-height: 24px;
   font-size: 12px;
@@ -564,8 +564,8 @@ a,
   color: var(--dim);
 }
 
-.link-reset:hover,
-.link-reset:focus-visible {
+.link-quiet:hover,
+.link-quiet:focus-visible {
   color: var(--ink);
 }
 
@@ -3091,6 +3091,7 @@ li.row > .row-title:has(> small) {
 }
 
 .voice-setup .actions-tight {
+  gap: 12px;
   margin-top: 0;
 }
 

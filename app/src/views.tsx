@@ -2299,7 +2299,7 @@ const resetTip = (to: string, detail?: string) => `${detail ? `${detail}. ` : ""
 export function ResetButton(p: { label: string; onReset(): void }) {
   return (
     <button
-      className="link link-reset"
+      className="link link-quiet"
       aria-label={p.label}
       title="Reset to default"
       onClick={(e) => {
@@ -3199,7 +3199,7 @@ const formatStrength = (v: number) => (v === 0 ? "Off" : `${Math.round(v * 100)}
 /**
  * Sets the mic's compressor from the person's own voice (micsetup.ts does the arithmetic). Each take
  * starts on a button. Nothing changes until the four takes are in; from then on, closing it any way
- * but Keep (Put back, Escape, leaving the page, the mic stopping or changing) puts back the compressor
+ * but Keep (Undo, Escape, leaving the page, the mic stopping or changing) puts back the compressor
  * and the mic volume as they were when it opened. Noise removal, pitch and EQ are left as they are.
  */
 function VoiceSetup(p: {
@@ -3357,8 +3357,8 @@ function VoiceSetup(p: {
           >
             Keep
           </button>
-          <button className="button" onClick={p.onClose}>
-            Put back
+          <button className="link link-quiet" title="Back to how it was before the setup" onClick={p.onClose}>
+            Undo
           </button>
         </div>
       </section>
