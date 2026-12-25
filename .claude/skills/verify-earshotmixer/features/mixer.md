@@ -5,7 +5,7 @@ Channels with their own volume and EQ, and apps sorted onto them.
 ## Sub-features
 
 - `mixer-add` adds the Media or the Chat channel, in either order.
-- `mixer-balance` moves the balance (Game and Media against Chat), shows what it turned down on each channel, and Reset brings it back.
+- `mixer-balance` moves the balance (Game and Media against Chat), shows how much quieter each side and each channel is, and a double-click brings it back.
 - `output-volume` turns the Output card's fader down (the channels stay), reloads, mutes it, sees that said on the ear test and the channel's page, unmutes it there, and a double-click puts it back. The gain the engine would get is in `window.outputVolume`.
 - `advanced-channel` (on a channel's page): the same for the strip.
 - `reset-channel` (on a channel's page): the compressor's Reset puts its numbers back, leaves it on, and leaves Chat's alone.
@@ -23,7 +23,7 @@ Channels with their own volume and EQ, and apps sorted onto them.
 Preconditions: audio started.
 
 - `journeys mixer`: `Add Media channel`, clicks Spotify, `key ArrowRight`, reloads with `?media`.
-- `journeys chat-first balance-with balance-nochat`: Chat without Media ("Game against Chat"), the balance towards each side, Reset, and Media without Chat, where there is no balance.
+- `journeys chat-first balance-with balance-nochat`: Chat without Media ("Game against Chat"), the balance towards each side, the double-click, and Media without Chat, where there is no balance.
 
 ## Gotchas
 

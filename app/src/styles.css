@@ -2596,15 +2596,6 @@ li.row > .row-title:has(> small) {
   color: var(--faint);
 }
 
-.console-foot {
-  display: grid;
-  gap: 8px;
-}
-
-.console-foot .hint {
-  font-size: 12px;
-}
-
 .strip-add {
   display: flex;
   flex-direction: column;
@@ -2639,10 +2630,11 @@ li.row > .row-title:has(> small) {
   grid-row: 5;
 }
 
-/* The balance: a heading row (state in words, Reset), then the two sides around a slider with a dB scale. */
+/* The balance, one row: its name, then the two sides around a slider. Each side says how much quieter it is. */
 .crossfade {
-  display: grid;
-  gap: 8px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
   padding: 12px 16px;
   border: 1px solid var(--line);
   border-radius: var(--r-panel);
@@ -2651,21 +2643,31 @@ li.row > .row-title:has(> small) {
   font-weight: 600;
 }
 
-.crossfade-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.crossfade-head b {
+.crossfade b {
+  width: 72px;
   font-size: 13px;
   font-weight: 600;
 }
 
-.crossfade-state {
-  margin-left: auto;
-  color: var(--dim);
+/* A fixed width, so the slider stays put while the words change. */
+.balance-side {
+  flex: none;
+  display: grid;
+  width: 104px;
+}
+
+.balance-side:last-child {
+  text-align: right;
+}
+
+.balance-side small {
+  font-size: 12px;
   font-weight: 400;
+  color: var(--dim);
+}
+
+.balance-side .is-down {
+  color: var(--ink);
 }
 
 .button-reset {
@@ -2674,21 +2676,10 @@ li.row > .row-title:has(> small) {
   font-size: 12px;
 }
 
-.crossfade-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.crossfade-row > span {
-  flex: none;
-  line-height: 24px;
-}
-
 .balance-track {
   position: relative;
   flex: 1;
-  height: 44px;
+  height: 24px;
 }
 
 .balance-track input {
@@ -2702,7 +2693,7 @@ li.row > .row-title:has(> small) {
   background: transparent;
 }
 
-/* The thumb's centre travels 8 px in from each end: the rail, the fill and the scale keep to that. */
+/* The thumb's centre travels 8 px in from each end: the rail and the fill keep to that. */
 .balance-rail,
 .balance-fill {
   position: absolute;
@@ -2725,36 +2716,6 @@ li.row > .row-title:has(> small) {
   width: 2px;
   height: 26px;
   background: var(--ink);
-}
-
-.balance-scale span {
-  position: absolute;
-  top: 30px;
-  transform: translateX(-50%);
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--dim);
-  white-space: nowrap;
-}
-
-.balance-scale span::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: -6px;
-  width: 1px;
-  height: 4px;
-  background: var(--line-3);
-}
-
-.balance-scale .is-mid {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.balance-scale .is-mid::before {
-  display: none;
 }
 
 /* Mic: one column like Settings. The level meter takes a slider's place in its row, so they line up. */
@@ -2911,13 +2872,8 @@ li.row > .row-title:has(> small) {
 }
 
 @media (max-height: 660px) {
-  /* The balance takes height from the channels: its hint goes, its padding shrinks. */
-  .console-foot .hint {
-    display: none;
-  }
-
+  /* The balance takes height from the channels: its padding shrinks. */
   .crossfade {
-    gap: 4px;
     padding: 8px 14px;
   }
 

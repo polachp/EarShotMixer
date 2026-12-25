@@ -112,17 +112,17 @@ export function balancePull(keys: string[], balance: number, key: string): numbe
 /** The pull in dB, gains being the square of the fader: 40 log10(1 - pull). -Infinity is silent. */
 export const pullDb = (pull: number) => 40 * Math.log10(1 - Math.min(1, pull));
 
-/** The balance in words, rounded to whole dB. */
+/** What a pull does to one side, in words. */
+export const pullWords = (pull: number) => (pull <= 0 ? "Normal" : pull >= 1 ? "Silent" : `${Math.round(-pullDb(pull))} dB quieter`);
+
+/** The balance in one sentence, for the slider's screen reader text, rounded to whole dB. */
 export function balanceWords(keys: string[], balance: number): string {
   if (!hasBalance(keys) || balance === 0) return "Nothing is turned down";
   const chat = balance < 0;
   const who = chat ? "Chat is" : keys.includes("media") ? "Game and Media are" : "Game is";
-  const db = pullDb(Math.abs(balance));
-  return db === -Infinity ? `${who} silent` : `${who} ${Math.round(-db)} dB quieter`;
+  const pull = Math.abs(balance);
+  return `${who} ${pull >= 1 ? "silent" : pullWords(pull)}`;
 }
-
-/** Where on the slider (0 to 1) a channel is `db` dB down: the ticks of its scale. */
-export const tickAt = (db: number) => 1 - 10 ** (-db / 40);
 
 /** The channels that exist on this PC: one per EarShotMixer virtual device, Game, Media, Chat, then any other. */
 export function virtualChannels(devices: Device[]): VirtualChannel[] {
