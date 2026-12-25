@@ -3,7 +3,7 @@ import { bandGainDb, combine, formatPreset, levelMatch, loudnessDb, skippedText,
 import { FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepPlace, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
 import { quickRow, trayPick } from "./tray.ts";
 import { hotkeysWith, shortcutOf } from "./hotkeys.ts";
-import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, tickAt, sameDevice, shortName, straysInto, virtualChannels } from "./devices.ts";
+import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, pullWords, sameDevice, shortName, straysInto, virtualChannels } from "./devices.ts";
 import { DEFAULT_COMPRESSOR, DEFAULT_PITCH, migrateMic, plannedNoiseRemoval } from "./store.ts";
 
 const near = (actual: number, expected: number, what: string) => {
@@ -422,13 +422,14 @@ if (stray([]) || stray(["media"]) || stray(["game"], ["media"]) || stray(["headp
   if (hasBalance(["main", "media"]) || !hasBalance(["main", "chat"]) || hasBalance(["main"])) throw new Error("a balance only with Chat");
   if (balanceLeft(all) !== "Game + Media" || balanceLeft(["main", "chat"]) !== "Game") throw new Error("the left side's name");
   near(pullDb(0), 0, "the middle turns nothing down");
-  near(pullDb(tickAt(6)), -6, "the -6 dB tick");
+  const down = (db: number) => 1 - 10 ** (-db / 40); // the pull that is `db` dB
+  near(pullDb(down(6)), -6, "6 dB down");
   near(pullDb(0.5), -12.04, "half way is -12 dB");
   if (pullDb(1) !== -Infinity) throw new Error("the end is silent");
-  for (const [db, at] of [[6, 0.2921], [12, 0.4988], [24, 0.7488]]) if (Math.abs(tickAt(db) - at) > 0.001) throw new Error(`the -${db} dB tick at ${tickAt(db)}, expected ${at}`);
+  for (const [pull, want] of [[-0.5, "Normal"], [0, "Normal"], [down(6), "6 dB quieter"], [1, "Silent"]] as const) if (pullWords(pull) !== want) throw new Error(`a side at ${pull}: "${pullWords(pull)}", expected "${want}"`);
   for (const [keys, b, want] of [
-    [all, 0, "Nothing is turned down"], [all, -tickAt(6), "Chat is 6 dB quieter"], [all, tickAt(6), "Game and Media are 6 dB quieter"],
-    [all, -1, "Chat is silent"], [all, 1, "Game and Media are silent"], [["main", "chat"], tickAt(6), "Game is 6 dB quieter"], [["main", "chat"], 1, "Game is silent"],
+    [all, 0, "Nothing is turned down"], [all, -down(6), "Chat is 6 dB quieter"], [all, down(6), "Game and Media are 6 dB quieter"],
+    [all, -1, "Chat is silent"], [all, 1, "Game and Media are silent"], [["main", "chat"], down(6), "Game is 6 dB quieter"], [["main", "chat"], 1, "Game is silent"],
     [["main", "media"], 0.5, "Nothing is turned down"],
   ] as const) {
     if (balanceWords([...keys], b) !== want) throw new Error(`${keys} at ${b}: "${balanceWords([...keys], b)}", expected "${want}"`);

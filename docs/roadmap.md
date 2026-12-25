@@ -604,3 +604,11 @@ In the engine it is one gain at the very end (`Dsp::apply_volume`, both backends
 As with the channels' faders, quitting EarShotMixer takes it away: apps then play straight to the output at the Windows volume, which can be a jump up.
 
 Checked: `cargo test` (the gain starts at full, ramps, stays, never boosts), `npm run check` (`get_state`, settings from before, a damaged file) and the `output-volume` journey on the mock backend. **Not checked:** the sound on a real output (clicks while dragging, the level against the Windows volume), the installed app, a real agent, and a screen reader.
+
+## The Balance says what it does in words, and one way to reset (2026-12-25, issue #76)
+
+The Mixer's Balance had a scale with a minus on both sides, and it wasn't clear which side it turned down. It is one row now (variant B of the mockup): each side says "Normal", "6 dB quieter" or "Silent" under its name, and a turned-down channel says the same under its level. The arithmetic is unchanged. The panel is shorter, which the channels get, and the hint about dragging apps under it is gone; an app's own label still tells a screen reader that the arrow keys move it.
+
+The whole app was checked for one rule: a double-click resets any slider and its tooltip says "Double-click to reset (value)"; a Reset button stands only where it resets several sliders at once. Balance had a button for one slider (removed) and no value in its tooltip; the channels' and the Output's faders said "Double-click for full volume". The sliders on the Chat and Mic pages followed it already, Loudness equalization keeps its button for its six sliders, and the flyout, the desktop widget, Devices, Plugins and Settings have no sliders. Without a mouse, the arrow keys bring Balance back to the middle.
+
+Checked: `npm run check` (the words) and the `balance-with` journey at 1040x700 and 860x600, on the mock backend. **Not checked:** the panel in the real app, the ChatMix dial moving it, and a screen reader.

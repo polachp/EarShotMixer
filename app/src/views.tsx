@@ -3,7 +3,7 @@ import type { About, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, Aud
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, totalGainDb } from "./eqmath";
-import { EXTRA_CHANNELS, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullDb, tickAt, isBroadcast, isCable, isCableInput, isOurName, isVirtualDevice, shortName, straysInto } from "./devices";
+import { EXTRA_CHANNELS, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullWords, isBroadcast, isCable, isCableInput, isOurName, isVirtualDevice, shortName, straysInto } from "./devices";
 import { DEVICE_ICONS, fitLabels, iconOf, iconPath, railItems } from "./deviceicons";
 import type { DeviceIcon, DeviceKind } from "./deviceicons";
 import { batteryLabel, batteryOf, batteryWords } from "./headset";
@@ -2289,8 +2289,11 @@ function EqThumb(p: { preset: Preset | undefined }) {
 
 type Strip = { key: string; label: string; deviceId: string; device: string } & SavedChannel;
 
+/** Every slider goes back on a double-click, and its tooltip says so in these words. */
+const resetTip = (to: string, detail?: string) => `${detail ? `${detail}. ` : ""}Double-click to reset (${to})`;
+
 /**
- * Puts something back the way it ships. Disabled when it already is; it stays in place so nothing moves.
+ * Puts several sliders back the way they ship; a single one has only its double-click. Disabled when it already is; it stays in place so nothing moves.
  * A click that disables it hands the focus to the first field of the panel around it (`data-reset-scope`), so it isn't lost.
  */
 export function ResetButton(p: { label: string; disabled: boolean; onReset(): void }) {
@@ -2312,66 +2315,49 @@ export function ResetButton(p: { label: string; disabled: boolean; onReset(): vo
 
 /** Where a value from -1 to 1 sits along a range input whose 16 px thumb travels 8 px in from each end. */
 const along = (v: number) => `calc(8px + ${(v + 1) / 2} * (100% - 16px))`;
-const BALANCE_TICKS = [24, 12, 6].flatMap((db) => [-tickAt(db), tickAt(db)].map((v) => ({ v, label: `−${db}` })));
-
-/** The Mixer's balance: Game (and Media) against Chat, with a scale in dB, the middle marked, and Reset. */
+/** The Mixer's balance: Game (and Media) against Chat. Each side says under its name how much quieter it is. */
 function Balance(p: { keys: string[]; balance: number; onBalance(balance: number): void }) {
   const left = balanceLeft(p.keys);
-  const words = balanceWords(p.keys, p.balance);
   const leftColor = left === "Game" ? channelColor("main") : "var(--ink)";
   const from = Math.min(0, p.balance);
+  const side = (name: string, color: string, pull: number) => (
+    <span className="balance-side">
+      <span style={{ color }}>{name}</span>
+      <small className={pull > 0 ? "is-down" : undefined}>{pullWords(pull)}</small>
+    </span>
+  );
   return (
-    <section className="crossfade" aria-label="Balance" data-reset-scope>
-      <div className="crossfade-head">
-        <b>Balance</b>
-        <span className="crossfade-state" aria-live="polite">
-          {words}
-        </span>
-        <ResetButton label="Reset the balance" disabled={p.balance === 0} onReset={() => p.onBalance(0)} />
+    <section className="crossfade" aria-label="Balance">
+      <b>Balance</b>
+      {side(left, leftColor, p.balance)}
+      <div className="balance-track">
+        <span className="balance-rail" aria-hidden="true" />
+        <span
+          className="balance-fill"
+          aria-hidden="true"
+          style={{ left: along(from), width: `calc(${Math.abs(p.balance) / 2} * (100% - 16px))`, background: p.balance > 0 ? channelColor("chat") : leftColor }}
+        />
+        <span className="balance-mid" aria-hidden="true" />
+        <input
+          type="range"
+          min={-1}
+          max={1}
+          step={0.05} // coarse enough that the middle is easy to hit, so it needs no snapping the arrow keys would stick in
+          value={p.balance}
+          onChange={(e) => p.onBalance(e.target.valueAsNumber)}
+          onDoubleClick={() => p.onBalance(0)}
+          aria-label={`${left.replace(" + ", " and ")} against Chat balance`}
+          aria-valuetext={balanceWords(p.keys, p.balance)}
+          title={resetTip("Even", "Towards one side, the other gets quieter")}
+        />
       </div>
-      <div className="crossfade-row">
-        <span style={{ color: leftColor }}>{left}</span>
-        <div className="balance-track">
-          <span className="balance-rail" aria-hidden="true" />
-          <span
-            className="balance-fill"
-            aria-hidden="true"
-            style={{ left: along(from), width: `calc(${Math.abs(p.balance) / 2} * (100% - 16px))`, background: p.balance > 0 ? channelColor("chat") : leftColor }}
-          />
-          <span className="balance-mid" aria-hidden="true" />
-          <input
-            type="range"
-            min={-1}
-            max={1}
-            step={0.05} // coarse enough that the middle is easy to hit, so it needs no snapping the arrow keys would stick in
-            value={p.balance}
-            onChange={(e) => p.onBalance(e.target.valueAsNumber)}
-            onDoubleClick={() => p.onBalance(0)}
-            aria-label={`${left.replace(" + ", " and ")} against Chat balance`}
-            aria-valuetext={words}
-            title="Towards one side, the other gets quieter. Double-click to reset."
-          />
-          <div className="balance-scale" aria-hidden="true">
-            <span style={{ left: along(-1) }}>Off</span>
-            {BALANCE_TICKS.map(({ v, label }) => (
-              <span key={v} style={{ left: along(v) }}>
-                {label}
-              </span>
-            ))}
-            <span className="is-mid" style={{ left: along(0) }}>
-              0
-            </span>
-            <span style={{ left: along(1) }}>Off</span>
-          </div>
-        </div>
-        <span style={{ color: channelColor("chat") }}>Chat</span>
-      </div>
+      {side("Chat", channelColor("chat"), -p.balance)}
     </section>
   );
 }
 
-/** What the balance does to a channel, under its level: "Balance −6 dB", "Balance: off", or a blank that keeps the line. */
-const balanceLine = (pull: number) => (pull <= 0 ? "\u00a0" : pull >= 1 ? "Balance: off" : `Balance −${Math.round(-pullDb(pull))} dB`);
+/** What the balance does to a channel, under its level: "6 dB quieter", "Silent", or a blank that keeps the line. */
+const balanceLine = (pull: number) => (pull <= 0 ? "\u00a0" : pullWords(pull));
 
 /** The mixing console: a strip per channel with its EQ, its apps, a fader and a live meter. */
 export function Mixer(p: {
@@ -2497,7 +2483,7 @@ export function Mixer(p: {
           onChange={(e) => onChange({ volume: e.target.valueAsNumber, muted: f.muted })}
           onDoubleClick={() => onChange({ volume: 1, muted: f.muted })}
           aria-label={`${label} volume`}
-          title="Double-click for full volume"
+          title={resetTip(faderDb(1))}
         />
       </div>
       <div className="strip-foot">
@@ -2686,12 +2672,7 @@ export function Mixer(p: {
         )}
       </div>
 
-      {p.channels.length > 1 && (
-        <div className="console-foot">
-          {hasBalance(keys) && <Balance keys={keys} balance={p.balance} onBalance={p.onBalance} />}
-          <p className="hint">Drag an app onto another channel, or move it with the arrow keys, to give it that volume and EQ.</p>
-        </div>
-      )}
+      {hasBalance(keys) && <Balance keys={keys} balance={p.balance} onBalance={p.onBalance} />}
       {error && <p className="notice">{error}</p>}
     </div>
   );
@@ -2972,7 +2953,7 @@ function EffectSlider(p: Slider & { id?: string; disabled?: boolean }) {
       aria-valuetext={shown(p)}
       onChange={(e) => p.onChange(sign(from(e.target.valueAsNumber)))}
       onDoubleClick={() => p.onChange(p.reset)}
-      title={`${p.detail ? `${p.detail}. ` : ""}Double-click to reset (${p.format(sign(p.reset))})`}
+      title={resetTip(p.format(sign(p.reset)), p.detail)}
     />
   );
 }
