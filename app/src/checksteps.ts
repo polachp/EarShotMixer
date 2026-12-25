@@ -1,7 +1,7 @@
 // The guided check of a headset EarShotMixer has no table for: its steps, and what is said about the
 // result. The listening and the learning are in learned.rs; the page is HeadsetCheck.tsx.
 
-import type { CheckEvent, CheckFindings, LearnedHeadset } from "./api";
+import type { CheckEvent, CheckFindings } from "./api";
 
 export interface CheckStep {
   /** As learned.rs knows it. */
@@ -80,19 +80,6 @@ export function checkResults(f: CheckFindings): CheckResult[] {
           deaf ?? (levels.length ? "The receiver has a field for it, but sent nothing in it during the check." : "The receiver has no standard field for it. It may give the level only when asked, and EarShotMixer doesn't send commands it doesn't know."),
         ),
   ];
-}
-
-export const LOW_BATTERY = 0.2;
-
-/**
- * Which learned headsets to warn about now, and the ones that have been warned about. Once per
- * discharge: a level that wavers around 20 % says nothing new until the headset has been charged.
- */
-export function lowBattery(told: string[], heard: LearnedHeadset[]): { told: string[]; tell: LearnedHeadset[] } {
-  const charged = (h: LearnedHeadset) => h.charging === true || (h.battery !== null && h.battery > LOW_BATTERY + 0.1);
-  const still = told.filter((name) => !heard.some((h) => h.name === name && charged(h)));
-  const tell = heard.filter((h) => h.battery !== null && h.battery <= LOW_BATTERY && !h.charging && !still.includes(h.name));
-  return { told: [...still, ...tell.map((h) => h.name)], tell };
 }
 
 const hex = (n: number, digits: number) => n.toString(16).padStart(digits, "0");

@@ -16,6 +16,8 @@ pub enum Field {
     /// The headset itself is switched on and connected (the USB device can be a base station that always is).
     Online,
     Battery,
+    /// On the charger. The battery level is not shown then: what is measured is the charger's voltage.
+    Charging,
     MicMuted,
     /// The headset's own volume knob.
     Volume,
@@ -36,6 +38,11 @@ pub enum Decode {
     StepsDown(u8),
     /// A level from 0 to 100.
     Percent,
+    /// True when this bit is set, 0 being the lowest.
+    Bit(u8),
+    /// Two bytes, high first: a battery's voltage, and the percent it stands for as (mV, percent) points,
+    /// falling. Skipped while the headset is off, so `Online` goes before it in the table.
+    Millivolts(&'static [(u16, u8)]),
 }
 
 /// One kind of message from the device, recognised by how it starts, and what its bytes mean.
@@ -92,6 +99,8 @@ pub struct Model {
     pub oled: Option<Oled>,
     /// Firmware drops commands that arrive faster than this.
     pub pace: Duration,
+    /// How long after the charger comes out the voltage is still the charger's: "charging" until then.
+    pub charge_settle: Duration,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
@@ -100,8 +109,9 @@ pub struct State {
     /// Which headset this is. `None`: none we know is plugged in.
     pub model: Option<&'static str>,
     pub online: Option<bool>,
-    /// 0 to 1.
+    /// 0 to 1. `None` while charging, for a headset that only knows its voltage.
     pub battery: Option<f32>,
+    pub charging: Option<bool>,
     pub mic_muted: Option<bool>,
     /// The headset's own volume, 0 to 1.
     pub volume: Option<f32>,
@@ -161,6 +171,16 @@ pub fn frames(oled: &Oled, pixels: &[bool]) -> Vec<Vec<u8>> {
         .collect()
 }
 
+/// The percent a voltage stands for, between the two points of the curve around it.
+fn percent(curve: &[(u16, u8)], mv: u16) -> f32 {
+    let above = curve.partition_point(|&(v, _)| v > mv);
+    match (above.checked_sub(1).map(|i| curve[i]), curve.get(above)) {
+        (Some((v1, p1)), Some(&(v0, p0))) => p0 as f32 + (mv - v0) as f32 / (v1 - v0) as f32 * (p1 - p0) as f32,
+        (None, Some(&(_, p))) | (Some((_, p)), None) => p as f32,
+        (None, None) => 0.0,
+    }
+}
+
 /// Reads one message into `state`. False: not a message this model describes.
 pub fn decode(model: &Model, message: &[u8], state: &mut State) -> bool {
     let Some(report) = model.reports.iter().find(|r| message.starts_with(r.prefix)) else { return false };
@@ -173,9 +193,16 @@ pub fn decode(model: &Model, message: &[u8], state: &mut State) -> bool {
             Decode::Steps(max) => (false, (byte.min(max) as f32) / max as f32),
             Decode::StepsDown(max) => (false, (max - byte.min(max)) as f32 / max as f32),
             Decode::Percent => (false, (byte.min(100) as f32) / 100.0),
+            Decode::Bit(n) => (byte >> n & 1 == 1, 0.0),
+            Decode::Millivolts(_) if state.online == Some(false) => continue,
+            Decode::Millivolts(curve) => {
+                let Some(&low) = message.get(offset + 1) else { continue };
+                (false, percent(curve, u16::from_be_bytes([byte, low])) / 100.0)
+            }
         };
         match field {
             Field::Online => state.online = Some(flag),
+            Field::Charging => state.charging = Some(flag),
             Field::MicMuted => state.mic_muted = Some(flag),
             Field::Battery => state.battery = Some(level),
             Field::Volume => state.volume = Some(level),
@@ -332,12 +359,22 @@ fn send(model: &Model, link: &mut impl HidLink, commands: &[&[u8]]) -> Result<()
     Ok(())
 }
 
+/// What to publish: a headset on the charger, or just off it (`charged`: when it was last on), has no battery level.
+fn settled(state: &State, charged: Option<Instant>, settle: Duration) -> State {
+    let mut shown = state.clone();
+    if state.charging == Some(true) || charged.is_some_and(|at| at.elapsed() < settle) {
+        (shown.charging, shown.battery) = (Some(true), None);
+    }
+    shown
+}
+
 /// Talks to one headset until it goes away or we are told to stop.
 fn converse(model: &'static Model, link: &mut impl HidLink, shared: &Shared, publish: &impl Fn(State)) -> Result<(), String> {
     let mut state = State { model: Some(model.name), ..State::default() };
     let mut dial_is_ours = false;
     let mut dial_said = Instant::now();
     let mut asked: Option<Instant> = None;
+    let mut charged: Option<Instant> = None;
     let mut message = vec![0u8; model.report_length];
     loop {
         let stopping = shared.stop.load(Ordering::Relaxed);
@@ -373,7 +410,10 @@ fn converse(model: &'static Model, link: &mut impl HidLink, shared: &Shared, pub
             if !understood && !message[..n].starts_with(model.status_request) {
                 state.activity = state.activity.wrapping_add(1); // an answer would echo its request: this is the device talking
             }
-            publish(state.clone());
+            if state.charging == Some(true) {
+                charged = Some(Instant::now());
+            }
+            publish(settled(&state, charged, model.charge_settle));
         }
     }
 }
@@ -451,6 +491,7 @@ mod tests {
         settings: &[Setting { key: "sidetone", label: "Sidetone", command: &[0x39], min: 0, max: 3, names: &[] }],
         oled: Some(Oled { width: 10, height: 8, report_length: 16, strip: 8, draw: &[0x93], release: &[0x95] }),
         pace: Duration::ZERO,
+        charge_settle: Duration::ZERO,
     };
     static TOYS: [&Model; 1] = [&TOY];
 
@@ -486,6 +527,15 @@ mod tests {
         fn open(&mut self, models: &'static [&'static Model]) -> Option<(&'static Model, ToyLink)> {
             self.0.take().map(|sent| (models[0], ToyLink { sent, pending: Vec::new() })) // plugged in once
         }
+    }
+
+    #[test]
+    fn the_battery_comes_back_once_the_charger_has_been_out_for_a_while() {
+        let unplugged = State { battery: Some(0.8), charging: Some(false), ..State::default() };
+        let charged = Some(Instant::now());
+        assert_eq!(settled(&unplugged, charged, Duration::from_secs(60)), State { battery: None, charging: Some(true), ..State::default() });
+        assert_eq!(settled(&unplugged, charged, Duration::ZERO), unplugged);
+        assert_eq!(settled(&unplugged, None, Duration::from_secs(60)), unplugged, "never charged since we look");
     }
 
     #[test]

@@ -3,7 +3,8 @@ import appIcon from "../src-tauri/icons/128x128.png";
 import type { QuickApi } from "./api";
 import { iconPath, railItems } from "./deviceicons";
 import type { QuickRow, QuickState } from "./tray";
-import { DeviceIconSvg } from "./views";
+import { batteryBeside, batteryWords } from "./headset";
+import { BatteryChip, DeviceIconSvg } from "./views";
 
 /**
  * The quick controls: the flyout over the tray icon, and with `widget` the same thing on the desktop, where it can be
@@ -110,12 +111,16 @@ function Row(p: { label: string; row: QuickRow; open: boolean; onOpen(): void; o
     const current = d.id === row.current;
     const fault = current && row.state === "fault";
     const active = current && row.state === "active";
-    const says = (name: string) => [d.online ? name : `${name} (offline)`, current && row.word, current && row.note].filter(Boolean).join(". ");
+    const says = (name: string) => [d.online ? name : `${name} (offline)`, current && row.word, current && row.note, d.battery && d.battery.kind !== "off" && `Battery: ${batteryWords(d.battery)}`].filter(Boolean).join(". ");
     return { fault, active, button: { "aria-pressed": active, "aria-label": says(d.name), title: says(d.fullName), disabled: !d.online && !fault, onClick: () => p.onPick(d.id) } };
   };
+  const beside = batteryBeside(row.devices, row.current);
   return (
     <div role="group" aria-label={p.label}>
-      <span className="quick-label">{p.label}</span>
+      <span className="quick-label">
+        {p.label}
+        {beside && <BatteryChip battery={beside.battery} device={beside.device.name} />}
+      </span>
       <div className="quick-tiles">
         {rail.shown.map((d) => {
           const { fault, button } = look(d);

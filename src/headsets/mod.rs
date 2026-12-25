@@ -4,5 +4,6 @@
 use crate::headset::Model;
 
 mod arctis_nova_pro_wireless;
+mod logitech_g535;
 
-pub static ALL: [&Model; 1] = [&arctis_nova_pro_wireless::MODEL];
+pub static ALL: [&Model; 2] = [&arctis_nova_pro_wireless::MODEL, &logitech_g535::MODEL];

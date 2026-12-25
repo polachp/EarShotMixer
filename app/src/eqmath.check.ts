@@ -180,7 +180,7 @@ let chat: Record<string, unknown> | null = null; // the Chat channel, once a che
 const chatSet: number[] = [];
 let mic = { strength: 1, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: { preampDb: 0, bands: [] } as ReturnType<typeof toPreset> };
 const host = {
-  state: () => ({ running: true, bypass: false, channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }, ...(chat ? [chat] : [])], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] } }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" } }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null }),
+  state: () => ({ running: true, bypass: false, channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }, ...(chat ? [chat] : [])], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] } }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" }, battery: "72 %" }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null }),
   preset: (name: string) => (name === "Footsteps" ? { preampDb: -3, bands: [{ kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }] } : null),
   saveCurve: (name: string, preset: ReturnType<typeof toPreset>) => void saved.push({ name, preset }),
   setSound: (channel: string, name: string, preset: ReturnType<typeof toPreset>) => void applied.push({ channel, name, preset }),
@@ -276,7 +276,7 @@ if (!(await tool("save_preset", { name: "Footsteps", bands: [] })).error || !(aw
 const read = await tool("get_preset", { name: "Footsteps" });
 if (read.error || read.bands[0].fc !== 3000 || !(await tool("get_preset", { name: "Nope" })).error) throw new Error(`get_preset: ${JSON.stringify(read)}`);
 const state = await tool("get_state", {});
-if (!state.earshotmixer_device.spatial_sound.startsWith("on") || state.output.spatial_sound !== "off" || state.headset.set_by_earshotmixer["Noise cancelling"] !== "On") throw new Error(`get_state: ${JSON.stringify(state)}`);
+if (!state.earshotmixer_device.spatial_sound.startsWith("on") || state.output.spatial_sound !== "off" || state.headset.set_by_earshotmixer["Noise cancelling"] !== "On" || state.headset.battery !== "72 %") throw new Error(`get_state: ${JSON.stringify(state)}`);
 // set_device_preset: a known preset or null reaches the host by channel key; an unknown one doesn't.
 if ((await tool("set_device_preset", { channel: "Game", name: "Footsteps" })).error || (await tool("set_device_preset", { channel: "main", name: null })).error) throw new Error("set_device_preset");
 if (!(await tool("set_device_preset", { channel: "main", name: "Nope" })).error || JSON.stringify(rules) !== '[["main","Footsteps"],["main",null]]') throw new Error(`set_device_preset rules: ${JSON.stringify(rules)}`);
@@ -711,7 +711,7 @@ console.log("old names ok");
 
 // The headset check (issue #41): each thing it can detect stands alone, what it says must not be surer than what was seen, and the report holds what a table needs.
 import { hardwareName } from "./devices.ts";
-import { checkReport, checkResults, lowBattery, messageHex } from "./checksteps.ts";
+import { checkReport, checkResults, messageHex } from "./checksteps.ts";
 {
   const from = "vid_1234&pid_5678&mi_03&col01";
   const step = (id: string, ...bytes: number[]) => ({ id, pressed: bytes.length ? 3.62 : null, events: bytes.length ? [{ at: 4.1, kind: "message" as const, from, bytes, times: 2 }] : [], overflow: false });
@@ -733,17 +733,42 @@ import { checkReport, checkResults, lowBattery, messageHex } from "./checksteps.
   if (messageHex([0xaa, 1, 0, 0]) !== "aa 01 (then zeros, 4 bytes)" || messageHex([0, 0]) !== "00 (then zeros, 2 bytes)" || messageHex([5]) !== "05") throw new Error("messages in hex");
   const report = checkReport("X200", "0.3.0", { ...nothing, rule: { outputName: "X200", power, charging, battery: null } });
   for (const part of ["vendor 1234, product 5678", "mi_03&col01, usage page ff00, usage 0001", "ab..., byte 1 is 01", "declared, not sent", "off1, pressed at 3.6 s", "4.1 s  mi_03&col01  aa 01 (then zeros, 4 bytes)  x2"]) if (!report.includes(part)) throw new Error(`the report lacks "${part}":\n${report}`);
-  // One warning per discharge, none while it charges or for a headset that never gave a level.
-  let told: string[] = [];
-  const at = (battery: number | null, charging: boolean | null = null) => {
-    const next = lowBattery(told, [{ name: "X200", online: true, charging, battery }]);
-    told = next.told;
-    return next.tell.length;
-  };
-  const warned = [at(null), at(0.21), at(0.2), at(0.19), at(0.22), at(0.2), at(null), at(0.15), at(0.15, true), at(0.18, false), at(0.6), at(0.1)].join("");
-  if (warned !== "001000000101") throw new Error(`low battery: ${warned}`);
   // A rule is matched with this against full names: it must be a part of them, counter and shortening aside.
   for (const [full, name] of [["Headset Earphone (3- Logitech G535 Gaming Headset)", "Logitech G535 Gaming Headset"], ["Speakers (Realtek(R) Audio)", "Realtek(R) Audio"], ["Lone", "Lone"]])
     if (hardwareName(full) !== name || !full.includes(name)) throw new Error(`hardware name of ${full}: ${hardwareName(full)}`);
 }
 console.log("headset check ok");
+// The battery (issue #40): whose it is, what it says, what stands beside the device in use when the headset is off, and when to warn.
+import { batteryBeside, batteryOf, batteryWords, lowBattery } from "./headset.ts";
+{
+  const g535 = { name: "Logitech G535", online: true as boolean | null, battery: 0.72 as number | null, charging: false as boolean | null };
+  const out = "Headset Earphone (Logitech G535 Gaming Headset)";
+  const says = (change: Partial<typeof g535>, device = out) => {
+    const b = batteryOf([{ ...g535, ...change }], device);
+    return b && `${b.kind} ${batteryWords(b)}${b.kind === "level" && b.low ? " low" : ""}`;
+  };
+  for (const [change, want] of [
+    [{}, "level 72 %"],
+    [{ battery: 0.206 }, "level 21 %"],
+    [{ battery: 0.204, online: null }, "level 20 % low"],
+    [{ battery: null, charging: true }, "charging Charging"],
+    [{ battery: 0.1, charging: true }, "charging 10 %"],
+    [{ online: false, charging: true }, "off Off"],
+    [{ battery: null }, null],
+  ] as const)
+    if (says(change) !== want) throw new Error(`battery of ${JSON.stringify(change)}: ${says(change)}, expected ${want}`);
+  if (says({}, "Speakers (Realtek(R) Audio)") !== null || says({ name: "Arctis Nova Pro" }, "Headphones (8- Arctis Nova Pro Wireless)") !== "level 72 %") throw new Error("whose battery it is");
+  const pair = (change: object) => [{ id: "h", battery: batteryOf([{ ...g535, ...change }], out) }, { id: "s", battery: null }];
+  const beside = (change: object, current: string) => batteryBeside(pair(change), current)?.battery.kind;
+  if (beside({}, "h") !== "level" || beside({}, "s") !== undefined || beside({ online: false }, "s") !== "off") throw new Error("the chip beside the device in use");
+  // One warning per discharge, none while it charges or for a headset that never gave a level.
+  let told: string[] = [];
+  const at = (battery: number | null, charging: boolean | null = null, online: boolean | null = true) => {
+    const next = lowBattery(told, [{ name: "X200", online, charging, battery }]);
+    told = next.told;
+    return next.tell.length;
+  };
+  const warned = [at(null), at(0.21), at(0.2), at(0.19), at(0.22), at(0.2), at(null), at(0.15), at(0.15, true), at(0.18, false), at(0.6), at(0, null, false), at(0.204), at(0.4), at(0.1)].join("");
+  if (warned !== "00100000010" + "0100") throw new Error(`low battery: ${warned}`);
+}
+console.log("battery ok");

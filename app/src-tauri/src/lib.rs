@@ -217,11 +217,11 @@ fn display_draw(headset: State<Headset>, bits: Vec<u8>) -> Result<(), String> {
     headset.draw(&pixels)
 }
 
-/// One Windows notification. The UI knows when: a learned headset's battery is low.
+/// One Windows notification. The UI knows when: a headset's battery is low.
 #[tauri::command]
-fn notify(app: tauri::AppHandle, text: String) -> Result<(), String> {
+fn notify(app: tauri::AppHandle, title: String, text: String) -> Result<(), String> {
     use tauri_plugin_notification::NotificationExt;
-    app.notification().builder().title("EarShotMixer").body(text).show().map_err(|e| e.to_string())
+    app.notification().builder().title(title).body(text).show().map_err(|e| e.to_string())
 }
 
 /// Seconds since the keyboard or mouse was last touched.

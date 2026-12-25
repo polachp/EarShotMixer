@@ -45,6 +45,7 @@ pub static MODEL: Model = Model {
     // The base station's screen. Frame format as documented by ggoled; drawn on real hardware with `examples/oled_probe.rs`.
     oled: Some(Oled { width: 128, height: 64, report_length: 1024, strip: 64, draw: &[0x06, 0x93], release: &[0x06, 0x95] }),
     pace: Duration::from_millis(50),
+    charge_settle: Duration::ZERO, // charging is not read
 };
 
 #[cfg(test)]

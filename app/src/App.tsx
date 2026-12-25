@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import appIcon from "../src-tauri/icons/128x128.png";
 import type { AgentApi, CheckApi, HeadsetApi, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Preset, SetupApi, StartupApi, Status, TrayApi, WindowApi } from "./api";
 import { quickRow, trayPick } from "./tray";
@@ -7,10 +7,10 @@ import { hotkeysWith } from "./hotkeys";
 import { unchanged } from "./api";
 import { iconOf } from "./deviceicons";
 import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, hardwareName, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isVirtualDevice, lostNames, pickMic, shortName, virtualChannels } from "./devices";
+import { batteryBeside, batteryOf, inDeviceName, lowBattery } from "./headset";
 import { BUILTIN } from "./builtin";
 import { createAgent } from "./agent";
 import { HeadsetCheck } from "./HeadsetCheck";
-import { lowBattery } from "./checksteps";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
 import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, plannedNoiseRemoval, pushUndo } from "./store";
@@ -116,6 +116,7 @@ export default function App(p: {
   const [learned, setLearned] = useState(saved.learned);
   const [heard, setHeard] = useState<LearnedHeadset[]>([]);
   const [checkHidden, setCheckHidden] = useState(saved.checkHidden);
+  const [lowTold, setLowTold] = useState(saved.lowTold);
   /** The output being checked. */
   const [checking, setChecking] = useState<{ id: string; name: string; hardware: string } | null>(null);
   const [agentOn, setAgentOn] = useState(saved.agent);
@@ -145,8 +146,8 @@ export default function App(p: {
   }, [engine]);
 
   useEffect(
-    () => settings.save({ source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, agent: agentOn, agentToken, mic }),
-    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, agentOn, agentToken, mic],
+    () => settings.save({ source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agent: agentOn, agentToken, mic }),
+    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agentOn, agentToken, mic],
   );
 
   // The mic path follows its settings; the backend keeps it open and reopens it by itself.
@@ -187,14 +188,27 @@ export default function App(p: {
     return () => void stop.then((unsubscribe) => unsubscribe());
   }, [p.check]);
   useEffect(() => void p.check.setLearned(learned).then(setHeard, () => {}), [p.check, learned]);
-  const toldLow = useRef<string[]>([]);
+  // Every headset that says something about itself: the one with a table first, then the ones a check learned to read.
+  const headsets = useMemo(() => [...(headset?.model ? [{ name: inDeviceName(headset.model), online: headset.online, charging: headset.charging, battery: headset.battery }] : []), ...heard], [headset, heard]);
+  const toldLow = useRef(lowTold);
   useEffect(() => {
-    const { told, tell } = lowBattery(toldLow.current, heard);
+    const { told, tell } = lowBattery(toldLow.current, headsets);
+    if (told.join() === toldLow.current.join()) return;
     toldLow.current = told;
-    for (const h of tell) p.info.notify(`${shortName(h.name)}: battery at ${Math.round(h.battery! * 100)} %`).catch(() => {});
-  }, [p.info, heard]);
+    setLowTold(told);
+    for (const h of tell) p.info.notify("Headset battery is low", `${shortName(h.name)} has ${Math.round(h.battery! * 100)} % left.`).catch(() => {});
+  }, [p.info, headsets]);
   // shortcut: one headset that is off at a time, make it a list when someone has two that say so (the engine already follows each)
-  const headsetAway = headset?.online === false && headset.model ? headset.model.replace(/ Wireless$/, "") : (heard.find((h) => h.online === false)?.name ?? null);
+  const headsetAway = headsets.find((h) => h.online === false)?.name ?? null;
+  // Switched on again: the sidebar says "Back on" for a moment.
+  const [backOn, setBackOn] = useState<string | null>(null);
+  const wasAway = useRef<string | null>(null);
+  useEffect(() => {
+    if (wasAway.current && !headsetAway) setBackOn(wasAway.current);
+    wasAway.current = headsetAway;
+    const over = setTimeout(() => setBackOn(null), 6000);
+    return () => clearTimeout(over);
+  }, [headsetAway]);
   const micInUse = pickMic(mic, mics, headsetAway);
   const micName = mics.find((d) => d.id === micInUse)?.name ?? mic.list.find((m) => m.id === micInUse)?.name;
   const strength = isBroadcast(micName) ? 0 : mic.strength;
@@ -513,7 +527,7 @@ export default function App(p: {
     return () => void stop.then((unsubscribe) => unsubscribe());
   }, [p.hotkeys]);
 
-  const outputRail = outputs.map((o) => ({ id: o.id, name: nameOf(o.id), fullName: fullNameOf(o.id), icon: iconOf({ name: fullNameOf(o.id), icon: o.icon }, "output"), online: deviceOnline(o, devices, headsetAway) }));
+  const outputRail = outputs.map((o) => ({ id: o.id, name: nameOf(o.id), fullName: fullNameOf(o.id), icon: iconOf({ name: fullNameOf(o.id), icon: o.icon }, "output"), online: deviceOnline(o, devices, headsetAway), battery: batteryOf(headsets, fullNameOf(o.id)) }));
   const micRail = mic.list.map((m) => {
     const name = mics.find((d) => d.id === m.id)?.name ?? m.name;
     return { id: m.id, name: shortName(name, mics), fullName: name, icon: iconOf({ name, icon: m.icon }, "mic"), online: deviceOnline(m, mics.filter((d) => !isCable(d)), headsetAway) };
@@ -562,6 +576,7 @@ export default function App(p: {
         features && headset?.online
           ? {
               model: features.model,
+              battery: headset.charging ? "charging" : headset.battery === null ? null : `${Math.round(headset.battery * 100)} %`,
               settings: Object.fromEntries(
                 features.settings.flatMap((s) => {
                   const value = headsetSettings[`${features.model}:${s.key}`];
@@ -638,17 +653,13 @@ export default function App(p: {
   // Headsets nobody can read yet: the Devices page says what that means and offers the check.
   const unread = outputs.filter((o) => {
     const name = devices.find((d) => d.id === o.id)?.name;
-    const known = [...(headset?.model ? [headset.model.replace(/ Wireless$/, "")] : []), ...learned.map((l) => l.outputName)];
+    const known = [...headsets.map((h) => h.name), ...learned.map((l) => l.outputName)];
     return headset && name && ["headset", "headphones", "earbuds"].includes(iconOf({ name, icon: o.icon }, "output")) && !known.some((k) => name.includes(k)) && !checkHidden.includes(hardwareName(name));
   });
-  const statusHead = status.state === "running" ? (eqOff ? "Playing, EQ off" : "Playing on") : status.state === "reconnecting" ? "Reconnecting" : "Playback stopped";
+  /** The headset's battery beside what is playing, or that it is off while something else plays. */
+  const battery = batteryBeside(outputRail, activeId ?? editing?.id);
+  const statusHead = status.state === "running" ? (eqOff ? "Playing, EQ off" : backOn && fullNameOf(status.output).includes(backOn) ? "Back on" : "Playing on") : status.state === "reconnecting" ? "Reconnecting" : "Playback stopped";
   const statusLine = status.state === "running" ? nameOf(status.output) : status.state === "reconnecting" ? status.error : !virtual ? "Finish setup" : outputs.length ? "Press Start in Devices" : "Pick your outputs to start";
-  // What the headset in use says about its battery: one with a table, or one a check learned to read.
-  const inUse = status.state === "running" ? fullNameOf(status.output) : null;
-  const battery =
-    inUse && headset?.online && headset.battery !== null && headset.model && inUse.includes(headset.model.replace(/ Wireless$/, ""))
-      ? { battery: headset.battery, charging: null }
-      : heard.find((h) => inUse?.includes(h.name) && h.online !== false && (h.battery !== null || h.charging));
   const micState = !mic.on ? "off" : micStatus.error ? "error" : "on";
   const openChannel = (key: string) => {
     setEditingKey(key);
@@ -793,13 +804,10 @@ export default function App(p: {
           <span className="cap">
             <span className={`status-dot is-${status.state === "running" && eqOff ? "bypassed" : status.state}`} />
             {statusHead}
+            {status.state === "running" && battery && battery.battery.kind !== "off" && <BatteryChip battery={battery.battery} device={battery.device.name} />}
           </span>
           <b className={status.state === "running" ? "status-device" : undefined}>{statusLine}</b>
-          {battery && (
-            <small>
-              <BatteryChip {...battery} />
-            </small>
-          )}
+          {status.state === "running" && battery?.battery.kind === "off" && <BatteryChip battery={battery.battery} device={battery.device.name} away={battery.device.id !== status.output} />}
         </StatusBlock>
         {/* The voice has a state of its own: it goes out whether or not anything is playing. */}
         {mic.on && cable && (
@@ -958,7 +966,8 @@ export default function App(p: {
             apps={p.apps}
             levels={engine.levels}
             output={editing && { name: nameOf(activeId ?? editing.id), fullName: fullNameOf(activeId ?? editing.id), correction: editing.correction ?? null, playing: activeId !== undefined }}
-            headset={headset?.online && headset.model && fullNameOf(activeId ?? editing?.id ?? "").includes(headset.model.replace(/ Wireless$/, "")) ? headset : undefined}
+            battery={battery}
+            micMuted={!!headset?.online && !!headset.micMuted && battery?.device.id === (activeId ?? editing?.id)}
             channels={channels.map((c) => ({ key: c.key, label: c.label, deviceId: c.device.id, device: c.device.name.replace(/ \(.*\)$/, ""), ...(mixer[c.key] ?? DEFAULT_CHANNEL) }))} // the name to look for in an app's device list
             balance={balance}
             bypass={bypass}
@@ -1039,6 +1048,7 @@ export default function App(p: {
             cable={cable}
             mic={mic}
             inUse={micInUse}
+            headsets={headsets}
             headsetAway={headsetAway}
             status={micStatus}
             level={p.mic.level}
@@ -1073,6 +1083,7 @@ export default function App(p: {
             onAutoSwitch={setAutoSwitch}
             chosen={chosenOutput}
             onChoose={setChosenOutput}
+            headsets={headsets}
             headsetAway={headsetAway}
             status={status}
             onSource={setSource}
@@ -1100,7 +1111,6 @@ export default function App(p: {
               setChecking(headset);
               setView("check");
             }}
-            heard={heard}
             onHideCheck={(headset) => setCheckHidden([...checkHidden, headset.hardware])}
           />
         )}

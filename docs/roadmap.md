@@ -510,3 +510,17 @@ Checked: the learning on the owner's G535 capture of the same day (tests in `lea
 The device buttons under "Playing on" and "Mic live" marked the chosen one in grey, beside a Devices row that is green. While audio plays (or the mic is live and without an error) the chosen button now has the row's light green tint, a green icon and a 3 px green bar under it. Stopped, reconnecting or with the mic off it keeps the grey look, because nothing is playing. Both rails are the one `StatusBlock`; the "+N" list did not change.
 
 Checked on the mock backend: the new `rail-live` journey (output grey before Start and green while playing; mic green while live and grey when it failed) at 1040x700 and 860x600, and all journeys. The README screenshots are re-shot. **Not checked:** the installed app with real devices, and the look while reconnecting.
+
+## Logitech G535 and the battery chip (2026-12-25, issue #40)
+
+The second headset table, `src/headsets/logitech_g535.rs`: battery, charging, and switched on or off. New shapes in a table: a single bit, a voltage of two bytes with a percent curve, and Charging. The curve is HeadsetControl 3.1.0's. While it charges and for 60 s after there is no percent, because the voltage is the charger's. Bytes, sources and what isn't known are in `docs/headsets.md`; `examples/g535_probe.rs` is what captured them.
+
+Switched off, the output and the mic each move to the next device in their own list and come back when it is on again. That needed no new option: the engine's `Presence`, `pickMic` and the two "switch automatically" settings did it already for the Nova Pro. A device that is behind another in its list changes nothing there (the owner talks into a camera and listens on the headset, so only the sound moves). A line under each switch now says that it reacts to this.
+
+The battery is a small mark with the figure (option B of the owner's mockups) beside "Playing on", in the rows of Devices and Mic, in the Mixer's Output and in the quick controls; the MCP agent's `get_state` has it too. The Nova Pro's battery uses the same mark. At 20 % Windows shows one notification, for any headset with a battery; it comes again only after the headset was seen charging or at 50 % or more, and the settings remember that over a restart (`lowTold`). The mark, the 20 % rule and the notification are the same code for a headset with a table and for one the guided check (issue #41) learned to read (`headset.ts`); they replace what that check had of its own.
+
+Checked: `cargo test` with the captured bytes, including a run of the watcher and the `Presence` answer; the notification rule in `npm run check`; the UI on the mock backend at 1040x700 and 860x600 (`battery`, `battery-flyout`, `headset-off`, `battery-plugin`; `headset-check` for a learned headset).
+
+Checked in the installed app on the owner's PC: the G535 is found, its level stands in the sidebar and in Devices, and with the headset off the sound is on the speakers, the mic on the camera and the app says "G535 is off". The log also shows the output moving away and back twice; what set that off was not recorded.
+
+**Not checked:** the real notification, the 60 s (a guess: 27 s after unplugging it still read some 5 % too high), the percent beyond one comparison with G HUB (78 %), running without G HUB, out of range, auto-sleep, an empty battery, and charging while the headset is off. The percent wavers by a few points, since the voltage does; it is shown as it is. With a Nova Pro base station plugged in as well, only the Nova Pro is followed.
