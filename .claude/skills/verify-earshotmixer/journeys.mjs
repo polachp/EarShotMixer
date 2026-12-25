@@ -505,5 +505,17 @@ export const journeys = {
     importSettings("notes.json", "'{\"a\":1}'"), "see .notice::“notes.json” isn't an EarShotMixer settings file", "inview .notice", "shot settings-file-wrong",
     importSettings("mine.json", "window.exported"), "gone .notice", "click .import-confirm button::Replace settings", "see [role=status]::Imported mine.json.", "inview [role=status]", "gone .import-confirm", "see button.nav::Bass boost", "see button.status::Playing on", "shot settings-file-done",
     "click button.nav::Mixer", "click button.nav::Settings", "gone [role=status]::Imported", "go /", "see button.nav::Bass boost"],
+  // Issue #59: nothing is asked before the button or the switch; up to date is neutral, a new version amber, and a restart still knows it.
+  updates: ["go /", "click button.nav::Settings", "wait 500", "call document.body.dataset.checks = window.versionChecks ?? 0", "see body[data-checks='0']", "call document.querySelector('.page').scrollTop = 1e6", "inview button::Check for updates", "gone .nav .status-dot", "shot updates",
+    "call document.body.dataset.order = [...document.querySelectorAll('.page h2')].slice(-2).map((h) => h.textContent).join()", "see body[data-order='Updates,About']",
+    "click button::Check for updates", "see button:disabled::Checking", "see .row [role=status]::Up to date", "gone .page .notice", "call document.querySelector('.page').scrollTop = 1e6", "inview button::Check for updates", "shot updates-current",
+    "call window.latestVersion = null", "click button::Check for updates", "see .row [role=status]::Could not check with GitHub", "shot updates-failed",
+    "call window.latestVersion = 'v0.4.0'", "click button::Try again", "see .page .notice::EarShotMixer 0.4.0 is out. You have 0.0.0.", "see .nav .status-dot[aria-label='EarShotMixer 0.4.0 is out']", "gone .row [role=status]::Up to date", "call document.querySelector('.page').scrollTop = 1e6", "inview .page .notice", "shot updates-new",
+    "click .notice button::Open release page", "call document.body.dataset.opened = String(window.releaseOpened)", "see body[data-opened=true]",
+    "go /", "see .nav .status-dot", "shot updates-dot", "call document.body.dataset.checks = window.versionChecks ?? 0", "see body[data-checks='0']",
+    // Switched on with yesterday's answer: asked at once, and again at the next start only when a day has passed.
+    "click button.nav::Settings", "call (() => { const s = JSON.parse(localStorage.getItem('freeseries')); s.updates = { auto: true, checked: Date.now() - 9e7, latest: '0.4.0' }; localStorage.setItem('freeseries', JSON.stringify(s)); })()", "go /", "gone .nav .status-dot", "click button.nav::Settings", "see .row [role=status]::Up to date",
+    "call document.body.dataset.checked = String(window.versionChecks > 0)", "see body[data-checked=true]", "go /", "wait 500", "call document.body.dataset.checks = window.versionChecks ?? 0", "see body[data-checks='0']",
+    "click button.nav::Settings", "click label::Check automatically once a day", "wait 200", "call document.body.dataset.auto = String(JSON.parse(localStorage.getItem('freeseries')).updates.auto)", "see body[data-auto=false]"],
   log: ["go /", "click button.nav::Settings", "click button.button::View log", "see h2.toolbar-title::Log", "shot log"],
 };

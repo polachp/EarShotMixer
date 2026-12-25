@@ -299,6 +299,12 @@ fn open_new_issue(app: tauri::AppHandle) -> Result<(), String> {
     app.opener().open_url("https://github.com/polachp/EarShotMixer/issues/new", None::<&str>).map_err(|e| e.to_string())
 }
 
+/// The newest release in the browser. A fixed address: nothing GitHub answered goes into it.
+#[tauri::command]
+fn open_release(app: tauri::AppHandle) -> Result<(), String> {
+    app.opener().open_url("https://github.com/polachp/EarShotMixer/releases/latest", None::<&str>).map_err(|e| e.to_string())
+}
+
 /// Peak level per channel (and "out" for the mix) since the last call, linear, 1.0 = full scale.
 #[tauri::command]
 fn levels(app: State<App>) -> std::collections::HashMap<String, f32> {
@@ -890,6 +896,7 @@ pub fn run() {
             check_stop,
             set_learned,
             open_new_issue,
+            open_release,
             agent_reply,
             list_mics,
             set_mic,

@@ -159,6 +159,8 @@ export interface Saved {
   agent: boolean;
   agentToken: string;
   mic: SavedMic;
+  /** Looking for a new version: by itself once a day (only when switched on), when GitHub last answered (ms, 0 is never) and the version it named. */
+  updates: { auto: boolean; checked: number; latest: string | null };
   /** Settings that couldn't be read, until the user dismisses the notice about them. */
   unreadable: Unreadable | null;
 }
@@ -174,7 +176,7 @@ export interface SettingsStore {
   text(unreadable: Unreadable): string;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], lowTold: [], agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT }, unreadable: null };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], lowTold: [], agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {
@@ -443,8 +445,8 @@ function current(stored: Record<string, any>): Saved {
   return loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: ownNames(raw.library ?? []) });
 }
 
-/** What belongs to this PC and is neither exported nor replaced by an import: a cable picked by hand, whether audio runs, the agent's way in, whose token is a secret, and where unreadable settings were put. */
-const PER_PC = ["source", "running", "agent", "agentToken", "unreadable"] as const;
+/** What belongs to this PC and is neither exported nor replaced by an import: a cable picked by hand, whether audio runs, the agent's way in, whose token is a secret, whether it may look for new versions online, and where unreadable settings were put. */
+const PER_PC = ["source", "running", "agent", "agentToken", "updates", "unreadable"] as const;
 
 /** All settings as the text of a file (issue #60). */
 export function exportSettings(saved: Saved): string {

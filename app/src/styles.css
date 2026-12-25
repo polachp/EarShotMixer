@@ -385,6 +385,11 @@ a,
   background: var(--red);
 }
 
+.nav .status-dot {
+  margin-left: auto;
+}
+
+.status-dot.is-update,
 .status-dot.is-bypassed {
   background: var(--amber);
 }
@@ -2752,6 +2757,10 @@ li.row > .row-title:has(> small) {
 
 .notice-below {
   margin-top: 10px;
+}
+
+.notice-above {
+  margin-bottom: 10px;
 }
 
 .meter-wide {

@@ -320,6 +320,9 @@ The flyout over the tray icon and the desktop widget are windows exactly as larg
 ### Preset picker
 The trigger is a default button reading "Preset" (12px Faint) then the preset name and a chevron. It opens a 380px popover (Popover fill, Line 2 border, 10px radius, 14px padding, the soft shadow): group labels "Built in" and "Yours", 34px rounded rows with the band count right-aligned, Raise on hover, the current row filled Line 2 with weight 600; then a name field with Save, Import file / Copy as text, and a one-line hint linking Devices. The Mixer strips use the same trigger at full strip width.
 
+### New version (Settings)
+The Updates section above About: the version with its build under it, the state in Dim ("Up to date", "Could not check with GitHub") beside the button, and the daily switch. Only a newer version is amber: the notice above the panel, and an 8px dot at the right end of Settings in the rail.
+
 ### Import question (Settings)
 Picking a file under "Export and import" opens the preset picker's popover, 340px wide and right-aligned to the Import button: the question (13px/600), the file's name in Dim, what is in it in one sentence, "What you have now is not kept" with a link to export it, then Cancel (quiet) and "Replace settings" (primary) at the right. Escape or a click elsewhere is Cancel. A file that can't be used says so in a Notice under the group.
 

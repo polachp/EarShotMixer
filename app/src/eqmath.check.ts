@@ -741,17 +741,17 @@ import type { Saved } from "./store.ts";
   else delete (globalThis as { localStorage?: unknown }).localStorage;
   const curve = { preampDb: -2, bands: [{ kind: "peak" as const, fc: 1000, gainDb: 3, q: 1 }] };
   const mine: Saved = {
-    ...fresh, source: "cable", running: true, agent: true, agentToken: "secret", library: [{ name: "Night", preset: curve }],
+    ...fresh, source: "cable", running: true, agent: true, agentToken: "secret", updates: { auto: true, checked: 5, latest: "9.0.0" }, library: [{ name: "Night", preset: curve }],
     outputs: [{ id: "a", name: "A", correction: { name: "HD 560S", preset: curve }, presets: { main: "Night" } }, { id: "b", name: "B" }],
     channels: { main: { volume: 0.5, muted: false, presetName: "Night", preset: curve } }, assignments: { Discord: "chat" }, appPresets: { Discord: "Night", cs2: "Night" },
     held: { main: [{ app: "cs2", preset: "Night", before: { presetName: "Flat", preset: fresh.mic.eq } }] },
   };
   const text = exportSettings(mine);
-  if (/secret|agentToken|"running"|"source"/.test(text)) throw new Error("the token and this PC's own state stay out of the file");
+  if (/secret|agentToken|"running"|"source"|"updates"/.test(text)) throw new Error("the token and this PC's own state stay out of the file");
   const next = importSettings(text);
   if (JSON.stringify(onThisPc(next, mine)) !== JSON.stringify(mine)) throw new Error("a round trip changes nothing");
   const there = onThisPc(next, { ...fresh, agentToken: "other" });
-  if (there.agentToken !== "other" || there.running || there.source !== null || there.library[0].name !== "Night") throw new Error("another PC keeps its own token, state and cable");
+  if (there.agentToken !== "other" || there.running || there.source !== null || there.updates.auto || there.library[0].name !== "Night") throw new Error("another PC keeps its own token, state and cable");
   if (settingsSummary(next) !== "1 preset, 1 headphone correction, 2 app rules, 2 outputs and 0 mics.") throw new Error(settingsSummary(next));
   const file = (change: object) => JSON.stringify({ app: "EarShotMixer", settings: { ...JSON.parse(text).settings, ...change } });
   importSettings(file({ screen: undefined })); // from a version that didn't have it yet
@@ -765,6 +765,22 @@ import type { Saved } from "./store.ts";
   }
 }
 console.log("settings file ok");
+
+// Issue #59: a release counts as new only when it is, and an answer is good for a day.
+import { checkedToday, isNewer, versionOf } from "./updates.ts";
+{
+  const pairs = [["0.4.0", "0.3.0"], ["0.10.0", "0.9.9"], ["1.0.0", "0.9.9"], ["0.3.0", "0.3.0"], ["0.3.0", "0.4.0"], ["0.9.9", "1.0.0"], ["0.3.9", "0.4.0"]];
+  if (pairs.map(([a, b]) => Number(isNewer(a, b))).join("") !== "1110000") throw new Error("newer versions");
+  if (versionOf("v0.4.0") !== "0.4.0" || versionOf("0.4.0") !== "0.4.0") throw new Error("the version in a tag");
+  for (const bad of [undefined, "", "latest", "v1.2", "v1.2.3-beta"]) {
+    let took = true;
+    try { versionOf(bad); } catch { took = false; }
+    if (took) throw new Error(`took ${bad} for a version`);
+  }
+  const day = 86_400_000;
+  if ([0, day, day * 1.5, day * 2 + 1].map((at) => Number(checkedToday(at, day * 2))).join("") !== "0010") throw new Error("checked today");
+}
+console.log("updates ok");
 
 // Devices named while the app was FreeSeries (issue #21) are still ours until the app renames them, and they are the ones it renames.
 import { findVirtualDevice as findOurs, isCableUnnamed, isOldName, lostNames, virtualChannels as ourChannels } from "./devices.ts";
