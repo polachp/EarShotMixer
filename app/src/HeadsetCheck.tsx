@@ -24,6 +24,8 @@ const seconds = (at: number) => `${Math.round(at)} s`;
 export function HeadsetCheck(p: {
   check: CheckApi;
   name: string;
+  /** What the full names of its output and microphone share (`hardwareName`). */
+  hardware: string;
   /** The output to check, and the headset's microphone if it has one. */
   output: string;
   mic: () => Promise<string | null>;
@@ -79,7 +81,7 @@ export function HeadsetCheck(p: {
     setPast([]);
     try {
       audio.current ??= new AudioContext();
-      await p.check.start(p.output, p.name, await p.mic());
+      await p.check.start(p.output, p.hardware, await p.mic());
       await begin(0);
       setBusy(false);
     } catch (e) {
@@ -170,17 +172,18 @@ export function HeadsetCheck(p: {
 
   if (findings) {
     const results = checkResults(findings);
-    const found = results[0].state === "Found";
+    const found = results.some((r) => r.state === "Detected");
     return (
       <div className="page" ref={page} tabIndex={-1}>
-        <h2>{found ? `What ${p.name} reports` : "Nothing EarShotMixer can use"}</h2>
+        <h2>{found ? `What ${p.name} tells` : "Nothing EarShotMixer can use"}</h2>
         <ul className="group">
           {results.map((r) => (
             <li key={r.title} className="row">
-              <span className={`status-dot${r.state === "Found" ? " is-running" : ""}`} aria-hidden="true" />
+              <span className={`status-dot${r.state === "Detected" ? " is-running" : ""}`} aria-hidden="true" />
               <span className="row-title">
                 {r.title}
                 <small>{r.detail}</small>
+                {r.gives && <small className="check-gives">{r.gives}</small>}
               </span>
               <span className="row-detail">{r.state}</span>
             </li>
@@ -189,19 +192,19 @@ export function HeadsetCheck(p: {
         <p className="hint hint-below">
           {!found
             ? "Sound, EQ and the mic work as before. To move the sound, click another device in the sidebar. A report can still help: some headsets answer only when asked in their own way, and a developer can look for that."
-            : findings.windowsFollows
-              ? "Sound and mic already move to your next device when you switch the headset off, and come back when you switch it on."
+            : !findings.rule
+              ? "Nothing is shown for the rest."
               : p.inUse
-                ? "In use. Switch the headset off to try it. You can stop using it in Plugins."
-                : "With this, sound and mic move to your next device when you switch the headset off, and come back when you switch it on. You can stop using it in Plugins."}
+                ? "In use. You can stop using it in Plugins."
+                : "EarShotMixer turns on only what was detected. Nothing is shown for the rest. You can stop using it in Plugins."}
         </p>
         <div className="actions actions-tight">
-          {findings.rule && !findings.windowsFollows && !p.inUse && (
+          {findings.rule && !p.inUse && (
             <button className="button button-primary" onClick={() => p.onUse(findings.rule!)}>
-              Use on and off
+              Use what was detected
             </button>
           )}
-          <button className={`button${found ? "" : " button-primary"}`} onClick={() => p.version().then((version) => setReport(checkReport(p.name, version, findings)))}>
+          <button className={`button${found ? "" : " button-primary"}`} onClick={() => p.version().then((version) => setReport(checkReport(p.hardware, version, findings)))}>
             Prepare a report
           </button>
           <button className="button button-quiet" onClick={start} disabled={busy}>
@@ -218,8 +221,8 @@ export function HeadsetCheck(p: {
     return (
       <div className="page" ref={page} tabIndex={-1}>
         <p className="hint">
-          You switch the headset off and on twice and, if you can, plug its charger in and out. EarShotMixer watches what changes. It takes a little over 2
-          minutes. Have the headset switched on before you start.
+          You switch the headset off and on twice and, if you can, plug its charger in and out twice. EarShotMixer watches what changes. It takes about 3 minutes,
+          less with the button in each step. Start with the headset switched on and its charger unplugged.
         </p>
         <h2>What it watches</h2>
         <ul className="group">
@@ -320,7 +323,7 @@ export function HeadsetCheck(p: {
                         {s.done}
                       </button>
                     )}
-                    {s.id === "chargerIn" && (
+                    {s.id === "in1" && (
                       <button className="button" onClick={finish}>
                         Skip the charger
                       </button>

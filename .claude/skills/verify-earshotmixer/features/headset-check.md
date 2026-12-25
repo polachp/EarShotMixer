@@ -10,11 +10,12 @@ Devices, the line under "You listen on" ("Check what it can report"). It shows f
 
 - A step runs on a timer; the button shortens it to 8 more seconds. "Get ready" with the next step in the last 5.
 - Restart this step empties what the step saw. Leaving the page stops the check.
-- "Use on and off" only when a rule was learned. Battery percent is always "Not checked".
+- Three results, each on its own: switched off and on, charging, battery level. "Use what was detected" only when a rule was learned.
+- Only what was detected shows up: a battery chip by "Playing on", in the Devices row and in Plugins; one notification at 20 % (`window.notified` in the preview).
 - The report is copied, then an empty GitHub issue opens. `window.issueOpened` in the preview.
 
 ## Recipe
 
-`journeys headset-check headset-check-nothing headset-check-windows`. They move `performance.now` on instead of waiting. `call heard(false)` switches a learned headset off.
+`journeys headset-check headset-check-power headset-check-charging headset-check-nothing headset-check-windows`. They move `performance.now` on instead of waiting. `call heard({ online: false })` is a learned headset saying it is off; `charging` and `battery` (0 to 1) work the same.
 
 The mock's findings are canned: what a real receiver says is covered by the tests in `src/learned.rs`, on a capture from a G535, and by nothing else yet.

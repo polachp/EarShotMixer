@@ -78,6 +78,8 @@ export interface SetupApi {
 export interface About { version: string; commit: string; dev: boolean }
 
 export interface InfoApi {
+  /** One Windows notification, under the app's name. */
+  notify(text: string): Promise<void>;
   about(): Promise<About>;
   /** Seconds since the keyboard or mouse was last touched. */
   idleSeconds(): Promise<number>;
@@ -126,22 +128,28 @@ export interface HeadsetApi {
 export type CheckEvent = { at: number } & ({ kind: "message"; from: string; bytes: number[]; times: number } | { kind: "listed"; listed: boolean } | { kind: "mic"; silent: boolean });
 /** A message of the headset's receiver, or how one starts. */
 export interface LearnedSign { from: string; bytes: number[] }
-/** How a headset says it was switched off and on. Made by the check, followed by the engine (learned.rs). */
-export interface LearnedRule { outputName: string; off: LearnedSign; on: LearnedSign }
-/** `online` is null until the headset has said something: it is only listened to. */
-export interface LearnedHeadset { name: string; online: boolean | null }
+/** What the check learned to read from one headset (learned.rs). Each part stands on its own: null was not learned, and nothing is shown for it. */
+export interface LearnedRule {
+  outputName: string;
+  power: { off: LearnedSign; on: LearnedSign } | null;
+  charging: { kind: LearnedSign; at: number; value: number } | null;
+  battery: { kind: LearnedSign; at: number; min: number; max: number } | null;
+}
+/** What a learned headset says. Each is null when it wasn't learned, and until the headset has said it: it is only listened to. `battery`: 0 to 1. */
+export interface LearnedHeadset { name: string; online: boolean | null; charging: boolean | null; battery: number | null }
 
 export interface CheckFindings {
   recording: {
     receiver: { from: string; usagePage: number; usage: number }[];
     mic: boolean;
+    /** The battery levels the receiver declares that it can send. */
+    levels: NonNullable<LearnedRule["battery"]>[];
     steps: { id: string; pressed: number | null; events: CheckEvent[]; overflow: boolean }[];
   };
   rule: LearnedRule | null;
   /** Windows stops listing it while it is off, which needs no rule. */
   windowsFollows: boolean;
   micFollows: boolean;
-  charger: boolean;
 }
 
 /** The guided check of a headset we can't read, and the headsets it taught us to follow. It only ever listens. */
@@ -338,7 +346,7 @@ export async function tauriSetup(): Promise<SetupApi> {
 
 export async function tauriInfo(): Promise<InfoApi> {
   const { invoke } = await import("@tauri-apps/api/core");
-  return { about: () => invoke("about"), idleSeconds: () => invoke("idle_seconds") };
+  return { notify: (text) => invoke("notify", { text }), about: () => invoke("about"), idleSeconds: () => invoke("idle_seconds") };
 }
 
 export async function tauriHotkeys(): Promise<HotkeyApi> {
@@ -536,7 +544,7 @@ export function mockStartup(): StartupApi {
   return { startsWithWindows: async () => on, setStartsWithWindows: async (enabled) => void (on = enabled) };
 }
 
-export const mockInfo = (): InfoApi => ({ about: async () => ({ version: "0.0.0", commit: "preview", dev: true }), idleSeconds: async () => (window as any).idleSeconds ?? 0 });
+export const mockInfo = (): InfoApi => ({ notify: async (text) => void ((window as any).notified = [...((window as any).notified ?? []), text]), about: async () => ({ version: "0.0.0", commit: "preview", dev: true }), idleSeconds: async () => (window as any).idleSeconds ?? 0 });
 
 /** A Nova Pro at 75 %. `window.dial(game, chat)` turns its dial in the preview. */
 export const mockHeadset = (): HeadsetApi => {
@@ -573,24 +581,27 @@ export const mockHeadset = (): HeadsetApi => {
 
 /**
  * Browser preview of the headset check, on the X200 that `?x200` adds. `?x200=quiet`: it says nothing.
- * `?x200=windows`: Windows drops it from the list while it is off. `window.heard(online)` switches a learned one.
+ * `?x200=windows`: Windows drops it from the list while it is off. `?x200=power`, `=charging`: only that.
+ * `window.heard({ online, charging, battery })` is a learned one saying so.
  */
 export const mockCheck = (): CheckApi => {
   const like = new URLSearchParams(location.search).get("x200");
   const from = "vid_1234&pid_5678&mi_03&col01";
+  const level = { kind: { from, bytes: [0xab] }, at: 2, min: 0, max: 100 };
   let steps: CheckFindings["recording"]["steps"] = [];
   let began = 0;
   let learned: LearnedHeadset[] = [];
   const listeners = new Set<{ onChange(learned: LearnedHeadset[]): void }>();
-  (window as any).heard = (online: boolean | null) => {
-    learned = learned.map((l) => ({ ...l, online }));
+  (window as any).heard = (said: Partial<LearnedHeadset>) => {
+    learned = learned.map((l) => ({ ...l, ...said }));
     listeners.forEach((l) => l.onChange(learned));
   };
   const message = (at: number, ...bytes: number[]): CheckEvent => ({ at, kind: "message", from, bytes: [...bytes, ...Array(16 - bytes.length).fill(0)], times: 1 });
   const script = (id: string): CheckEvent[] => {
     const off = id.startsWith("off");
     if (id === "normal" || like === "quiet") return [];
-    if (id.startsWith("charger")) return id === "chargerIn" && !like ? [message(1.4, 0xab, 0x01)] : [];
+    if (/^(in|out)/.test(id)) return !like || like === "charging" ? [message(1.4, 0xab, id.startsWith("in") ? 0x01 : 0x00, 0x40)] : [];
+    if (like === "charging") return [];
     if (like === "windows") return [{ at: 1.2, kind: "listed", listed: !off }];
     return [off ? message(1.1, 0xaa, 0x01) : message(1.6, 0xaa, 0x01, 0x01, 0x4f), { at: 2.3, kind: "mic", silent: off }];
   };
@@ -606,15 +617,22 @@ export const mockCheck = (): CheckApi => {
     pressed: async () => void (steps[steps.length - 1].pressed = (performance.now() - began) / 1000),
     live: async () => (steps[steps.length - 1]?.events ?? []).filter((e) => e.at <= (performance.now() - began) / 1000),
     finish: async () => ({
-      recording: { receiver: like === "windows" ? [] : [{ from, usagePage: 0xff00, usage: 1 }], mic: true, steps },
-      rule: like ? null : { outputName: "Wireless Headset X200", off: { from, bytes: [0xaa, 0x01, ...Array(14).fill(0)] }, on: { from, bytes: [0xaa, 0x01] } },
+      recording: { receiver: like === "windows" ? [] : [{ from, usagePage: 0xff00, usage: 1 }], mic: true, levels: like ? [] : [level], steps },
+      rule:
+        like === "quiet" || like === "windows"
+          ? null
+          : {
+              outputName: "Wireless Headset X200",
+              power: like === "charging" ? null : { off: { from, bytes: [0xaa, 0x01, ...Array(14).fill(0)] }, on: { from, bytes: [0xaa, 0x01] } },
+              charging: like === "power" || !steps.some((s) => s.id === "out2") ? null : { kind: { from, bytes: [0xab] }, at: 1, value: 1 },
+              battery: like ? null : level,
+            },
       windowsFollows: like === "windows",
-      micFollows: !like,
-      charger: !like,
+      micFollows: !like || like === "power",
     }),
     stop: async () => {},
     openIssue: async () => void ((window as any).issueOpened = true),
-    setLearned: async (rules) => (learned = rules.map((r) => learned.find((l) => l.name === r.outputName) ?? { name: r.outputName, online: null })),
+    setLearned: async (rules) => (learned = rules.map((r) => learned.find((l) => l.name === r.outputName) ?? { name: r.outputName, online: null, charging: null, battery: null })),
     subscribe: async (onChange) => {
       const listener = { onChange };
       listeners.add(listener);

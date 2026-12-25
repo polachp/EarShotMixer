@@ -6,16 +6,17 @@ import type { QuickState } from "./tray";
 import { hotkeysWith } from "./hotkeys";
 import { unchanged } from "./api";
 import { iconOf } from "./deviceicons";
-import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isVirtualDevice, lostNames, pickMic, shortName, virtualChannels } from "./devices";
+import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, hardwareName, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isVirtualDevice, lostNames, pickMic, shortName, virtualChannels } from "./devices";
 import { BUILTIN } from "./builtin";
 import { createAgent } from "./agent";
 import { HeadsetCheck } from "./HeadsetCheck";
+import { lowBattery } from "./checksteps";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
 import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, plannedNoiseRemoval, pushUndo } from "./store";
 import type { NamedPreset, SavedMic, SavedOutput, SettingsStore, UndoStep } from "./store";
 import { levelMatch } from "./eqmath";
-import { BlindTest, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PresetPicker, Settings, Setup, StatusBlock, channelColor } from "./views";
+import { BatteryChip, BlindTest, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PresetPicker, Settings, Setup, StatusBlock, channelColor } from "./views";
 
 /** Game and Media on the headset display: "GAME + MEDIA" is 96 px in its bold 13 px, beside "CHAT" (35 px) on 124 px it would overlap (measured in Chromium, 2026-12-24). */
 const DISPLAY_LEFT = "Rest";
@@ -116,7 +117,7 @@ export default function App(p: {
   const [heard, setHeard] = useState<LearnedHeadset[]>([]);
   const [checkHidden, setCheckHidden] = useState(saved.checkHidden);
   /** The output being checked. */
-  const [checking, setChecking] = useState<{ id: string; name: string } | null>(null);
+  const [checking, setChecking] = useState<{ id: string; name: string; hardware: string } | null>(null);
   const [agentOn, setAgentOn] = useState(saved.agent);
   const [agentToken, setAgentToken] = useState(saved.agentToken);
   const [agentUrl, setAgentUrl] = useState<string | null>(null);
@@ -186,6 +187,12 @@ export default function App(p: {
     return () => void stop.then((unsubscribe) => unsubscribe());
   }, [p.check]);
   useEffect(() => void p.check.setLearned(learned).then(setHeard, () => {}), [p.check, learned]);
+  const toldLow = useRef<string[]>([]);
+  useEffect(() => {
+    const { told, tell } = lowBattery(toldLow.current, heard);
+    toldLow.current = told;
+    for (const h of tell) p.info.notify(`${shortName(h.name)}: battery at ${Math.round(h.battery! * 100)} %`).catch(() => {});
+  }, [p.info, heard]);
   // shortcut: one headset that is off at a time, make it a list when someone has two that say so (the engine already follows each)
   const headsetAway = headset?.online === false && headset.model ? headset.model.replace(/ Wireless$/, "") : (heard.find((h) => h.online === false)?.name ?? null);
   const micInUse = pickMic(mic, mics, headsetAway);
@@ -632,11 +639,16 @@ export default function App(p: {
   const unread = outputs.filter((o) => {
     const name = devices.find((d) => d.id === o.id)?.name;
     const known = [...(headset?.model ? [headset.model.replace(/ Wireless$/, "")] : []), ...learned.map((l) => l.outputName)];
-    return headset && name && ["headset", "headphones", "earbuds"].includes(iconOf({ name, icon: o.icon }, "output")) && !known.some((k) => name.includes(k)) && !checkHidden.includes(shortName(name));
+    return headset && name && ["headset", "headphones", "earbuds"].includes(iconOf({ name, icon: o.icon }, "output")) && !known.some((k) => name.includes(k)) && !checkHidden.includes(hardwareName(name));
   });
   const statusHead = status.state === "running" ? (eqOff ? "Playing, EQ off" : "Playing on") : status.state === "reconnecting" ? "Reconnecting" : "Playback stopped";
   const statusLine = status.state === "running" ? nameOf(status.output) : status.state === "reconnecting" ? status.error : !virtual ? "Finish setup" : outputs.length ? "Press Start in Devices" : "Pick your outputs to start";
-  const battery = status.state === "running" && headset?.online && headset.battery !== null && headset.model && fullNameOf(status.output).includes(headset.model.replace(/ Wireless$/, "")) ? `Battery ${Math.round(headset.battery * 100)} %` : null;
+  // What the headset in use says about its battery: one with a table, or one a check learned to read.
+  const inUse = status.state === "running" ? fullNameOf(status.output) : null;
+  const battery =
+    inUse && headset?.online && headset.battery !== null && headset.model && inUse.includes(headset.model.replace(/ Wireless$/, ""))
+      ? { battery: headset.battery, charging: null }
+      : heard.find((h) => inUse?.includes(h.name) && h.online !== false && (h.battery !== null || h.charging));
   const micState = !mic.on ? "off" : micStatus.error ? "error" : "on";
   const openChannel = (key: string) => {
     setEditingKey(key);
@@ -783,9 +795,8 @@ export default function App(p: {
           </span>
           <b className={status.state === "running" ? "status-device" : undefined}>{statusLine}</b>
           {battery && (
-            <small title={battery}>
-              <span className="status-battery-word">Battery </span>
-              {battery.replace(/^Battery /, "")}
+            <small>
+              <BatteryChip {...battery} />
             </small>
           )}
         </StatusBlock>
@@ -973,7 +984,10 @@ export default function App(p: {
             onDisplay={setDisplayOn}
             screen={screen}
             onScreen={setScreen}
-            learned={heard}
+            learned={heard.map((h) => {
+              const rule = learned.find((l) => l.outputName === h.name);
+              return { ...h, tells: [rule?.power && "off and on", rule?.charging && "charging", rule?.battery && "battery level"].filter(Boolean).join(", ") };
+            })}
             onForget={(name) => setLearned(learned.filter((l) => l.outputName !== name))}
             headsetSettings={headsetSettings}
             onHeadsetSetting={(key, value) => {
@@ -1064,7 +1078,7 @@ export default function App(p: {
               const change = changeOutputs(outputs, next, removed);
               setOutputs(change.outputs);
               setRemoved(change.removed);
-              setCheckHidden(checkHidden.filter((name) => next.some((o) => shortName(o.name) === name)));
+              setCheckHidden(checkHidden.filter((name) => next.some((o) => hardwareName(o.name) === name)));
               if (next.length === 0) setRunning(false); // nothing left to play on
             }}
             onRunning={(next) => {
@@ -1079,22 +1093,24 @@ export default function App(p: {
             openCorrection={openCorrection}
             onRule={(id, key) => setRule(id, key, null)}
             onEarTest={() => setView("ear")}
-            unread={unread.map((o) => ({ id: o.id, name: nameOf(o.id) }))}
+            unread={unread.map((o) => ({ id: o.id, name: nameOf(o.id), hardware: hardwareName(fullNameOf(o.id)) }))}
             onCheck={(headset) => {
               setChecking(headset);
               setView("check");
             }}
-            onHideCheck={(name) => setCheckHidden([...checkHidden, name])}
+            heard={heard}
+            onHideCheck={(headset) => setCheckHidden([...checkHidden, headset.hardware])}
           />
         )}
         {view === "check" && checking && (
           <HeadsetCheck
             check={p.check}
             name={checking.name}
+            hardware={checking.hardware}
             output={checking.id}
-            mic={() => p.mic.listMics().then((found) => found.find((d) => d.name.includes(checking.name))?.id ?? null, () => null)}
+            mic={() => p.mic.listMics().then((found) => found.find((d) => d.name.includes(checking.hardware))?.id ?? null, () => null)}
             version={() => p.info.about().then((a) => `${a.version} (${a.commit})`)}
-            inUse={learned.some((l) => l.outputName === checking.name)}
+            inUse={learned.some((l) => l.outputName === checking.hardware)}
             onUse={(rule) => setLearned([...learned.filter((l) => l.outputName !== rule.outputName), rule])}
             onClose={() => setView("devices")}
           />

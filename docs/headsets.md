@@ -88,18 +88,30 @@ table. There is a third collection, `mi_03` (consumer control), that we don't us
 ## A headset without a table: the guided check (2026-12-25, issue #41)
 
 `src/learned.rs`. The user switches the headset off and on twice and, if they can, the charger in and
-out, while the app listens: input reports of every collection of the receiver (found by the USB ids
+out twice, while the app listens: input reports of every collection of the receiver (found by the USB ids
 behind the audio endpoint; keyboards and mice are left alone), whether Windows lists the endpoint, and
 whether the microphone gives anything but zeros. Nothing is ever sent: `Receiver` has no write.
 
-A rule is an exact "off" message and how an "on" message starts. It is accepted only if replaying the
-whole recording through it gives the right state at the end of every step, so a sign must come both
-times and never while nothing happened. Rules are kept in the settings (`learned`) and `Learned` is a
+A headset may tell only some things, so a rule has three parts, each learned and used on its own:
+
+- **On and off**: an exact "off" message and how an "on" message starts. Output and mic follow it.
+- **Charging**: one byte of one kind of message that has one value with the charger in and another
+  without. A voltage or a level also rises on the charger, so a byte whose neighbour moves, or that
+  jumps by more than a small number or one bit, is refused. Shown as a mark.
+- **Battery level**: only a byte the receiver's own HID descriptor declares as a battery level
+  (usage 06:20, 85:64 or 85:65) and that came during the check. Shown as a chip, with one notification
+  at 20 %. A level in a maker's own format can't be told from one check, so it is never guessed.
+  The level Windows knows for some Bluetooth headsets isn't read.
+
+The first two are accepted only if replaying the whole recording gives the right state at the end of
+every step, so a sign must come both times and never while nothing happened. A part that wasn't
+learned is null, and nothing is shown for it. Rules are kept in the settings (`learned`) and `Learned` is a
 second `Presence` next to `Headset`. It knows nothing until the headset says something, so one that was
 off before the app started counts as on. A headset that gets a table is left to its table.
 
 On the capture of a G535 (2026-12-25, `046d:0ac4`) with the polled answers taken out, it learns off =
-`11 ff 05 00` and zeros, on = `11 ff 05 00` and anything else. The report a user sends holds the ids,
+`11 ff 05 00` and zeros, on = `11 ff 05 00` and anything else, and neither charging (it says nothing when
+the charger comes out) nor the level (its descriptor declares none). The report a user sends holds the ids,
 the usage pages and the messages of each step: what a table's `reports` are written from.
 
 ![A step of the check](screenshots/headset-check-step.png)

@@ -151,7 +151,7 @@ export interface Saved {
   headsetSettings: Record<string, number>;
   /** How headsets without a table say they were switched off and on, from the guided check. */
   learned: LearnedRule[];
-  /** The headsets whose offer of a check was hidden, by short name. Taking one off the list of outputs forgets it. */
+  /** The headsets whose offer of a check was hidden, by `hardwareName`. Taking one off the list of outputs forgets it. */
   checkHidden: string[];
   /** Let an AI agent in through the local MCP endpoint. The token is made the first time this is switched on. */
   agent: boolean;
