@@ -12,4 +12,4 @@ Baseline for every recipe: a fresh profile (the driver clears storage), mock bac
 - [Export and import of settings](./settings-file.md)
 - [Checking for a new version](./updates.md)
 
-Not mapped yet: blind A/B, ear test, the Nova Pro's plugin page, settings, setup on a fresh PC (`?fresh`).
+Not mapped yet: blind A/B, ear test, the Nova Pro's plugin page, settings. Setup on a fresh PC (`?fresh`) has only its journey, `setup`.

@@ -59,7 +59,7 @@ Added latency, measured with `examples/latency.rs` in `render` mode: about 35 ms
 
 Download the installer from [the latest release](https://github.com/polachp/EarShotMixer/releases/latest) (Windows 11, x64). It is not code-signed, so SmartScreen may warn: More info, then Run anyway.
 
-Run the installer, open EarShotMixer and let Setup install the virtual audio device (one admin prompt). For the microphone, install [VB-CABLE](https://vb-audio.com/Cable/) and reboot; EarShotMixer renames its ends so the right one is obvious. Leave spatial sound off on your real headphones and on for the EarShotMixer device.
+Run the installer, open EarShotMixer and let Setup install the virtual audio device (one admin prompt) and make it the Windows default output. For the microphone, install [VB-CABLE](https://vb-audio.com/Cable/) and reboot; EarShotMixer renames its ends so the right one is obvious. Leave spatial sound off on your real headphones and on for the EarShotMixer device.
 
 To build it from source instead:
 

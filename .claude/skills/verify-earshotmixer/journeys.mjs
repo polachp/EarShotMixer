@@ -491,6 +491,11 @@ export const journeys = {
     "click button[aria-label=\"Change the keys for Next Game preset\"]", "call document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'F9', keyCode: 120, ctrlKey: true, shiftKey: true, bubbles: true }))", "see kbd::Ctrl+Shift+F9", "gone .notice::already",
     "go /?taken", "click button.nav::Settings", "see kbd::Ctrl+Alt+E", "gone .row::Taken by another app", "wait 200", "call document.body.dataset.keys = window.hotkeys.join('|')",
     "see body[data-keys=\"next-sound,Ctrl+Shift+F9|previous-sound,Ctrl+Alt+P|bypass,Ctrl+Alt+E|mic,Ctrl+Shift+F8\"]", "shot hotkeys-all"],
+  // Issue #57: installing the device makes it the Windows default too. Sound settings is only offered when Windows refuses.
+  setup: ["go /?fresh&nodefault", "see .step button::Install", "gone .step .notice", "gone .step button::Open Sound settings", "shot setup-fresh",
+    "click .step button::Install", "see .step-state::Installed as", "see .step .notice::Windows didn't change the default output", "shot setup-refused",
+    "click .step .notice button.link::Open Sound settings", "see .step-state::Windows is playing into EarShotMixer", "gone .step .notice",
+    "go /?fresh", "click .step button::Install", "see .step-state::Windows is playing into EarShotMixer", "gone .step .notice", "see .step button.button-primary::Open Devices", "shot setup-default"],
   // The tray icon has no menu, so Settings is the one place to quit: it has to be in sight without scrolling.
   quit: ["go /", "click button.nav::Settings", "inview button::Quit EarShotMixer", "shot quit", "click button::Quit EarShotMixer", "see body[data-quit=yes]"],
   // Long pages have failed to scroll, and clicks have been swallowed, before.
