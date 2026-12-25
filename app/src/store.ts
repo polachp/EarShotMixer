@@ -168,7 +168,8 @@ export interface Unreadable { key: string; copied: boolean }
 
 export interface SettingsStore {
   load(): Saved;
-  save(saved: Saved): void;
+  /** False: nothing was saved, because it would be over unreadable settings that couldn't be copied. */
+  save(saved: Saved): boolean;
   /** The unreadable settings as they were stored. */
   text(unreadable: Unreadable): string;
 }
@@ -435,6 +436,65 @@ function setAside(key: string): Unreadable {
   }
 }
 
+/** Stored settings of any version, as they are now. */
+function current(stored: Record<string, any>): Saved {
+  const raw = dropRetired(dropBalanceWith(migrate(stored)));
+  const mic = { ...EMPTY.mic, ...migrateMic(raw.mic ?? {}) };
+  return loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: ownNames(raw.library ?? []) });
+}
+
+/** What belongs to this PC and is neither exported nor replaced by an import: a cable picked by hand, whether audio runs, the agent's way in, whose token is a secret, and where unreadable settings were put. */
+const PER_PC = ["source", "running", "agent", "agentToken", "unreadable"] as const;
+
+/** All settings as the text of a file (issue #60). */
+export function exportSettings(saved: Saved): string {
+  const settings: Partial<Saved> = { ...saved };
+  for (const key of PER_PC) delete settings[key];
+  return JSON.stringify({ app: "EarShotMixer", settings }, null, 2);
+}
+
+/** Whether a value has the fields and types of the example. An array's one item is the example for each of its items; null stands for a text or null. */
+const isLike = (value: any, example: any): boolean =>
+  example === null ? value === null || typeof value === "string"
+  : Array.isArray(example) ? Array.isArray(value) && value.every((v) => !example.length || isLike(v, example[0]))
+  : typeof example === "object" ? !!value && typeof value === "object" && !Array.isArray(value) && Object.entries(example).every(([key, e]) => isLike(value[key], e))
+  : typeof value === typeof example;
+
+/** The settings in an exported file. Throws when it is something else, or damaged: what gets past here is loaded at every start. */
+export function importSettings(text: string): Saved {
+  const file = JSON.parse(text);
+  if (file?.app !== "EarShotMixer" || !isLike(file.settings, {})) throw new Error("not a settings file");
+  const next = current(file.settings);
+  const preset = { preampDb: 0, bands: [{ kind: "", fc: 0, gainDb: 0, q: 0 }] };
+  const named = { name: "", preset };
+  const device = { id: "", name: "" };
+  const all = (values: object, example: unknown) => isLike(Object.values(values).filter((v) => v != null), [example]);
+  const devices = [...next.outputs, ...next.removed];
+  const fine =
+    isLike(next, { ...EMPTY, outputs: [device], removed: [device], library: [named], screen: {}, mic: { ...EMPTY.mic, list: [device], eq: preset } }) &&
+    all(devices.map((d) => d.correction), named) &&
+    all(devices.map((d) => d.presets), {}) &&
+    all(devices.map((d) => d.earTest), { date: "", points: [{}] }) &&
+    all(next.channels, { ...DEFAULT_CHANNEL, preset }) &&
+    all(Object.values(next.channels).map((c) => c.compressor), DEFAULT_COMPRESSOR) &&
+    all(next.held, [{ app: "", preset: "", before: { presetName: "", preset } }]) &&
+    all(next.assignments, "") &&
+    all(next.appPresets, "");
+  if (!fine) throw new Error("damaged settings");
+  return next;
+}
+
+/** Imported settings with what belongs to this PC left as it is. Devices get this PC's ids by name (`adoptRenamed`). */
+export const onThisPc = (next: Saved, now: Saved): Saved => ({ ...next, ...Object.fromEntries(PER_PC.map((key) => [key, now[key]])) });
+
+/** What settings hold, for the question before an import. */
+export function settingsSummary(s: Saved): string {
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+  const rules = new Set([...Object.keys(s.assignments), ...Object.keys(s.appPresets)]).size;
+  const corrections = [...s.outputs, ...s.removed].filter((o) => o.correction).length;
+  return `${count(s.library.length, "preset")}, ${count(corrections, "headphone correction")}, ${count(rules, "app rule")}, ${count(s.outputs.length, "output")} and ${count(s.mic.list.length, "mic")}.`;
+}
+
 export function localSettings(key = "freeseries"): SettingsStore {
   let readOnly = false;
   return {
@@ -442,9 +502,7 @@ export function localSettings(key = "freeseries"): SettingsStore {
       try {
         const stored = JSON.parse(localStorage.getItem(key) ?? "{}");
         if (typeof stored !== "object" || Array.isArray(stored)) throw new Error("not settings");
-        const raw = dropRetired(dropBalanceWith(migrate(stored)));
-        const mic = { ...EMPTY.mic, ...migrateMic(raw.mic ?? {}) };
-        return loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: ownNames(raw.library ?? []) });
+        return current(stored);
       } catch {
         // Unreadable settings start fresh rather than block the app, but the first save must not be the end of them.
         const unreadable = setAside(key);
@@ -454,6 +512,7 @@ export function localSettings(key = "freeseries"): SettingsStore {
     },
     save: (saved) => {
       if (!readOnly) localStorage.setItem(key, JSON.stringify(saved));
+      return !readOnly;
     },
     text: (unreadable) => localStorage.getItem(unreadable.key) ?? "",
   };

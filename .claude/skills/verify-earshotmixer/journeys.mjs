@@ -27,6 +27,9 @@ const psenseSeed = `(() => { const s = JSON.parse(localStorage.getItem("freeseri
 // Puts a preset file with these lines into the Import field of the open preset menu.
 const importFile = (name, ...lines) => `call (() => { const files = new DataTransfer(); files.items.add(new File([${JSON.stringify(lines.join("\n"))}], ${JSON.stringify(name)}, { type: "text/plain" })); const field = document.querySelector(".popover input[type=file]"); field.files = files.files; field.dispatchEvent(new Event("change", { bubbles: true })); })()`;
 
+// Puts a file with this text (a js expression) into the Import field of Settings.
+const importSettings = (name, text) => `call (() => { const files = new DataTransfer(); files.items.add(new File([${text}], ${JSON.stringify(name)}, { type: "application/json" })); const field = document.querySelector(".page input[type=file]"); field.files = files.files; field.dispatchEvent(new Event("change", { bubbles: true })); })()`;
+
 // Presets the first output loads, and the heights of the device rows (with the 1 px between them) on <body>.
 const loads = (presets) => `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.outputs[0].presets = ${JSON.stringify(presets)}; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
 const rowHeights = "call document.body.dataset.rows = [...document.querySelectorAll('.row-device')].map((r) => Math.round(r.getBoundingClientRect().height)).join()";
@@ -491,5 +494,16 @@ export const journeys = {
   // The tray icon has no menu, so Settings is the one place to quit: it has to be in sight without scrolling.
   quit: ["go /", "click button.nav::Settings", "inview button::Quit EarShotMixer", "shot quit", "click button::Quit EarShotMixer", "see body[data-quit=yes]"],
   // Long pages have failed to scroll, and clicks have been swallowed, before.
+  // Issue #60: export catches the file it would have saved; an import asks first, replaces everything but what belongs to this PC, and refuses other files.
+  "settings-file": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Bass boost", "see .preset-trigger-name::Bass boost", "click button.nav::Settings", "call document.querySelector('.picker-anchor').scrollIntoView({ block: 'center' })", "inview button::Export",
+    "shot settings-file-rest", "call (() => { const make = URL.createObjectURL; URL.createObjectURL = (blob) => { blob.text().then((t) => { window.exported = t; document.body.dataset.token = t.includes('agentToken'); }); return make.call(URL, blob); }; HTMLAnchorElement.prototype.click = function () { document.body.dataset.file = this.download; }; })()",
+    "click button.button::Export", "see button::Exported", "see body[data-file^=\"EarShotMixer settings 20\"]", "see body[data-token=false]",
+    // Another sound, then the file: asked first, Escape and Cancel leave everything as it is.
+    "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "click button.nav::Settings",
+    importSettings("mine.json", "window.exported"), "see .import-confirm::0 presets, 0 headphone corrections, 0 app rules, 2 outputs and 0 mics.", "inview .import-confirm", "call (() => { const page = document.querySelector('.page'); document.body.dataset.wide = page.scrollWidth > page.clientWidth; })()", "shot settings-file-ask", "see body[data-wide=false]", "key Escape", "gone .import-confirm",
+    importSettings("mine.json", "window.exported"), "click .import-confirm button::Cancel", "gone .import-confirm", "see button.nav::Footsteps",
+    importSettings("notes.json", "'{\"a\":1}'"), "see .notice::“notes.json” isn't an EarShotMixer settings file", "inview .notice", "shot settings-file-wrong",
+    importSettings("mine.json", "window.exported"), "gone .notice", "click .import-confirm button::Replace settings", "see [role=status]::Imported mine.json.", "inview [role=status]", "gone .import-confirm", "see button.nav::Bass boost", "see button.status::Playing on", "shot settings-file-done",
+    "click button.nav::Mixer", "click button.nav::Settings", "gone [role=status]::Imported", "go /", "see button.nav::Bass boost"],
   log: ["go /", "click button.nav::Settings", "click button.button::View log", "see h2.toolbar-title::Log", "shot log"],
 };

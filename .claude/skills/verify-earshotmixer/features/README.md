@@ -9,5 +9,6 @@ Baseline for every recipe: a fresh profile (the driver clears storage), mock bac
 - [Headset battery and switched off](./battery.md)
 - [Quick controls and shortcuts](./quick.md)
 - [Headset check](./headset-check.md)
+- [Export and import of settings](./settings-file.md)
 
 Not mapped yet: blind A/B, ear test, the Nova Pro's plugin page, settings, setup on a fresh PC (`?fresh`).

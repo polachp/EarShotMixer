@@ -13,8 +13,8 @@ import { createAgent } from "./agent";
 import { HeadsetCheck } from "./HeadsetCheck";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
-import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, plannedNoiseRemoval, pushUndo } from "./store";
-import type { NamedPreset, SavedMic, SavedOutput, SettingsStore, UndoStep } from "./store";
+import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, onThisPc, plannedNoiseRemoval, pushUndo } from "./store";
+import type { NamedPreset, Saved, SavedMic, SavedOutput, SettingsStore, UndoStep } from "./store";
 import { levelMatch, skippedText } from "./eqmath";
 import { BatteryChip, BlindTest, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PresetPicker, Settings, Setup, StatusBlock, channelColor } from "./views";
 
@@ -36,7 +36,7 @@ const TITLES: Partial<Record<View, string>> = { mixer: "Mixer", devices: "Device
 /** Pages reached from Settings keep it lit in the sidebar. */
 const UNDER_SETTINGS = new Set<View>(["log"]);
 
-export default function App(p: {
+interface AppProps {
   engine: EngineApi;
   win: WindowApi;
   log: LogApi;
@@ -54,10 +54,20 @@ export default function App(p: {
   settings: SettingsStore;
   /** A development build sits next to the installed app, so it must not start playing by itself. */
   autoStart: boolean;
-}) {
+}
+
+/** An import replaces everything saved, so the app starts over from it, on the page the user was on. */
+export default function App(p: AppProps) {
+  const [last, setLast] = useState<{ run: number; file?: string }>({ run: 0 });
+  return <Main key={last.run} {...p} imported={last.file} onImported={(file) => setLast({ run: last.run + 1, file })} />;
+}
+
+function Main(p: AppProps & { /** The file these settings were just imported from. */ imported?: string; onImported(file: string): void }) {
   const { engine, settings } = p;
   const [saved] = useState(() => settings.load());
-  const [view, setView] = useState<View>(saved.outputs.length ? "mixer" : "devices");
+  const [view, setView] = useState<View>(p.imported ? "settings" : saved.outputs.length ? "mixer" : "devices");
+  const [imported, setImported] = useState(p.imported);
+  useEffect(() => void (view !== "settings" && setImported(undefined)), [view]);
   const [devices, setDevices] = useState<Device[]>([]);
   const [source, setSource] = useState<string | null>(saved.source);
   const [outputs, setOutputs] = useState<SavedOutput[]>(saved.outputs);
@@ -142,14 +152,15 @@ export default function App(p: {
     engine.listOutputs().then((found) => {
       setDevices(found);
       // Nothing to play into yet: this PC hasn't been set up (unless the user picked their own virtual cable).
-      if (!findVirtualDevice(found) && !saved.source) setView("setup");
+      if (!findVirtualDevice(found) && !saved.source && !p.imported) setView("setup");
     });
     const poll = setInterval(() => engine.snapshot().then((s) => setStatus(unchanged(s.status))), 1000);
     return () => clearInterval(poll);
   }, [engine]);
 
+  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agent: agentOn, agentToken, mic, unreadable };
   useEffect(
-    () => settings.save({ source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agent: agentOn, agentToken, mic, unreadable }),
+    () => void settings.save(now),
     [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agentOn, agentToken, mic, unreadable],
   );
 
@@ -1046,6 +1057,15 @@ export default function App(p: {
             onAgent={(on) => {
               if (on && !agentToken) setAgentToken(crypto.randomUUID().replace(/-/g, ""));
               setAgentOn(on);
+            }}
+            settings={now}
+            imported={imported}
+            onImport={async (next, file) => {
+              // An app the file puts on no channel is let go first: a pin still there would be taken over as if the user had made it.
+              const open = await p.apps.list().catch(() => []);
+              await Promise.allSettled(open.filter((a) => assignments[a.name] && !next.assignments[a.name]).map((a) => p.apps.assign(a.pid, null)));
+              if (!settings.save(onThisPc(next, now))) throw new Error("the old ones can't be read, and there is no room to keep a copy of them");
+              p.onImported(file);
             }}
             onQuit={p.win.quit}
             onSetup={() => setView("setup")}
