@@ -482,3 +482,15 @@ A device row in Devices grew by a line for each preset it loads, and long Window
 Checked: `npm run check` (names, how many labels fit), and on the mock backend the `device-rows` journey at 1040x700 and 860x600 and all journeys. The README screenshots of Devices and Mic are re-shot. **Not checked:** the installed app with real devices.
 
 The owner also had "Stop" and "Refresh devices" removed from under the list; "Start" is still there while audio is stopped. Quit is now the only way to stop the processing. Until now the lists were read again only while something was wrong, so a newly plugged device needed Refresh. With Devices or Mic open, both lists are now read when the page opens and every 5 s, not while the window is in the tray (the `device-plugged` journey). **Not measured:** what that costs with the page open.
+
+## Quick controls: a header, "Mic live" and two icons a row (2026-12-25, issue #45)
+
+The flyout and the widget have a header with the app icon, the name and a gear that opens the app; the Open button is gone. The mic switch runs across the panel and says "Mic live" (green dot) or "Mic off" (red dot, text and border, struck-through icon) instead of an amber icon. When the mic is switched on but not live it says "Mic failed" or "Mic starting", because "live" would be wrong then.
+
+A row shows two devices at most, then "+N". The one in use takes the second place when it isn't the first. "+N" opens a list of all of them by name inside the panel, one list at a time; Escape or a pick closes it. The labels are above the icons, so the header is the widest part and the panel is 141 x 198 px with one device or with eight (427 px tall with a list of eight open). Long names are cut in the list and whole in the tooltip.
+
+The widget's list opens upwards when there is no room below, and closing it puts the widget back where it was. Those moves are not saved as its place.
+
+Checked on the mock backend: the `flyout`, `flyout-1`, `flyout-2`, `flyout-3`, `flyout-8`, `flyout-faults` and `widget` journeys. Checked in a development build on Windows 11, one 3440x1440 monitor at 100 %, audio stopped, eight made-up outputs: a widget 32 px above the taskbar stays whole on the work area with the list open, returns to the same pixel twice, and its saved place does not change; each of those moves came back from Windows with exactly the position we had set, which is how they are told from a drag.
+
+**Not checked:** the flyout's list in the real window over the tray icon, dragging the widget with a list open, scaling other than 100 %, several monitors, and the installed app.

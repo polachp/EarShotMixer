@@ -54,14 +54,15 @@ export function fitLabels(widths: number[], room: number): number {
 export const iconPath = (icon: DeviceIcon) => DEVICE_ICONS.find((i) => i.key === icon)!.d;
 
 /**
- * What the sidebar's row shows, in the saved order (not pinned-first, or the buttons would jump after
- * each click). Up to four fit; from five on, the first three and a "+N", with the one in use in place
- * of the third when it isn't among them, so it is always on show.
+ * What a row of icons shows, in the saved order (not pinned-first, or the buttons would jump after
+ * each click). Up to `fit` are all there; from there on, the first `keep` and a "+N", with the one in use in
+ * place of the last when it isn't among them, so it is always on show. The sidebar has room for four, or
+ * three and the "+N"; the quick controls show two.
  */
-export function railItems<T extends { id: string }>(items: T[], active: string | null | undefined): { shown: T[]; more: number } {
-  if (items.length <= 4) return { shown: items, more: 0 };
-  const shown = items.slice(0, 3);
+export function railItems<T extends { id: string }>(items: T[], active: string | null | undefined, fit = 4, keep = 3): { shown: T[]; more: number } {
+  if (items.length <= fit) return { shown: items, more: 0 };
+  const shown = items.slice(0, keep);
   const current = items.find((i) => i.id === active);
-  if (current && !shown.includes(current)) shown[2] = current;
-  return { shown, more: items.length - 3 };
+  if (current && !shown.includes(current)) shown[keep - 1] = current;
+  return { shown, more: items.length - keep };
 }

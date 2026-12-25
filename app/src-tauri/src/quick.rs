@@ -9,7 +9,7 @@ use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition,
 pub const FLYOUT: &str = "flyout";
 pub const WIDGET: &str = "widget";
 /// Logical size until the page has measured itself (`fit_quick`).
-const SIZE: (f64, f64) = (156.0, 149.0);
+const SIZE: (f64, f64) = (141.0, 198.0);
 const MARGIN: f64 = 12.0;
 
 /// Where the widget was left on one monitor: from the monitor's corner, in pixels at 100 % scaling.
@@ -57,6 +57,14 @@ fn border(inner: tauri::Result<PhysicalPosition<i32>>, outer: tauri::Result<Phys
     }
 }
 
+/// Where the user has the widget: its visible corner, physical pixels. A list of devices opened near the bottom of the
+/// screen pushes the widget up, and closed it goes back here.
+static HOME: Mutex<Option<(f64, f64)>> = Mutex::new(None);
+
+/// The last place `move_to` gave the widget. Its `Moved` event comes back while the pointer is on the widget too (a
+/// click opened the list), and must not count as a drag.
+static PUT: Mutex<Option<PhysicalPosition<i32>>> = Mutex::new(None);
+
 /// Puts the visible part of the window at `at`, or as near to it as the monitor's work area allows. Says where.
 /// Physical pixels, but for the margin.
 fn move_to(window: &WebviewWindow, monitor: &Monitor, at: (f64, f64), margin: f64) -> Option<(f64, f64)> {
@@ -67,6 +75,9 @@ fn move_to(window: &WebviewWindow, monitor: &Monitor, at: (f64, f64), margin: f6
     let (left, top) = border(window.inner_position(), window.outer_position());
     let to = PhysicalPosition::new((x - left).round() as i32, (y - top).round() as i32);
     if window.outer_position().ok()? != to {
+        if window.label() == WIDGET {
+            *PUT.lock().unwrap() = Some(to);
+        }
         let _ = window.set_position(to);
     }
     Some((x, y))
@@ -129,14 +140,21 @@ pub fn tray_clicked(app: &AppHandle) {
     });
 }
 
-/// The page says how large it is: a fault, a second row of devices or one more of them takes more room.
+/// The page says how large it is: more devices take more width, and an open list more height.
 #[tauri::command]
 pub fn fit_quick(window: WebviewWindow, width: f64, height: f64) {
     let _ = window.set_size(LogicalSize::new(width, height));
     if window.label() == FLYOUT {
         over_tray(&window);
-    } else {
-        keep_on_screen(window.app_handle());
+        return;
+    }
+    let home = *HOME.lock().unwrap();
+    let monitor = window.current_monitor().ok().flatten();
+    // Not when Windows has moved the widget to another monitor since.
+    let on = home.and_then(|(x, y)| window.monitor_from_point(x, y).ok().flatten());
+    match (home, monitor, on) {
+        (Some(home), Some(monitor), Some(on)) if on.name() == monitor.name() => _ = move_to(&window, &monitor, home, 0.0),
+        _ => keep_on_screen(window.app_handle()),
     }
 }
 
@@ -162,12 +180,15 @@ pub fn set_widget(app: AppHandle, on: bool, places: Vec<Place>) -> Result<(), St
     })?;
     let monitors = app.available_monitors().unwrap_or_default();
     let left = places.iter().rev().find_map(|p| monitors.iter().find(|m| m.name() == Some(&p.monitor)).map(|m| (m, p)));
-    if let Some((monitor, place)) = left {
+    let at = if let Some((monitor, place)) = left {
         let (corner, scale) = (monitor.position(), monitor.scale_factor());
-        move_to(&window, monitor, (corner.x as f64 + place.x * scale, corner.y as f64 + place.y * scale), 0.0);
+        move_to(&window, monitor, (corner.x as f64 + place.x * scale, corner.y as f64 + place.y * scale), 0.0)
     } else if let Ok(Some(monitor)) = app.primary_monitor() {
-        move_to(&window, &monitor, (f64::MAX, f64::MIN), MARGIN * 2.0);
-    }
+        move_to(&window, &monitor, (f64::MAX, f64::MIN), MARGIN * 2.0)
+    } else {
+        None
+    };
+    *HOME.lock().unwrap() = at;
     window.show().map_err(|e| e.to_string())
 }
 
@@ -176,6 +197,9 @@ pub fn set_widget(app: AppHandle, on: bool, places: Vec<Place>) -> Result<(), St
 /// where the user wants it, and `keep_on_screen` sees to the rest.
 pub fn widget_moved(app: &AppHandle, to: PhysicalPosition<i32>) {
     let Some(window) = app.get_webview_window(WIDGET) else { return };
+    if *PUT.lock().unwrap() == Some(to) {
+        return;
+    }
     let (Ok(cursor), Ok(size)) = (window.cursor_position(), window.inner_size()) else { return };
     let (left, top) = border(window.inner_position(), window.outer_position());
     let (x, y) = (to.x as f64 + left, to.y as f64 + top);
@@ -184,6 +208,7 @@ pub fn widget_moved(app: &AppHandle, to: PhysicalPosition<i32>) {
     }
     let Ok(Some(monitor)) = window.monitor_from_point(cursor.x, cursor.y) else { return };
     let Some((x, y)) = move_to(&window, &monitor, (x, y), 0.0) else { return };
+    *HOME.lock().unwrap() = Some((x, y));
     let Some(name) = monitor.name() else { return };
     let (corner, scale) = (monitor.position(), monitor.scale_factor());
     let _ = app.emit("widget-moved", Place { monitor: name.clone(), x: (x - corner.x as f64) / scale, y: (y - corner.y as f64) / scale });

@@ -15,6 +15,12 @@ const micOn = [...playing, "click button.nav::Mic", "click button.link::Add", "c
 const twoMics = [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic"];
 const headsetFirst = [...twoMics, "click button.nav::Devices", "click button.link::Add", "click button[aria-label=\"Move Arctis Nova Pro Wireless up\"]", "click button[aria-label=\"Move Arctis Nova Pro Wireless up\"]", "see button.status::Arctis Nova Pro Wireless"];
 
+// The quick controls with that many outputs and mics set up, the first of each in use (?eight: eight of each are there).
+const quickWith = (n) => ["go /?eight", ...Array(n).fill("click button.link::Add"), "click button.button-primary::Start", "see button.status::Playing on", "click button.nav::Mic", ...Array(n).fill("click button.link::Add"), "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic", "go /?flyout&eight", "see .quick-mic::Mic live"];
+// The buttons of each row, the window's size against the panel's, and nothing wider than the panel.
+const quickRows = (rows) => ["call document.body.dataset.rows = [...document.querySelectorAll('.quick-tiles')].map((r) => [...r.children].map((b) => b.textContent.trim() || 'icon').join()).join('|')", `see body[data-rows="${rows}"]`,
+  "call document.body.dataset.fits = (() => { const q = document.querySelector('.quick'), r = q.getBoundingClientRect(); return document.body.dataset.fit === `${Math.ceil(r.width)}x${Math.ceil(r.height)}` && r.width < 160 && r.height < 205 && q.scrollWidth <= q.clientWidth; })()", "see body[data-fits=true]"];
+
 // Settings from before issue #18: PSense Game on the channel and in the first output's rule.
 const psenseSeed = `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.channels = { ...s.channels, main: { volume: 1, muted: false, presetName: "PSense Game", preset: { preampDb: -4.5, bands: [{ kind: "peak", fc: 62, gainDb: 4.5, q: 1.41 }] } } }; s.outputs[0].presets = { main: "PSense Game" }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
 
@@ -326,18 +332,31 @@ export const journeys = {
   // Issue #35: the tray flyout (`/?flyout`), with the real App answering from a frame out of sight. Icons only: names, state
   // and faults are in the tooltips, the one in use is pressed. A click switches the device, Escape closes it, and the app opens from it.
   flyout: [...twoMics, "go /?flyout", "see [aria-label=Output] [aria-pressed=true][title=\"Odyssey G65B (NVIDIA High Definition Audio). Active\"]", "see [aria-label=Mic] [aria-pressed=true][title=\"Microphone (7- Arctis Nova Pro Wireless). Active\"]", "gone button.nav", "shot flyout",
-    "call document.body.dataset.text = document.querySelector('.quick').innerText.split(/\\s+/).join()", "see body[data-text=\"Output,Mic,Open\"]",
+    "call document.body.dataset.text = document.querySelector('.quick').innerText.split(/\\s+/).join()", "see body[data-text=\"EarShotMixer,Output,Mic,Mic,live\"]",
     "call document.body.dataset.mark = getComputedStyle(document.querySelector('.quick [aria-pressed=true]'), '::after').content.includes('\u2713')", "see body[data-mark=true]",
     "click [aria-label=Output] button[title*=\"Realtek\"]", "see [aria-label=Output] [aria-pressed=true][title=\"Speakers (Realtek(R) Audio). Active\"]", "shot flyout-picked",
     "click [aria-label=Mic] button[title*=\"Realtek\"]", "see [aria-label=Mic] [aria-pressed=true][title*=\"Realtek\"]",
-    "call document.body.dataset.fits = (() => { const q = document.querySelector('.quick'); return document.body.dataset.fit === `${q.offsetWidth}x${q.offsetHeight}` && q.offsetWidth <= 160 && q.offsetHeight <= 150; })()", "see body[data-fits=true]",
-    "key Escape", "see body[data-quick=closed]", "click .quick button[aria-label=\"Open EarShotMixer\"][title=\"Open EarShotMixer\"]", "see body[data-quick=app]",
+    ...quickRows("icon,icon|icon,icon"),
+    "key Escape", "see body[data-quick=closed]", "see .quick-head img", "click .quick-head button[aria-label=\"Open EarShotMixer\"][title=\"Open EarShotMixer\"]", "see body[data-quick=app]",
     // The mic switch is the Mic page's: off is a struck-through icon, no mic is marked, and the app shows it.
-    "see .quick [role=switch][aria-label=\"Mic on\"][aria-checked=true][title^=\"Mic is on\"]", "call document.body.dataset.icon = document.querySelector('.quick-mic path').getAttribute('d')", "click .quick-mic", "see .quick-mic[aria-checked=false][title^=\"Mic is off\"]", "gone [aria-label=Mic] [aria-pressed=true]", "see [aria-label=Mic] button[title$=\"Off\"]",
+    "see .quick [role=switch][aria-checked=true][title$=\"turn the mic off\"]::Mic live", "call document.body.dataset.icon = document.querySelector('.quick-mic path').getAttribute('d')", "click .quick-mic", "see .quick-mic[aria-checked=false][title$=\"turn the mic on\"]::Mic off", "gone [aria-label=Mic] [aria-pressed=true]", "see [aria-label=Mic] button[title$=\"Off\"]",
     "call document.body.dataset.struck = String(document.querySelector('.quick-mic path').getAttribute('d') !== document.body.dataset.icon)", "see body[data-struck=true]", "shot flyout-mic-off", "go /", "see button.nav::off", "go /?flyout", "click .quick-mic", "see [aria-label=Mic] [aria-pressed=true]"],
-  // Its faults: a headset that is switched off is greyed and named while the next device plays; a mic that won't open; no mic at all; six outputs in two rows.
+  // Issue #45: at most two icons a row, then "+N"; the one in use is always one of them.
+  "flyout-1": [...quickWith(1), ...quickRows("icon|icon"), "shot flyout-1"],
+  "flyout-2": [...quickWith(2), ...quickRows("icon,icon|icon,icon"), "shot flyout-2"],
+  "flyout-3": [...quickWith(3), ...quickRows("icon,icon,+1|icon,icon,+1"), "shot flyout-3",
+    "click [aria-label=Mic] button::+1", "click .quick-list button::Brio 505", "gone .quick-list", "see [aria-label=Mic] .quick-tile:nth-child(2)[aria-pressed=true][aria-label=\"Brio 505. Active\"][title=\"Microphone (Brio 505). Active\"]", "see [aria-label=Mic] button[aria-expanded=false]:focus", ...quickRows("icon,icon,+1|icon,icon,+1")],
+  // The list: all eight by name, the panel as wide as before and as tall as the list makes it, one list at a time. Escape closes
+  // the list, then the flyout. Without the other devices (no ?eight) they are greyed and keep their place, and the mic is told apart.
+  "flyout-8": [...quickWith(8), ...quickRows("icon,icon,+6|icon,icon,+6"), "shot flyout-8", "call document.body.dataset.before = document.body.dataset.fit",
+    "click [aria-label=Output] button[aria-label=\"+6, all outputs\"]", "see .quick-list[aria-label=\"All outputs\"] button:nth-child(8)[title=\"Speakers (JBL Flip 6)\"]::Flip 6", "see .quick-list button[aria-pressed=true]::\u2713", "shot flyout-8-list",
+    "call document.body.dataset.grown = (() => { const [w, h] = document.body.dataset.fit.split('x'), [w0, h0] = document.body.dataset.before.split('x'); return w === w0 && Number(h) > Number(h0) + 200 && document.querySelector('.quick-list').scrollHeight <= document.querySelector('.quick-list').clientHeight; })()", "see body[data-grown=true]",
+    "click [aria-label=Mic] button::+6", "see .quick-list[aria-label=\"All microphones\"]", "gone .quick-list[aria-label=\"All outputs\"]", "key Escape", "gone .quick-list", "gone body[data-quick=closed]", "see [aria-label=Mic] button[aria-expanded=false]:focus",
+    "click [aria-label=Output] button::+6", "click .quick-list button::WH-1000XM5", "gone .quick-list", "see [aria-label=Output] .quick-tile:nth-child(2)[aria-pressed=true][aria-label=\"WH-1000XM5. Active\"][title=\"Headphones (WH-1000XM5). Active\"]", ...quickRows("icon,icon,+6|icon,icon,+6"), "shot flyout-8-picked", "key Escape", "see body[data-quick=closed]",
+    "go /?flyout", "click [aria-label=Output] button::+6", "see .quick-list button:nth-child(7):disabled::Offline", "see .quick-list button:nth-child(1):not(:disabled)", "shot flyout-8-offline"],
+  // Its faults: a headset that is switched off is greyed and named while the next device plays; a mic that won't open; no mic at all.
   "flyout-faults": [...headsetFirst, "go /?flyout&away", "see .quick button[title=\"Headphones (Arctis Nova Pro Wireless) (offline)\"]:disabled", "see [aria-label=Output] [aria-pressed=true][title$=\"Active. Arctis Nova Pro Wireless is offline\"]", "see [aria-label=Mic] [aria-pressed=true][title$=\"is offline\"]", "shot flyout-offline",
-    "go /?flyout&micfail", "see [aria-label=Mic] .is-fault[title*=\"Mic failed. the microphone isn't plugged in\"]", "gone [aria-label=Mic] [aria-pressed=true]", "see [aria-label=Output] [aria-pressed=true]", "shot flyout-mic-failed",
+    "go /?flyout&micfail", "see [aria-label=Mic] .is-fault[title*=\"Mic failed. the microphone isn't plugged in\"]", "gone [aria-label=Mic] [aria-pressed=true]", "see .quick-mic[aria-checked=true]::Mic failed", "see [aria-label=Output] [aria-pressed=true]", "shot flyout-mic-failed",
     "go /?flyout&nocable", "see [aria-label=Mic] small::Not set up", "see .quick-mic:disabled", "see [aria-label=Output] [aria-pressed=true]", "shot flyout-nocable"],
   // The same thing on the desktop: off by default, switched on in Settings, and it can be dragged by everything but its buttons.
   // Where it is dragged to is kept per monitor, the latest last, and handed back at the next start.
