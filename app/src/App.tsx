@@ -269,6 +269,14 @@ export default function App(p: {
     const look = setInterval(relist, lookEvery);
     return () => clearInterval(look);
   }, [lookEvery, relist]);
+  // The two pages that list the devices follow what is plugged in and out while they are open; in the tray nobody looks at them.
+  const listing = view === "devices" || view === "mic";
+  useEffect(() => {
+    if (!listing) return;
+    relist();
+    const look = setInterval(() => document.hidden || relist(), 5000);
+    return () => clearInterval(look);
+  }, [listing, relist]);
   const idle = planned.filter((o) => o.id !== activeNow).map((o) => o.correction?.preset);
   const shape = running && plannedChannels.length && planned.length ? `${JSON.stringify(plannedChannels)}|${planned.map((o) => o.id).join("|")}|${JSON.stringify(idle)}` : null;
   useEffect(() => {
@@ -364,7 +372,8 @@ export default function App(p: {
   const micSpectrum = useCallback(() => (micLive ? p.mic.spectrum(96) : Promise.resolve(null)), [p.mic, micLive]);
   const setMicAnalysing = useCallback((on: boolean) => void p.mic.setAnalysing(on).catch(() => {}), [p.mic]);
 
-  const nameOf = (id: string) => shortName(devices.find((d) => d.id === id)?.name ?? outputs.find((o) => o.id === id)?.name ?? "Unknown device");
+  const fullNameOf = (id: string) => devices.find((d) => d.id === id)?.name ?? outputs.find((o) => o.id === id)?.name ?? "Unknown device";
+  const nameOf = (id: string) => shortName(fullNameOf(id), devices);
   // The output whose correction is shown and changed: the one that is playing, or the preferred one while stopped.
   const activeId = status.state === "running" ? status.output : undefined;
   const editing = outputs.find((o) => o.id === activeId) ?? outputs[0];
@@ -483,10 +492,10 @@ export default function App(p: {
     return () => void stop.then((unsubscribe) => unsubscribe());
   }, [p.hotkeys]);
 
-  const outputRail = outputs.map((o) => ({ id: o.id, name: nameOf(o.id), icon: iconOf({ name: devices.find((d) => d.id === o.id)?.name ?? o.name, icon: o.icon }, "output"), online: deviceOnline(o, devices, headsetAway) }));
+  const outputRail = outputs.map((o) => ({ id: o.id, name: nameOf(o.id), fullName: fullNameOf(o.id), icon: iconOf({ name: fullNameOf(o.id), icon: o.icon }, "output"), online: deviceOnline(o, devices, headsetAway) }));
   const micRail = mic.list.map((m) => {
     const name = mics.find((d) => d.id === m.id)?.name ?? m.name;
-    return { id: m.id, name: shortName(name), icon: iconOf({ name, icon: m.icon }, "mic"), online: deviceOnline(m, mics.filter((d) => !isCable(d)), headsetAway) };
+    return { id: m.id, name: shortName(name, mics), fullName: name, icon: iconOf({ name, icon: m.icon }, "mic"), online: deviceOnline(m, mics.filter((d) => !isCable(d)), headsetAway) };
   });
 
   // The quick controls, over the tray icon and on the desktop, show the same state as the pages and act through the same setters.
@@ -526,7 +535,7 @@ export default function App(p: {
       running: activeId !== undefined,
       bypass,
       channels: channels.map((c) => ({ key: c.key, label: c.label, sampleRate: c.device.sampleRate, ...(mixer[c.key] ?? DEFAULT_CHANNEL) })),
-      output: editing ? { name: nameOf(editing.id), correction: editing.correction ?? null, spatial: devices.find((d) => d.id === editing.id)?.spatial ?? null, presets: editing.presets ?? {}, earTest: editing.earTest ?? null } : null,
+      output: editing ? { name: fullNameOf(editing.id), correction: editing.correction ?? null, spatial: devices.find((d) => d.id === editing.id)?.spatial ?? null, presets: editing.presets ?? {}, earTest: editing.earTest ?? null } : null,
       device: findVirtualDevice(devices) ? { name: findVirtualDevice(devices)!.name, spatial: findVirtualDevice(devices)!.spatial ?? null } : null,
       headset:
         features && headset?.online
@@ -607,7 +616,7 @@ export default function App(p: {
 
   const statusHead = status.state === "running" ? (eqOff ? "Playing, EQ off" : "Playing on") : status.state === "reconnecting" ? "Reconnecting" : "Playback stopped";
   const statusLine = status.state === "running" ? nameOf(status.output) : status.state === "reconnecting" ? status.error : !virtual ? "Finish setup" : outputs.length ? "Press Start in Devices" : "Pick your outputs to start";
-  const battery = status.state === "running" && headset?.online && headset.battery !== null && headset.model && nameOf(status.output).includes(headset.model.replace(/ Wireless$/, "")) ? `Battery ${Math.round(headset.battery * 100)} %` : null;
+  const battery = status.state === "running" && headset?.online && headset.battery !== null && headset.model && fullNameOf(status.output).includes(headset.model.replace(/ Wireless$/, "")) ? `Battery ${Math.round(headset.battery * 100)} %` : null;
   const micState = !mic.on ? "off" : micStatus.error ? "error" : "on";
   const openChannel = (key: string) => {
     setEditingKey(key);
@@ -730,7 +739,7 @@ export default function App(p: {
               onClick: () => openChannel(c.key),
             }),
           )}
-          {navButton("mic", "Mic", { detail: !cable ? undefined : micState !== "on" ? micState : micStatus.running ? shortName(micName ?? "on") : "starting", color: channelColor("mic") })}
+          {navButton("mic", "Mic", { detail: !cable ? undefined : micState !== "on" ? micState : micStatus.running ? shortName(micName ?? "on", mics) : "starting", color: channelColor("mic") })}
           <span className="nav-rule" aria-hidden="true" />
           {navButton("devices", "Devices", { icon: "devices", current: view === "devices" || view === "ear" })}
           {features && navButton("plugins", "Plugins", { icon: "plugins" })}
@@ -740,7 +749,7 @@ export default function App(p: {
         </nav>
         {/* A click on an icon pins that device, as "Play here", "Use this" and the tray do; with one there is no order to overrule. */}
         <StatusBlock
-          title={statusLine}
+          title={status.state === "running" ? fullNameOf(status.output) : statusLine}
           onOpen={() => setView(virtual ? "devices" : "setup")}
           devices={virtual ? outputRail : null}
           active={listening}
@@ -752,7 +761,7 @@ export default function App(p: {
             <span className={`status-dot is-${status.state === "running" && eqOff ? "bypassed" : status.state}`} />
             {statusHead}
           </span>
-          <b>{statusLine}</b>
+          <b className={status.state === "running" ? "status-device" : undefined}>{statusLine}</b>
           {battery && (
             <small title={battery}>
               <span className="status-battery-word">Battery </span>
@@ -776,7 +785,7 @@ export default function App(p: {
               <span className={`status-dot is-${micLive && !micStatus.error ? "running" : "reconnecting"}`} />
               {micStatus.error ? "Mic failed" : micLive ? "Mic live" : "Mic starting"}
             </span>
-            {micStatus.error ? <small>{micStatus.error}</small> : <b>{shortName(micName ?? "")}</b>}
+            {micStatus.error ? <small>{micStatus.error}</small> : <b className="status-device">{shortName(micName ?? "", mics)}</b>}
           </StatusBlock>
         )}
       </aside>
@@ -913,8 +922,8 @@ export default function App(p: {
           <Mixer
             apps={p.apps}
             levels={engine.levels}
-            output={editing && { name: nameOf(activeId ?? editing.id), correction: editing.correction ?? null, playing: activeId !== undefined }}
-            headset={headset?.online && headset.model && nameOf(activeId ?? editing?.id ?? "").includes(headset.model.replace(/ Wireless$/, "")) ? headset : undefined}
+            output={editing && { name: nameOf(activeId ?? editing.id), fullName: fullNameOf(activeId ?? editing.id), correction: editing.correction ?? null, playing: activeId !== undefined }}
+            headset={headset?.online && headset.model && fullNameOf(activeId ?? editing?.id ?? "").includes(headset.model.replace(/ Wireless$/, "")) ? headset : undefined}
             channels={channels.map((c) => ({ key: c.key, label: c.label, deviceId: c.device.id, device: c.device.name.replace(/ \(.*\)$/, ""), ...(mixer[c.key] ?? DEFAULT_CHANNEL) }))} // the name to look for in an app's device list
             balance={balance}
             bypass={bypass}
@@ -1037,7 +1046,6 @@ export default function App(p: {
               setRunning(next);
               if (next) setView("mixer"); // just started: see it play
             }}
-            onRefresh={() => engine.listOutputs().then(setDevices)}
             onSetup={() => setView("setup")}
             setup={p.setup}
             autoEq={p.autoEq}

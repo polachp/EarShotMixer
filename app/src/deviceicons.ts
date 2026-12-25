@@ -41,6 +41,15 @@ const isIcon = (v: unknown): v is DeviceIcon => DEVICE_ICONS.some((i) => i.key =
 /** The icon picked, or the guess when none was (or the saved one is unknown). The guess is never saved. */
 export const iconOf = (device: { name: string; icon?: unknown }, kind: DeviceKind): DeviceIcon => (isIcon(device.icon) ? device.icon : guessIcon(device.name, kind));
 
+/** How many labels of these widths fit on one line of `room` px, 12 px apart, with 28 px kept for a "+N" when not all do. At least one. */
+export function fitLabels(widths: number[], room: number): number {
+  const upTo = (n: number) => widths.slice(0, n).reduce((sum, w) => sum + w, 0) + 12 * (n - 1);
+  if (upTo(widths.length) <= room) return widths.length;
+  let fit = widths.length - 1;
+  while (fit > 1 && upTo(fit) + 28 > room) fit--;
+  return Math.max(1, fit);
+}
+
 /** The path of an icon. */
 export const iconPath = (icon: DeviceIcon) => DEVICE_ICONS.find((i) => i.key === icon)!.d;
 

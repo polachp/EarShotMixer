@@ -275,6 +275,12 @@ a,
   font-weight: 500;
 }
 
+.status .status-device {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .status small {
   font-size: 11px;
   color: var(--dim);
@@ -1854,6 +1860,76 @@ li.row > .row-title:has(> small) {
   cursor: grab;
 }
 
+/* A device in Devices and Mic: the same height with a second line as without. */
+.row-device {
+  height: 56px;
+  padding-block: 0;
+}
+
+.device-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.device-text > .row-title {
+  display: block;
+}
+
+.device-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+/* All the room left on the line, so its labels can be fitted to it; the button in it is only as wide as they are. */
+.preset-labels {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.preset-labels > button {
+  display: flex;
+  gap: 12px;
+  padding: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--dim);
+}
+
+.preset-labels > button:hover,
+.preset-labels > button[aria-expanded="true"] {
+  color: var(--ink);
+}
+
+.preset-label {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 130px;
+}
+
+.preset-label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-label.is-cut {
+  position: absolute;
+  visibility: hidden;
+}
+
+.preset-labels .swatch {
+  width: 8px;
+  height: 8px;
+}
+
 .row-draggable.is-dragging {
   opacity: 0.35;
 }
@@ -1891,11 +1967,10 @@ li.row > .row-title:has(> small) {
   color: var(--green);
 }
 
-.row.is-active > .link {
-  color: var(--dim);
-}
-
-.row.is-unused > :not(.grip, .icon-button, .link) {
+/* Not the whole .device-text: the list of presets hangs in it and must stay solid. */
+.row.is-unused > :not(.grip, .icon-button, .link, .device-text),
+.row.is-unused .device-text > .row-title,
+.row.is-unused .preset-labels > button {
   opacity: 0.4;
 }
 
@@ -2902,7 +2977,8 @@ li.row > .row-title:has(> small) {
 }
 
 .rail-list,
-.icon-grid {
+.icon-grid,
+.preset-loads {
   position: absolute;
   z-index: 20;
   border: 1px solid var(--line-2);
@@ -2980,6 +3056,28 @@ li.row > .row-title:has(> small) {
   grid-template-columns: repeat(6, 36px);
   gap: 6px;
   padding: 8px;
+}
+
+.preset-loads {
+  top: calc(100% + 6px);
+  left: 0;
+  width: 300px;
+  padding: 12px 14px;
+  font-size: 13px;
+  cursor: default;
+}
+
+.preset-loads ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preset-loads li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
 }
 
 /* "Advanced" in Loudness equalization: Sensitivity, Ratio, Reaction and Recovery, closed until opened. Four side by side, 2 x 2 in a narrow window. */

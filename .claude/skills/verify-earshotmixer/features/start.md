@@ -9,6 +9,8 @@ Pick what you listen on and start audio.
 - `start-restore` comes back playing after a reload.
 - `rail-output` switches the output from its icon in the sidebar; the page stays and the icons keep their order.
 - `rail-more` adds six outputs (`?many`), opens "+3", picks one there, then shows the three that only `?many` lists as offline.
+- `device-rows` (issue #39) measures that every device row is 56 px, with presets, with "+N" and without; opens the presets, removes them, follows the keyboard focus, and checks short names against their tooltips.
+- `device-plugged` plugs a headset in and out with Devices and Mic open: it shows up under Add, and its dot turns red, within 5 s.
 - `device-icon` picks another icon in Devices; the sidebar shows it, also after a reload.
 
 ## How to get to it (user POV)

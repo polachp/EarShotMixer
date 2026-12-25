@@ -13,14 +13,19 @@ const micOn = [...playing, "click button.nav::Mic", "click button.link::Add", "c
 
 // Two mics, the first one live; and the Arctis first in both lists.
 const twoMics = [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic"];
-const headsetFirst = [...twoMics, "click button.nav::Devices", "click button.link::Add", "click button[aria-label=\"Move Headphones (Arctis Nova Pro Wireless) up\"]", "click button[aria-label=\"Move Headphones (Arctis Nova Pro Wireless) up\"]", "see button.status::Arctis Nova Pro Wireless"];
+const headsetFirst = [...twoMics, "click button.nav::Devices", "click button.link::Add", "click button[aria-label=\"Move Arctis Nova Pro Wireless up\"]", "click button[aria-label=\"Move Arctis Nova Pro Wireless up\"]", "see button.status::Arctis Nova Pro Wireless"];
 
 // Settings from before issue #18: PSense Game on the channel and in the first output's rule.
 const psenseSeed = `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.channels = { ...s.channels, main: { volume: 1, muted: false, presetName: "PSense Game", preset: { preampDb: -4.5, bands: [{ kind: "peak", fc: 62, gainDb: 4.5, q: 1.41 }] } } }; s.outputs[0].presets = { main: "PSense Game" }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
 
+// Presets the first output loads, and the heights of the device rows (with the 1 px between them) on <body>.
+const loads = (presets) => `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.outputs[0].presets = ${JSON.stringify(presets)}; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
+const rowHeights = "call document.body.dataset.rows = [...document.querySelectorAll('.row-device')].map((r) => Math.round(r.getBoundingClientRect().height)).join()";
+
 // Three bands on the mic EQ, the last low in the far right corner of the graph.
 const micBands = `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.mic.eq = { preampDb: 0, bands: [{ kind: "peak", fc: 120, gainDb: -3, q: 1.41 }, { kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }, { kind: "highShelf", fc: 16000, gainDb: -11, q: 0.71 }] }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
-const micEq = [...micOn, `call ${micBands}`, "go /", "click button.nav::Mic", "see .handle[aria-label=\"Band 3\"]"];
+// Going live wraps the hint above the graph onto a second line: wait for it, or a click lands 19 px off.
+const micEq = [...micOn, `call ${micBands}`, "go /", "click button.nav::Mic", "see .toolbar-switch::Live in EarShotMixer Mic", "see .handle[aria-label=\"Band 3\"]"];
 // Where the page is scrolled, kept on <body> to compare after a wheel notch.
 const keepScroll = "call document.body.dataset.scroll = document.querySelector('.page').scrollTop";
 const scrolled = (how) => `call document.body.dataset.scrolled = String(document.querySelector('.page').scrollTop ${how} Number(document.body.dataset.scroll))`;
@@ -41,7 +46,7 @@ export const journeys = {
     "see .preset-trigger-name::PSense Game (edited)", "value input[aria-label=\"Band 1 gain\"] >> +4.5 dB", "click button.preset-trigger", "see button.preset-row::Late night", "gone .popover ul.preset-list:first-of-type button::PSense", "shot psense-picker",
     "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "click button.preset-trigger", "see button.preset-row::PSense Game (unsaved)", "shot psense-kept", "key Escape",
     "click button.nav::Mixer", "click .preset-trigger", "see button.preset-row::Late night", "gone .popover ul.preset-list:first-of-type button::PSense", "shot psense-mixer", "key Escape",
-    "click button.nav::Devices", "see button[aria-label^=\"Remove Odyssey\"]", "gone .row small::Loads", "shot psense-devices"],
+    "click button.nav::Devices", "see button[aria-label^=\"Remove Odyssey\"]", "gone .preset-labels", "shot psense-devices"],
   start: [...playing, "see section[aria-label=\"Output\"]", "shot start-mixer", "go /", "see button.status::Playing on"],
   preset: [...playing, "click button.nav::Everything", "click button.preset-trigger", "see [role=dialog]", "shot preset-picker",
     "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "shot preset-loaded",
@@ -58,7 +63,7 @@ export const journeys = {
   "mic-effects": [...playing, "click button.nav::Mic", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic", "gone .effect input[type=range]",
     "click section[aria-label=Pitch] input[role=switch]", "see .effect output::−50 cents", "click section[aria-label=\"Loudness equalization (compressor)\"] input[role=switch]", "see .effect output::50 %", "see .effect small::Now ",
     "shot mic-effects", "click section[aria-label=Pitch] input[type=range]", "key ArrowRight", "key ArrowRight", "key ArrowRight", "see .effect output::+", "hover section[aria-label=\"Loudness equalization (compressor)\"] .effect-advanced", "shot mic-effects-end",
-    "go /", "click button.nav::Mic", "see .effect output::+", "see .effect output::50 %", "click section[aria-label=Pitch] input[role=switch]", "gone section[aria-label=Pitch] output"],
+    "go /", "click button.nav::Mic", "see .toolbar-switch::Live in EarShotMixer Mic", "see .effect output::+", "see .effect output::50 %", "click section[aria-label=Pitch] input[role=switch]", "gone section[aria-label=Pitch] output"],
   // One per channel: set on Game, it must not show up on Chat, and it survives a preset and a restart.
   compressor: ["go /?media&chat", ...playing.slice(1), "click button.nav::Game", "gone .effect-sliders", "shot compressor-off", "click .effect input[role=switch]", "see .effect-sliders output::50 %", "see .effect small::Now ",
     "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB", "inview .effect", "shot compressor-on",
@@ -67,13 +72,13 @@ export const journeys = {
   // Pinning the second mic with switching off used to leave "Only the first one is used." on the page.
   // Issue #32: one row marked as active in each list, and it moves with the device; a connected one has no green dot.
   "device-active": [...playing, "click button.nav::Devices", "see .row.is-active:nth-child(1) .badge-active::Active", "see .row:nth-child(2):not(.is-active) .status-dot.is-online[aria-label=Online]", "shot active-devices",
-    "click .row button.link::Play here", "see .row.is-active:nth-child(2) button.link::Follow the order", "gone .row.is-active:nth-child(1)", "shot active-devices-pinned",
+    "click .row button.link::Play here", "see .row.is-active:nth-child(2)", "see .hint::You picked Realtek Audio by hand", "see button.follow-order:focus", "gone .row.is-active:nth-child(1)", "shot active-devices-pinned",
     "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "gone .badge-active", "shot active-mic-off", "click input[aria-label=\"Mic on\"]",
     "see .row.is-active:nth-child(1) .badge-active::Active", "see .row:nth-child(2):not(.is-active) .status-dot.is-online", "shot active-mic",
-    "click .row button.link::Use this", "see .row.is-active:nth-child(2) button.link::Follow the order", "gone .row.is-active:nth-child(1)", "shot active-mic-pinned"],
+    "click .row button.link::Use this", "see .row.is-active:nth-child(2)", "see .hint::You picked Realtek Audio by hand", "see button.follow-order:focus", "gone .row.is-active:nth-child(1)", "shot active-mic-pinned"],
   "mic-pinned": [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see .toolbar-switch::Live in EarShotMixer Mic",
     "click .group-below input[role=switch]",
-    "see .hint::Only Arctis Nova Pro Wireless is used", "click button.link::Use this", "see .hint::Only Realtek(R) Audio is used", "shot mic-pinned"],
+    "see .hint::Only Arctis Nova Pro Wireless is used", "click button.link::Use this", "see .hint::Only Realtek Audio is used", "shot mic-pinned"],
   // The mock never added the Chat device, so this step could not be seen without the real driver.
   chat: [...playing, "click button::Add Media channel", "see section[aria-label=\"Media channel\"]", "click button::Add Chat channel", "shot chat-waiting",
     "see section[aria-label=\"Chat channel\"]", "shot chat-added"],
@@ -98,7 +103,7 @@ export const journeys = {
     "click .row-form button::Replace", "see .popover .notice::Replaced “Mine”", "click .popover .notice button::Undo", "gone .popover .notice", "see button.preset-trigger::Footsteps",
     "click button[aria-label=\"Delete Mine\"]", "see .popover .notice::Deleted “Mine”", "gone button.preset-row::Mine", "shot preset-deleted",
     "key Enter", "see button.preset-row::Mine",
-    "click button[aria-label=\"Delete Mine\"]", "key Escape", "click button.nav::Devices", "gone .row small::Loads Mine"],
+    "click button[aria-label=\"Delete Mine\"]", "key Escape", "click button.nav::Devices", "gone .preset-labels"],
   "preset-own": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Bass boost", "click button.preset-trigger",
     "click input[aria-label=\"Preset name\"]", "type A name nobody should type but somebody will anyway, 60 lo", "click .row-form button::Save", "inview .row-form button", "inview .popover .icon-button", "shot long-name",
     "key Escape", "click button.nav::Mixer", "inview .strip-out", "shot long-mixer", "click button.nav::Everything",
@@ -167,7 +172,7 @@ export const journeys = {
   // Ten bands: the one picked on the graph before opening is the column in view after it.
   "eq-ten": [...playing, `call ${tenBands("s.channels.main = { ...s.channels.main, presetName: 'Ten', preset: P }")}`, "go /", "click button.nav::Everything", "see .handle[aria-label=\"Band 10\"]",
     "click .handle[aria-label=\"Band 10\"]", "see .eq-advanced:not([open])", "click .eq-advanced summary", columnShown, "see body[data-column=yes]", "shot eq-ten"],
-  "mic-eq-ten": [...micOn, `call ${tenBands("s.mic.eq = P")}`, "go /", "click button.nav::Mic", "see .handle[aria-label=\"Band 10\"]",
+  "mic-eq-ten": [...micOn, `call ${tenBands("s.mic.eq = P")}`, "go /", "click button.nav::Mic", "see .toolbar-switch::Live in EarShotMixer Mic", "see .handle[aria-label=\"Band 10\"]",
     "click .handle[aria-label=\"Band 10\"]", "click .eq-advanced summary", columnShown, "see body[data-column=yes]", "inview .eq-advanced", "shot mic-eq-ten"],
   // What the field shows can be typed into it; Escape means no.
   typing: [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "wait 500",
@@ -175,8 +180,8 @@ export const journeys = {
   "balance-keys": ["go /?media&chat", ...playing.slice(1), "click .crossfade input", "key ArrowRight", "key ArrowRight", "value .crossfade input >> 0.1", "key ArrowLeft", "key ArrowLeft", "value .crossfade input >> 0",
     "click li.app::Discord", "key ArrowRight", "see li.app[aria-label^=\"Discord, in Media\"]:focus", "shot app-focus", "key ArrowRight", "see li.app[aria-label^=\"Discord, in Chat\"]:focus"],
   "output-back": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "click button.preset-trigger", "click .device-rule input", "key Escape",
-    "click button.nav::Devices", "see .row small::Loads Footsteps", "click button[aria-label^=\"Remove Odyssey\"]", "gone .row small::Loads Footsteps",
-    "click .group-below button.link::Add", "see .row small::Loads Footsteps", "shot output-back"],
+    "click button.nav::Devices", "see .preset-labels::Footsteps", "click button[aria-label^=\"Remove Odyssey\"]", "gone .preset-labels",
+    "click .group-below button.link::Add", "see .preset-labels::Footsteps", "shot output-back"],
   muted: [...playing, "click button[aria-label=\"Mute Everything\"]", "see button.nav::Muted", "click button.nav::Everything", "see .eq-notice::is muted", "shot muted", "click .eq-notice button::Unmute it", "gone .eq-notice .notice"],
   // The mic is live whether or not anything plays: "Stopped" alone read as "nobody hears me".
   "mic-alone": ["go /", "click button.nav::Mic", "click button.link::Add", "see section[aria-label=\"Mic test\"] button:disabled", "click input[aria-label=\"Mic on\"]", "see button.status::Mic live", "see button.status::Playback stopped", "shot mic-alone",
@@ -202,16 +207,33 @@ export const journeys = {
     "call window.mockVoice(-12)", "click .voice-setup button::Go", "wait 6300",
     "see .voice-setup::Talk normally again", "see section[aria-label=\"Mic volume\"] output::+12.0 dB", "key Escape", "gone .voice-setup",
     "see section[aria-label=\"Mic volume\"] output::0.0 dB", "gone section[aria-label=\"Loudness equalization (compressor)\"] output", "see button::Tune to my voice"],
+  // No Stop or Refresh devices: the page finds what is plugged in and out by itself, every 5 s. The mock lists its devices by the URL.
+  "device-plugged": [...playing, "click button.nav::Devices", "gone .page button::Stop", "gone .page button::Refresh devices", "gone .group-below .row-title::G535", "shot plug-before",
+    "call history.replaceState(null, '', '/?g535')", "wait 5500", "click .group-below button.link::Add", "see .row-device .row-title::G535", "see .row-device:nth-child(3) .status-dot.is-online", "shot plug-in",
+    "call history.replaceState(null, '', '/')", "wait 5500", "see .row-device:nth-child(3) .status-dot.is-offline", "shot plug-out",
+    "click button.nav::Mic", "gone .group-below .row-title::G535", "call history.replaceState(null, '', '/?g535')", "wait 5500", "see .group-below .row-title::G535"],
+  // Issue #39: every device row is 56 px, with presets or without; names are the model alone, the Windows name in the tooltip.
+  "device-rows": ["go /?g535&media&chat", ...playing.slice(1), "click button.nav::Devices", "click .group-below button.link::Add", "click .group-below button.link::Add",
+    "see button.status[title=\"Headset Earphone (Logitech G535 Gaming Headset)\"] .status-device::G535", "see [aria-label=Outputs] button[aria-label=G535][title*=Logitech]",
+    "see .row-device:nth-child(1) .row-title[title=\"Headset Earphone (Logitech G535 Gaming Headset)\"]::G535", "gone .row-device .row-title::Logitech",
+    "see .row-device:nth-child(2) .row-title::Realtek Digital Output (Realtek Audio)", "see .row-device:nth-child(4) .row-title::Speakers (Realtek Audio)", "gone .preset-labels",
+    `call ${loads({ main: "Footsteps", media: "Flat" })}`, "go /?g535&media&chat", "click button.nav::Devices", "see .preset-labels button[aria-label=\"G535 loads Footsteps on Game, Flat on Media\"]", "gone .preset-labels button > span::+", rowHeights, "see body[data-rows=\"56,56,56,56\"]", "shot rows",
+    "click .preset-labels button", "see .preset-loads li::Game loads Footsteps", "shot rows-presets", "click .preset-loads button[aria-label=\"Remove Footsteps on Game\"]", "gone .preset-loads li::Footsteps", "see .preset-loads button:focus", "key Escape", "gone .preset-loads", "see .preset-labels button:focus",
+    "key Enter", "click .preset-loads button::Remove", "gone .preset-labels", "see .row-device:nth-child(1) button:focus",
+    `call ${loads({ main: "Footsteps for the big maps", media: "Late night with the door open", chat: "Voice clarity" })}`, "go /?g535&media&chat", "click button.nav::Devices", "see .preset-labels button > span::+", rowHeights, "see body[data-rows=\"56,56,56,56\"]", "shot rows-more",
+    "click .preset-labels button", "see .preset-loads li::Chat loads Voice clarity", "key Escape", "click .row button.link::Play here", "see .hint::You picked", "click button.follow-order", "gone .follow-order", "see .hint::In your order of preference", "see .row-device button:focus",
+    "click .group-below input[role=switch]", "see .hint::Only G535 plays", "click .preset-labels button", "shot rows-unused", "key Escape",
+    "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see button.status::Mic live", "see .status-device::G535", rowHeights, "see body[data-rows=\"56,56\"]", "click .row button.link::Use this", "see .hint::You picked Arctis Nova Pro Wireless by hand", "shot rows-mic"],
   // Issue #3: a device's icon in the sidebar switches to it in one click; the page stays and the order of the icons doesn't change.
   "rail-output": [...playing, "see h2.toolbar-title::Mixer", "see [aria-label=Outputs] button:first-child[aria-label=\"Odyssey G65B\"][aria-pressed=true]",
-    "click [aria-label=Outputs] button[aria-label=\"Realtek(R) Audio\"]", "see button.status::Realtek(R) Audio", "see [aria-label=Outputs] button[aria-label=\"Realtek(R) Audio\"][aria-pressed=true]",
+    "click [aria-label=Outputs] button[aria-label=\"Realtek Audio\"]", "see button.status::Realtek Audio", "see [aria-label=Outputs] button[aria-label=\"Realtek Audio\"][aria-pressed=true]",
     "see [aria-label=Outputs] button:first-child[aria-label=\"Odyssey G65B\"]", "see h2.toolbar-title::Mixer", "shot rail-output"],
   "rail-mic": [...playing, "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see button.status::Mic live",
-    "click button.nav::Mixer", "click [aria-label=Microphones] button[aria-label=\"Realtek(R) Audio\"]", "see .status b::Realtek(R) Audio",
+    "click button.nav::Mixer", "click [aria-label=Microphones] button[aria-label=\"Realtek Audio\"]", "see .status b::Realtek Audio",
     "see [aria-label=Microphones] button:first-child[aria-label=\"Arctis Nova Pro Wireless\"]", "see h2.toolbar-title::Mixer", "shot rail-mic"],
   "device-icon": [...playing, "click button.nav::Devices", "click button[aria-label^=\"Change the icon of Odyssey\"]", "see .icon-grid button[aria-pressed=true][aria-label=\"Monitor or TV\"]", "key Escape", "gone .icon-grid",
-    "see button[aria-label^=\"Change the icon of Odyssey\"]:focus", "click button[aria-label^=\"Change the icon of Speakers\"]", "shot device-icon-grid", "click .icon-grid button[aria-label=Laptop]", "gone .icon-grid",
-    "see [aria-label=Outputs] button[aria-label=\"Realtek(R) Audio\"][data-icon=laptop]", "go /", "see [aria-label=Outputs] button[aria-label=\"Realtek(R) Audio\"][data-icon=laptop]"],
+    "see button[aria-label^=\"Change the icon of Odyssey\"]:focus", "click button[aria-label^=\"Change the icon of Realtek\"]", "shot device-icon-grid", "click .icon-grid button[aria-label=Laptop]", "gone .icon-grid",
+    "see [aria-label=Outputs] button[aria-label=\"Realtek Audio\"][data-icon=laptop]", "go /", "see [aria-label=Outputs] button[aria-label=\"Realtek Audio\"][data-icon=laptop]"],
   // ?many: three more outputs, six in all. Without it they are offline.
   "rail-more": ["go /?many", "click button.link::Add", "click button.link::Add", "click button.link::Add", "click button.link::Add", "click button.link::Add", "click button.link::Add",
     "click button.button-primary::Start", "see button.status::Playing on", "see [aria-label=Outputs] button::+3", "click [aria-label=Outputs] button::+3", "see .rail-list button[aria-pressed=true]::Odyssey G65B", "shot rail-more",
@@ -303,18 +325,18 @@ export const journeys = {
     "see body[data-mixer=\"986,0\"]", "shot wide-mixer"],
   // Issue #35: the tray flyout (`/?flyout`), with the real App answering from a frame out of sight. Icons only: names, state
   // and faults are in the tooltips, the one in use is pressed. A click switches the device, Escape closes it, and the app opens from it.
-  flyout: [...twoMics, "go /?flyout", "see [aria-label=Output] [aria-pressed=true][title=\"Odyssey G65B. Active\"]", "see [aria-label=Mic] [aria-pressed=true][title=\"Arctis Nova Pro Wireless. Active\"]", "gone button.nav", "shot flyout",
+  flyout: [...twoMics, "go /?flyout", "see [aria-label=Output] [aria-pressed=true][title=\"Odyssey G65B (NVIDIA High Definition Audio). Active\"]", "see [aria-label=Mic] [aria-pressed=true][title=\"Microphone (7- Arctis Nova Pro Wireless). Active\"]", "gone button.nav", "shot flyout",
     "call document.body.dataset.text = document.querySelector('.quick').innerText.split(/\\s+/).join()", "see body[data-text=\"Output,Mic,Open\"]",
     "call document.body.dataset.mark = getComputedStyle(document.querySelector('.quick [aria-pressed=true]'), '::after').content.includes('\u2713')", "see body[data-mark=true]",
-    "click [aria-label=Output] button[title^=\"Realtek\"]", "see [aria-label=Output] [aria-pressed=true][title=\"Realtek(R) Audio. Active\"]", "shot flyout-picked",
-    "click [aria-label=Mic] button[title^=\"Realtek\"]", "see [aria-label=Mic] [aria-pressed=true][title^=\"Realtek\"]",
+    "click [aria-label=Output] button[title*=\"Realtek\"]", "see [aria-label=Output] [aria-pressed=true][title=\"Speakers (Realtek(R) Audio). Active\"]", "shot flyout-picked",
+    "click [aria-label=Mic] button[title*=\"Realtek\"]", "see [aria-label=Mic] [aria-pressed=true][title*=\"Realtek\"]",
     "call document.body.dataset.fits = (() => { const q = document.querySelector('.quick'); return document.body.dataset.fit === `${q.offsetWidth}x${q.offsetHeight}` && q.offsetWidth <= 160 && q.offsetHeight <= 150; })()", "see body[data-fits=true]",
     "key Escape", "see body[data-quick=closed]", "click .quick button[aria-label=\"Open EarShotMixer\"][title=\"Open EarShotMixer\"]", "see body[data-quick=app]",
     // The mic switch is the Mic page's: off is a struck-through icon, no mic is marked, and the app shows it.
     "see .quick [role=switch][aria-label=\"Mic on\"][aria-checked=true][title^=\"Mic is on\"]", "call document.body.dataset.icon = document.querySelector('.quick-mic path').getAttribute('d')", "click .quick-mic", "see .quick-mic[aria-checked=false][title^=\"Mic is off\"]", "gone [aria-label=Mic] [aria-pressed=true]", "see [aria-label=Mic] button[title$=\"Off\"]",
     "call document.body.dataset.struck = String(document.querySelector('.quick-mic path').getAttribute('d') !== document.body.dataset.icon)", "see body[data-struck=true]", "shot flyout-mic-off", "go /", "see button.nav::off", "go /?flyout", "click .quick-mic", "see [aria-label=Mic] [aria-pressed=true]"],
   // Its faults: a headset that is switched off is greyed and named while the next device plays; a mic that won't open; no mic at all; six outputs in two rows.
-  "flyout-faults": [...headsetFirst, "go /?flyout&away", "see .quick button[title=\"Arctis Nova Pro Wireless (offline)\"]:disabled", "see [aria-label=Output] [aria-pressed=true][title$=\"Active. Arctis Nova Pro Wireless is offline\"]", "see [aria-label=Mic] [aria-pressed=true][title$=\"is offline\"]", "shot flyout-offline",
+  "flyout-faults": [...headsetFirst, "go /?flyout&away", "see .quick button[title=\"Headphones (Arctis Nova Pro Wireless) (offline)\"]:disabled", "see [aria-label=Output] [aria-pressed=true][title$=\"Active. Arctis Nova Pro Wireless is offline\"]", "see [aria-label=Mic] [aria-pressed=true][title$=\"is offline\"]", "shot flyout-offline",
     "go /?flyout&micfail", "see [aria-label=Mic] .is-fault[title*=\"Mic failed. the microphone isn't plugged in\"]", "gone [aria-label=Mic] [aria-pressed=true]", "see [aria-label=Output] [aria-pressed=true]", "shot flyout-mic-failed",
     "go /?flyout&nocable", "see [aria-label=Mic] small::Not set up", "see .quick-mic:disabled", "see [aria-label=Output] [aria-pressed=true]", "shot flyout-nocable"],
   // The same thing on the desktop: off by default, switched on in Settings, and it can be dragged by everything but its buttons.
@@ -325,8 +347,8 @@ export const journeys = {
     "go /?widget", "see .quick[data-tauri-drag-region] [aria-label=Mic] [aria-pressed=true]", "call document.body.dataset.drag = [getComputedStyle(document.querySelector('.quick')), getComputedStyle(document.querySelector('.quick-tile'))].map((s) => s.getPropertyValue('app-region')).join()", "see body[data-drag=\"drag,no-drag\"]", "shot widget",
     // It looks exactly like the flyout: the same markup, apart from being draggable.
     "call document.body.dataset.same = document.querySelector('.quick').innerHTML", "call sessionStorage.quick = document.body.dataset.same", "go /?flyout", "see [aria-label=Mic] [aria-pressed=true]", "see [aria-label=Output] [aria-pressed=true]", "call document.body.dataset.same = String(sessionStorage.quick === document.querySelector('.quick').innerHTML)", "see body[data-same=true]", "go /?widget",
-    "click [aria-label=Output] button[title^=\"Realtek\"]", "see [aria-pressed=true][title=\"Realtek(R) Audio. Active\"]", "click button[aria-label=\"Open EarShotMixer\"]", "see body[data-quick=app]",
-    "go /?widget&micfail", "see .quick-tile.is-fault[title*=\"Mic failed. the microphone\"]", "shot widget-mic-failed", "go /?widget&away", "see .quick-tile[title^=\"Arctis Nova Pro Wireless (offline)\"]:disabled", "see [aria-label=Mic] [aria-pressed=true]", "shot widget-offline"],
+    "click [aria-label=Output] button[title*=\"Realtek\"]", "see [aria-pressed=true][title=\"Speakers (Realtek(R) Audio). Active\"]", "click button[aria-label=\"Open EarShotMixer\"]", "see body[data-quick=app]",
+    "go /?widget&micfail", "see .quick-tile.is-fault[title*=\"Mic failed. the microphone\"]", "shot widget-mic-failed", "go /?widget&away", "see .quick-tile[title^=\"Microphone (7- Arctis Nova Pro Wireless) (offline)\"]:disabled", "see [aria-label=Mic] [aria-pressed=true]", "shot widget-offline"],
   // The mic's shortcut, the one that can be changed. Off while the new keys are pressed; keys of another of ours and keys without Ctrl or Alt aren't taken.
   hotkeys: [...micOn, "click button.nav::Settings", "see kbd::Ctrl+Shift+F8", "gone .row::Quick controls", "call window.hotkey('mic')", "see button.nav::off", "call window.hotkey('mic')", "see button.nav::Arctis",
     "click button[aria-label=\"Change the keys for Mic on / off\"]", "see kbd::Press the new keys", "wait 200", "call document.body.dataset.keys = String(window.hotkeys.length)", "see body[data-keys=\"0\"]", "shot hotkeys-recording",

@@ -4,7 +4,7 @@ import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, totalGainDb } from "./eqmath";
 import { EXTRA_CHANNELS, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullDb, tickAt, isBroadcast, isCable, isCableInput, isOurName, isVirtualDevice, shortName, straysInto } from "./devices";
-import { DEVICE_ICONS, iconOf, iconPath, railItems } from "./deviceicons";
+import { DEVICE_ICONS, fitLabels, iconOf, iconPath, railItems } from "./deviceicons";
 import type { DeviceIcon, DeviceKind } from "./deviceicons";
 import type { ExtraChannel } from "./devices";
 import { EAR_BANDS, REFERENCE_DB, answer, earPreset, startEar } from "./eartest";
@@ -1134,7 +1134,7 @@ function IconPick(p: { name: string; icon: DeviceIcon; open: boolean; onOpen(ope
 }
 
 /** One device as the sidebar sees it. */
-export interface RailDevice { id: string; name: string; icon: DeviceIcon; online: boolean }
+export interface RailDevice { id: string; name: string; fullName: string; icon: DeviceIcon; online: boolean }
 
 /**
  * A status block at the foot of the sidebar: the state and the device name (a click opens the page),
@@ -1164,7 +1164,7 @@ export function StatusBlock(p: {
       data-icon={d.icon}
       aria-label={d.name}
       aria-pressed={d.id === p.active}
-      title={d.online ? d.name : `${d.name} (offline)`}
+      title={d.online ? d.fullName : `${d.fullName} (offline)`}
       disabled={!d.online}
       onClick={() => p.onPick(d.id)}
     >
@@ -1198,7 +1198,7 @@ export function StatusBlock(p: {
                   }}
                 >
                   <DeviceIconSvg icon={d.icon} />
-                  <span className="row-title">{d.name}</span>
+                  <span className="row-title" title={d.fullName}>{d.name}</span>
                   <small>{d.id === p.active ? p.activeWord : d.online ? "" : "Offline"}</small>
                 </button>
               ))}
@@ -1220,13 +1220,86 @@ export function StatusBlock(p: {
 }
 
 /**
+ * The presets an output loads when it starts playing, as small labels in their channel's colour, "+N" for
+ * those that don't fit. A click lists them, each with Remove.
+ */
+function PresetLabels(p: { device: string; presets: Record<string, string>; onRemove(channel: string): void }) {
+  const [open, setOpen] = useState(false);
+  const { box, trigger } = usePopover(open, () => setOpen(false));
+  const line = useRef<HTMLDivElement>(null);
+  const loads = Object.entries(p.presets).map(([key, name]) => ({ key, name, channel: key === "main" ? "Game" : key[0].toUpperCase() + key.slice(1) }));
+  const [fit, setFit] = useState(loads.length);
+  useLayoutEffect(() => {
+    // The labels past the fit are only hidden, so every width can be read at any time.
+    const measure = () => setFit(fitLabels([...trigger.current!.querySelectorAll<HTMLElement>(".preset-label")].map((e) => e.offsetWidth), line.current!.clientWidth));
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(line.current!);
+    return () => resized.disconnect();
+  }, [p.presets, trigger]);
+  const all = loads.map((l) => `${l.name} on ${l.channel}`).join(", ");
+  const swatch = (key: string) => <i className="swatch" style={{ background: channelColor(key) }} aria-hidden="true" />;
+  return (
+    <div ref={line} className="preset-labels">
+      <button ref={trigger} aria-expanded={open} aria-label={`${p.device} loads ${all}`} title={`Loads ${all}`} onClick={() => setOpen(!open)}>
+        {loads.map((l, i) => (
+          <span key={l.key} className={`preset-label${i >= fit ? " is-cut" : ""}`}>
+            {swatch(l.key)}
+            <span>{l.name}</span>
+          </span>
+        ))}
+        {loads.length > fit && <span>+{loads.length - fit}</span>}
+      </button>
+      {open && (
+        // Not part of the row's drag, like the icon grid.
+        <div ref={box} className="preset-loads" role="group" aria-label={`Presets ${p.device} loads`} draggable onDragStart={(e) => (e.preventDefault(), e.stopPropagation())}>
+          <span className="cap">When this device starts playing</span>
+          <ul>
+            {loads.map((l) => (
+              <li key={l.key}>
+                {swatch(l.key)}
+                <span className="row-title" title={l.name}>
+                  {l.channel} loads {l.name}
+                </span>
+                <button
+                  className="link"
+                  aria-label={`Remove ${l.name} on ${l.channel}`}
+                  onClick={(e) => {
+                    focusNext(e.currentTarget.closest(loads.length > 1 ? ".preset-loads" : ".row"), ".page button");
+                    p.onRemove(l.key);
+                  }}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Under a DeviceOrder while a device is picked by hand: the way back to the order. */
+function FollowOrder(p: { onClick(): void }) {
+  return (
+    <button className="link follow-order" onClick={() => (focusNext(document.querySelector(".page ol.group"), ".page button"), p.onClick())} title="Stop using this one whatever the order says">
+      Follow the order
+    </button>
+  );
+}
+
+/**
  * Devices in order of preference, for what you listen on and what you talk into: drag a row or use its
  * arrows, pin one to use it whatever the order says, pick its icon, remove it.
  */
 function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(p: {
   items: T[];
   kind: DeviceKind;
+  /** The full Windows name; the row shows it shortened. */
   nameOf(item: T): string;
+  /** Every device listed, so two never get the same short name. */
+  devices: Device[];
   stateOf(item: T): "active" | "online" | "offline";
   onItems(items: T[]): void;
   chosen: string | null;
@@ -1237,8 +1310,8 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
   useTitle: string;
   canUse: boolean;
   onUse(item: T): void;
-  onUnpin(): void;
-  detail?(item: T): React.ReactNode;
+  /** The row's second line, before which the headset's battery will go (issue #40). Every row is as tall with it as without. */
+  detail?(item: T, name: string): React.ReactNode;
 }) {
   const [drag, setDrag] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
@@ -1253,11 +1326,13 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
       {p.items.map((o, i) => {
         const state = p.stateOf(o);
         const word = { active: "Active", online: "Online", offline: "Offline" }[state];
-        const name = p.nameOf(o);
+        const fullName = p.nameOf(o);
+        const name = shortName(fullName, p.devices);
+        const detail = p.detail?.(o, name);
         return (
           <li
             key={o.id}
-            className={`row row-draggable${drag === i ? " is-dragging" : ""}${over === i && drag !== null && drag !== i ? (drag < i ? " is-over-below" : " is-over-above") : ""}${state === "active" ? " is-active" : ""}${p.unused(o) ? " is-unused" : ""}`}
+            className={`row row-device row-draggable${drag === i ? " is-dragging" : ""}${over === i && drag !== null && drag !== i ? (drag < i ? " is-over-below" : " is-over-above") : ""}${state === "active" ? " is-active" : ""}${p.unused(o) ? " is-unused" : ""}`}
             draggable={picking !== o.id}
             onDragStart={(e) => {
               setDrag(i);
@@ -1290,26 +1365,20 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
               onOpen={(open) => setPicking(open ? o.id : null)}
               onPick={(icon) => p.onItems(p.items.map((x) => (x.id === o.id ? { ...x, icon } : x)))}
             />
-            <span className="row-title">
-              {name}
-              {p.detail?.(o)}
-            </span>
+            <div className="device-text">
+              <span className="row-title" title={fullName}>{name}</span>
+              {detail && <div className="device-line">{detail}</div>}
+            </div>
             {state === "active" && (
               <span className="badge badge-active">
                 <DeviceIconSvg icon={p.kind === "mic" ? "deskmic" : "speaker"} />
                 {word}
               </span>
             )}
-            {o.id === p.chosen ? (
-              <button className="link" onClick={p.onUnpin} title="Stop using this one whatever the order says">
-                Follow the order
+            {o.id !== p.chosen && state === "online" && p.canUse && (
+              <button className="link" onClick={() => (focusNext(null, ".follow-order"), p.onUse(o))} title={p.useTitle}>
+                {p.use}
               </button>
-            ) : (
-              state === "online" && p.canUse && (
-                <button className="link" onClick={() => p.onUse(o)} title={p.useTitle}>
-                  {p.use}
-                </button>
-              )
             )}
             <button className="icon-button" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`Move ${name} up`} title="Prefer this one more">
               <svg viewBox="0 0 12 12"><path d="M2.5 7.5 6 4l3.5 3.5" /></svg>
@@ -1345,7 +1414,6 @@ export function Devices(p: {
   onSource(id: string): void;
   onOutputs(outputs: SavedOutput[]): void;
   onRunning(running: boolean): void;
-  onRefresh(): void;
   onSetup(): void;
   setup: SetupApi;
   autoEq: AutoEqApi;
@@ -1373,11 +1441,12 @@ export function Devices(p: {
   const nameOf = (o: SavedOutput) => p.devices.find((d) => d.id === o.id)?.name ?? o.name;
   const online = (o: SavedOutput) => deviceOnline(o, p.devices, p.headsetAway);
   // Spatial sound on the EarShotMixer device and on an output too: everything goes through it twice.
-  const doubled = p.devices.find((d) => d.id === virtual)?.spatial ? p.devices.filter((d) => chosen.has(d.id) && d.spatial).map((d) => d.name.replace(/ \(.*\)$/, "")) : [];
+  const doubled = p.devices.find((d) => d.id === virtual)?.spatial ? p.devices.filter((d) => chosen.has(d.id) && d.spatial).map((d) => shortName(d.name, p.devices)) : [];
   const available = p.devices.filter((d) => d.id !== virtual && !chosen.has(d.id) && !isVirtualDevice(d) && !isCableInput(d));
   // With switching off only the first output (or the one picked by hand) ever plays.
   const pinned = p.chosen && chosen.has(p.chosen) ? p.chosen : null;
   const first = pinned ?? p.outputs[0]?.id;
+  const shownName = (id: string) => shortName(nameOf(p.outputs.find((o) => o.id === id)!), p.devices);
   // The correction belongs to what you listen on: the output playing, else the one that would.
   const corrected = p.outputs.find((o) => o.id === (picking ?? p.activeId ?? first));
 
@@ -1407,7 +1476,7 @@ export function Devices(p: {
           </ul>
           <p className="hint hint-below">
             Everything plays into this device and EarShotMixer passes it on to what you listen on. Turn spatial sound on for it if you use Atmos or DTS.
-            Stop or Quit gives Windows back the output it had before.
+            Quit in Settings gives Windows back the output it had before.
             {extras.length > 0 && ` ${extras.join(" and ")} ${extras.length === 1 ? "is a channel" : "are channels"} for the Mixer, not a default to pick.`}
           </p>
         </>
@@ -1439,6 +1508,7 @@ export function Devices(p: {
           items={p.outputs}
           kind="output"
           nameOf={nameOf}
+          devices={p.devices}
           stateOf={(o) => (o.id === p.activeId ? "active" : online(o) ? "online" : "offline")}
           onItems={p.onOutputs}
           chosen={p.chosen}
@@ -1450,41 +1520,28 @@ export function Devices(p: {
             if (p.outputs.length > 1) p.onChoose(o.id); // with one output there is no order to overrule
             if (!p.running) p.onRunning(true);
           }}
-          onUnpin={() => p.onChoose(null)}
-          detail={(o) =>
-            Object.entries(o.presets ?? {}).map(([key, name]) => (
-              <small key={key}>
-                Loads {name} on {key === "main" ? "Game" : key[0].toUpperCase() + key.slice(1)}{" "}
-                <button className="link" onClick={() => p.onRule(o.id, key)}>
-                  Remove
-                </button>
-              </small>
-            ))
-          }
+          detail={(o, name) => o.presets && Object.keys(o.presets).length > 0 && <PresetLabels device={name} presets={o.presets} onRemove={(key) => p.onRule(o.id, key)} />}
         />
       )}
       <p className="hint hint-below">
         {p.outputs.length === 0
           ? "Add the headphones and speakers you use."
           : p.autoSwitch
-            ? "In your order of preference: audio plays on the highest one that is online and moves when that changes."
-            : `Only ${nameOf(p.outputs.find((o) => o.id === first)!)} plays. It never switches by itself.`}
+            ? pinned
+              ? `You picked ${shownName(pinned)} by hand.`
+              : "In your order of preference: audio plays on the highest one that is online and moves when that changes."
+            : `Only ${shownName(first!)} plays. It never switches by itself.`}
+        {pinned && <> <FollowOrder onClick={() => p.onChoose(null)} /></>}
       </p>
-      <div className="actions actions-tight">
-        {p.running ? (
-          <button className="button" onClick={() => p.onRunning(false)}>
-            Stop
-          </button>
-        ) : (
+      {!p.running ? (
+        <div className="actions actions-tight">
           <button className="button button-primary" disabled={!virtual || p.outputs.length === 0} onClick={() => p.onRunning(true)}>
             Start
           </button>
-        )}
-        <button className="button button-quiet" onClick={p.onRefresh}>
-          Refresh devices
-        </button>
-        {p.status.state === "reconnecting" && <span className="hint">{p.status.error}</span>}
-      </div>
+        </div>
+      ) : (
+        p.status.state === "reconnecting" && <p className="hint">{p.status.error}</p>
+      )}
       {doubled.length > 0 && (
         <p className="notice">
           Spatial sound is also switched on for {doubled.join(" and ")}. Sound that was already made spatial on the EarShotMixer device goes
@@ -1508,7 +1565,7 @@ export function Devices(p: {
         <ul className="group group-below">
           {available.map((d) => (
             <li key={d.id} className="row">
-              <span className="row-title">{d.name}</span>
+              <span className="row-title" title={d.name}>{shortName(d.name, p.devices)}</span>
               <button className="link" onClick={(e) => (focusNext(e.currentTarget.closest("ul"), ".page .button-primary"), p.onOutputs([...p.outputs, { id: d.id, name: d.name }]))}>
                 Add
               </button>
@@ -1522,7 +1579,7 @@ export function Devices(p: {
           <h2>Headphone correction</h2>
           <ul className="group">
             <li className="row">
-              <span className="row-title">{shortName(nameOf(corrected))}</span>
+              <span className="row-title" title={nameOf(corrected)}>{shownName(corrected.id)}</span>
               <span className="row-detail">{corrected.correction ? [corrected.correction.name, corrected.correction.source].filter(Boolean).join(", measured by ") : "None"}</span>
               {corrected.correction && (
                 <button className="link link-danger" onClick={() => p.onCorrection(corrected.id, null)}>
@@ -2048,7 +2105,7 @@ export function Mixer(p: {
   apps: AppsApi;
   levels(): Promise<Record<string, number>>;
   channels: Strip[];
-  output: { name: string; correction: NamedPreset | null; playing: boolean } | undefined;
+  output: { name: string; fullName: string; correction: NamedPreset | null; playing: boolean } | undefined;
   /** The headset the output belongs to, while it is switched on. */
   headset: HeadsetState | undefined;
   /** Game and Media against Chat, -1 to 1 (devices.ts). */
@@ -2326,7 +2383,7 @@ export function Mixer(p: {
           <section className="strip-col strip-out" style={{ order: 4 }} aria-label="Output">
             <h2 className="strip-plate">
               {p.output.playing ? "Output" : "Stopped"}
-              <small>{p.output.name}</small>
+              <small title={p.output.fullName}>{p.output.name}</small>
               {p.headset && (p.headset.battery !== null || p.headset.micMuted) && (
                 <small>
                   {p.headset.battery !== null && `Battery ${Math.round(p.headset.battery * 100)} %`}
@@ -3098,6 +3155,7 @@ export function Mic(p: {
       </div>
     );
   }
+  const pinned = p.mic.list.find((m) => m.id === p.mic.chosen);
   const broadcast = isBroadcast(mics.find((d) => d.id === p.inUse)?.name);
   const canTest = running && !!p.listenOn;
   const testLine = !p.mic.on ? "Switch the mic on first" : p.status.error ? "Mic failed" : !p.status.running ? "Starting" : !p.listenOn ? "Add your headphones in Devices first" : p.testing ? `On ${p.listenOn}` : "With all effects and EQ";
@@ -3108,7 +3166,8 @@ export function Mic(p: {
         <DeviceOrder
           items={p.mic.list}
           kind="mic"
-          nameOf={(m) => shortName(nameOf(m)) || "Unknown microphone"}
+          nameOf={(m) => nameOf(m) || "Unknown microphone"}
+          devices={mics}
           stateOf={(m) => (m.id === p.inUse && running ? "active" : online(m) ? "online" : "offline")}
           onItems={(list) => p.onMic({ ...p.mic, list, chosen: list.some((m) => m.id === p.mic.chosen) ? p.mic.chosen : null, on: p.mic.on && list.length > 0 })}
           chosen={p.mic.chosen}
@@ -3117,17 +3176,19 @@ export function Mic(p: {
           useTitle="Talk into this one now, whatever the order says"
           canUse={p.mic.list.length > 1}
           onUse={(m) => p.onMic({ ...p.mic, chosen: m.id })}
-          onUnpin={() => p.onMic({ ...p.mic, chosen: null })}
         />
       )}
       <p className="hint hint-below">
         {p.mic.list.length === 0
           ? "Add the microphone you talk into."
-          : p.mic.list.length === 1
+          : pinned && p.mic.autoSwitch
+            ? `You picked ${shortName(nameOf(pinned), mics)} by hand.`
+            : p.mic.list.length === 1
             ? available.length > 0 && "Add a second one to fall back on when this one is off or unplugged."
             : p.mic.autoSwitch
               ? "In your order of preference. When one is switched off or unplugged, the next one goes live by itself."
-              : `Only ${shortName(nameOf(p.mic.list.find((m) => m.id === p.mic.chosen) ?? p.mic.list[0]))} is used. It never switches by itself.`}
+              : `Only ${shortName(nameOf(pinned ?? p.mic.list[0]), mics)} is used. It never switches by itself.`}
+        {pinned && <> <FollowOrder onClick={() => p.onMic({ ...p.mic, chosen: null })} /></>}
       </p>
       {p.mic.list.length > 1 && (
         <ul className="group group-below">
@@ -3143,7 +3204,7 @@ export function Mic(p: {
         <ul className="group group-below">
           {available.map((d) => (
             <li key={d.id} className="row">
-              <span className="row-title">{shortName(d.name)}</span>
+              <span className="row-title" title={d.name}>{shortName(d.name, mics)}</span>
               <button className="link" onClick={(e) => (focusNext(e.currentTarget.closest("ul"), '[aria-label="Mic on"]'), p.onMic({ ...p.mic, list: [...p.mic.list, { id: d.id, name: d.name }] }))}>
                 Add
               </button>
