@@ -12,6 +12,10 @@ export interface AgentHost {
   state(): {
     running: boolean;
     bypass: boolean;
+    /** Level is "Loud": presets and the correction play without their preamp cut, a limiter keeps the peaks in. */
+    loud: boolean;
+    /** False: the app is still on unreadable settings it had no room to copy, so nothing is saved. */
+    saves: boolean;
     /** `noiseRemoval`: Chat's, 0 to 1, missing is off. `sampleRate`: its device's; noise removal only runs at 48000. */
     channels: { key: string; label: string; presetName: string; preset: Preset; compressor?: Compressor; noiseRemoval?: number; sampleRate: number; volume: number; muted: boolean }[];
     /** `presets`: the preset each channel loads whenever this output starts playing, by channel key. */
@@ -26,6 +30,8 @@ export interface AgentHost {
     device: { name: string; spatial: boolean | null } | null;
     /** A headset EarShotMixer has a plugin for, while it is connected. */
     headset: { model: string; settings: Record<string, string>; battery: string | null } | null;
+    /** Every headset whose battery or power switch is followed, off ones and learned ones too. */
+    headsets: { name: string; status: string }[];
     presets: string[];
     /** Apps that are open, and closed ones with a rule. `preset`: what the app loads into its channel while it is open. */
     apps: { name: string; open: boolean; channel: string; preset: string | null }[];
@@ -76,9 +82,11 @@ const LISTEN_BANDS = 30; // about third-octave
 
 const INSTRUCTIONS = `EarShotMixer is a system-wide equalizer for Windows. Audio is split into channels (Game, and optionally Media and Chat); each channel has its own sound: a parametric EQ that runs after Windows spatial sound (Dolby Atmos, DTS). The output device carries a separate headphone correction (AutoEq measurements).
 You cannot hear. Ask what the person listens on and what bothers them, call get_state first, and use listen while their game or music is playing to see where the energy actually is. If they name their headphones and no correction is set, offer search_headphones and use_headphone_correction before shaping the sound: a sound curve on uncorrected headphones is guesswork.
-Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and EarShotMixer keeps the loudest point at 0 dB so nothing clips. Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is kept in the presets as "(before agent)" when you replace it. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes.
+Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and EarShotMixer keeps the loudest point at 0 dB so nothing clips (unless get_state says the level is loud: then preamp cuts are skipped and a limiter catches the peaks, so keep boosts small). Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is kept in the presets as "(before agent)" when you replace it. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes.
 The microphone is separate: a real mic, RNNoise noise removal (strength 0 to 1), a pitch shifter, a compressor, a mic EQ, then a virtual microphone ("EarShotMixer Mic") that Discord and games record from. get_mic shows it; listen_mic measures the voice as it leaves, so ask the person to speak normally while you listen, and to stay silent for a second measurement if you want to see what noise removal leaves. For a voice, cut below 80 Hz, tame 200 to 400 Hz if it is boomy, and add 2 to 3 dB around 3 kHz for clarity; never boost above 8 kHz on a cheap mic, that is hiss. For a deeper voice, shift the pitch by -50 to -200 cents before boosting bass, and put 2 to 3 dB back around 3 kHz if words get hard to make out. The compressor raises whatever noise is left by its makeup, so set the noise removal first.
 The Chat channel has its own noise removal, for the other people's voices coming in (set_chat_noise_removal, off by default). It is not the mic's: that one cleans the person's own voice on the way out (set_mic).`;
+
+const UNSAVED = "Nothing is being saved: the old settings can't be read and there was no room to copy them. Changes and presets last until EarShotMixer closes.";
 
 const channelArg = { type: "string", description: 'Channel key or label from get_state, e.g. "main" or "Game".' };
 const bandsArg = {
@@ -143,7 +151,7 @@ export const TOOLS = [
   {
     name: "get_state",
     title: "Read the current setup",
-    description: "Channels with their sound (bands, preamp, loudest point), compressor, Chat's noise removal and volume; the output device, its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarShotMixer device; the connected headset and what EarShotMixer set on it; the names of all presets.",
+    description: "Channels with their sound (bands, preamp, loudest point), compressor, Chat's noise removal and volume; the output device, its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarShotMixer device; the connected headset and what EarShotMixer set on it; the battery of every headset it can follow, or that it is switched off; whether the level is Headroom or Loud; the names of all presets.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -362,7 +370,10 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
     return name;
   };
   // What reaches the output is the correction with the sound on top, so that is what may clip.
-  const headroom = (sound: Preset) => tidy(round(peakDb(combine(state.output?.correction?.preset, sound))));
+  const played = (preset: Preset): Preset => (state.loud ? { ...preset, preampDb: Math.max(0, preset.preampDb) } : preset); // as Eq::set_loud in eq.rs
+  const headroom = (sound: Preset) => tidy(round(peakDb(combine(state.output?.correction ? played(state.output.correction.preset) : undefined, played(sound)))));
+
+  const unsaved = !state.saves && { warning: UNSAVED };
 
   // Windows says spatial sound is on, not which one (Atmos, DTS or Sonic).
   const spatial = (on: boolean | null) => (on === null ? "unknown" : on ? "on (Atmos, DTS or Windows Sonic: Windows doesn't say which)" : "off");
@@ -382,7 +393,9 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
     }
     case "get_state":
       return {
-        audio: state.running ? (state.bypass ? "running, but the user has the EQ bypassed" : "running") : "stopped: changes are saved but nobody hears them",
+        audio: state.running ? (state.bypass ? "running, but the user has the EQ bypassed" : "running") : "stopped: nobody hears changes until audio is started",
+        level: state.loud ? "loud: preamp cuts are skipped and a limiter turns the loudest moments down" : "headroom: channels are turned down by their preamp to make room for the boosts",
+        ...unsaved,
         channels: state.channels.map((c) => ({
           key: c.key,
           label: c.label,
@@ -398,6 +411,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
         headset: state.headset
           ? { model: state.headset.model, battery: state.headset.battery, set_by_earshotmixer: state.headset.settings, own_eq: "unknown: EarShotMixer can't read the headset's onboard EQ. Ask the person whether it is flat; with a correction on top it should be." }
           : null,
+        headsets: state.headsets,
         presets: ["Flat", ...state.presets],
         apps: state.apps,
         comparison: state.comparison && { ...state.comparison, note: "Blind: which preset is which is told when it ends." },
@@ -472,7 +486,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
       const preset = toPreset(args);
       host.setSound(channel().key, args.name === undefined ? "Agent" : ownName(), preset);
       const loudest = headroom(preset);
-      return { applied: describe(preset), loudest_point_db: loudest, ...(loudest > 0.5 && { warning: `the loudest point is ${loudest} dB over full scale${state.output?.correction ? " together with the headphone correction" : ""}: the limiter will catch it, but lower preamp_db` }) };
+      return { applied: describe(preset), loudest_point_db: loudest, ...(loudest > 0.5 && { warning: `the loudest point is ${loudest} dB over full scale${state.output?.correction ? " together with the headphone correction" : ""}: the limiter will catch it, but ${state.loud ? "use smaller boosts: the level is Loud, so preamp_db can't turn it down" : "lower preamp_db"}` }) };
     }
     case "ear_test": {
       if (!state.output) throw new ToolError("no output is set up yet");
@@ -534,10 +548,10 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
       if (args.bands !== undefined) {
         const preset = toPreset(args);
         host.saveCurve(ownName(), preset);
-        return { saved: text("name"), ...describe(preset), applied: false };
+        return { saved: text("name"), ...describe(preset), applied: false, ...unsaved };
       }
       host.savePreset(channel().key, ownName());
-      return { saved: text("name"), from: channel().label };
+      return { saved: text("name"), from: channel().label, ...unsaved };
     }
     case "search_headphones":
       return { matches: await host.searchHeadphones(text("query")) };

@@ -7,7 +7,7 @@ import { hotkeysWith } from "./hotkeys";
 import { unchanged } from "./api";
 import { iconOf } from "./deviceicons";
 import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, hardwareName, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isVirtualDevice, lostNames, pickMic, shortName, virtualChannels } from "./devices";
-import { batteryBeside, batteryOf, inDeviceName, isOff, lowBattery } from "./headset";
+import { batteryBeside, batteryInFull, batteryOf, inDeviceName, isOff, lowBattery } from "./headset";
 import { BUILTIN } from "./builtin";
 import { createAgent } from "./agent";
 import { HeadsetCheck } from "./HeadsetCheck";
@@ -610,6 +610,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     state: () => ({
       running: activeId !== undefined,
       bypass,
+      loud,
+      saves: saved.unreadable?.copied !== false, // as loaded: dismissing the notice makes no room
       channels: channels.map((c) => ({ key: c.key, label: c.label, sampleRate: c.device.sampleRate, ...(mixer[c.key] ?? DEFAULT_CHANNEL) })),
       output: editing ? { name: fullNameOf(editing.id), correction: editing.correction ?? null, spatial: devices.find((d) => d.id === editing.id)?.spatial ?? null, presets: editing.presets ?? {}, earTest: editing.earTest ?? null } : null,
       device: findVirtualDevice(devices) ? { name: findVirtualDevice(devices)!.name, spatial: findVirtualDevice(devices)!.spatial ?? null } : null,
@@ -626,6 +628,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
               ),
             }
           : null,
+      headsets: headsets.flatMap((h) => {
+        const battery = batteryOf([h], h.name);
+        return battery ? [{ name: h.name, status: batteryInFull(battery) }] : [];
+      }),
       presets: sounds.map((n) => n.name),
       apps: [...new Set([...(openApps ?? []), ...Object.keys(appPresets)])].map((app) => ({ name: app, open: openApps?.includes(app) ?? false, channel: channels.find((c) => c.key === channelOfApp(app))?.label ?? "", preset: appPresets[app] ?? null })),
       comparison: comparison && { channel: comparison.channel, playing: comparison.playing ? 2 : 1, revealed: comparison.revealed },
