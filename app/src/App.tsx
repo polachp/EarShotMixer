@@ -1096,6 +1096,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
               if (!settings.save(onThisPc(next, now))) throw new Error("the old ones can't be read, and there is no room to keep a copy of them");
               p.onImported(file);
             }}
+            onExport={p.info.saveExport}
+            onOpenDownloads={() => void p.info.openDownloads().catch(() => {})}
             onQuit={p.win.quit}
             onSetup={() => setView("setup")}
             onLog={() => setView("log")}

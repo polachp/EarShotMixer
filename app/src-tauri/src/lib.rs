@@ -391,6 +391,45 @@ fn open_log_folder(app: tauri::AppHandle) -> Result<(), String> {
     app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Writes the settings export to Downloads and returns the name it got. The webview's own download can't tell that name.
+#[tauri::command(async)]
+fn save_export(app: tauri::AppHandle, name: String, text: String) -> Result<String, String> {
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    save_new(&dir, &name, &text).map_err(|e| e.to_string())
+}
+
+/// Never writes over a file: a taken name gets " (1)", like a browser's download.
+fn save_new(dir: &std::path::Path, name: &str, text: &str) -> std::io::Result<String> {
+    use std::io::{Error, ErrorKind, Write};
+    let path = std::path::Path::new(name);
+    let (Some(stem), Some(ext), true) = (path.file_stem(), path.extension(), path.file_name() == Some(path.as_os_str())) else {
+        return Err(Error::new(ErrorKind::InvalidInput, "not a file name"));
+    };
+    let (stem, ext) = (stem.to_string_lossy(), ext.to_string_lossy());
+    let mut name = name.to_string();
+    for n in 1.. {
+        match std::fs::File::create_new(dir.join(&name)) {
+            Ok(mut file) => {
+                if let Err(e) = file.write_all(text.as_bytes()) {
+                    drop(file);
+                    let _ = std::fs::remove_file(dir.join(&name)); // half an export must not look like a copy
+                    return Err(e);
+                }
+                break;
+            }
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => name = format!("{stem} ({n}).{ext}"),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(name)
+}
+
+#[tauri::command]
+fn open_downloads(app: tauri::AppHandle) -> Result<(), String> {
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
 /// The microphone path: the route the user set, the live session, and what went wrong last. A
 /// session that dies, or a mic that is not there yet, is tried again every two seconds.
 #[derive(Default)]
@@ -885,6 +924,8 @@ pub fn run() {
             set_probe,
             parse_preset,
             open_log_folder,
+            save_export,
+            open_downloads,
             starts_with_windows,
             set_starts_with_windows,
             default_output,
@@ -1003,6 +1044,21 @@ mod tests {
         assert_eq!(f.update(gone(), t + HICCUP * 2), (gone(), false), "told once");
         assert_eq!(f.update(None, t + HICCUP * 3), (None, false));
         assert_eq!(f.update(gone(), t + HICCUP * 3 + Duration::from_secs(1)), (None, false), "a new failure starts over");
+    }
+
+    #[test]
+    fn an_export_never_writes_over_a_file() {
+        let dir = std::env::temp_dir().join(format!("earshotmixer-export-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let save = |name, text| super::save_new(&dir, name, text);
+        assert_eq!(save("a 1.2.json", "one").unwrap(), "a 1.2.json");
+        assert_eq!(save("a 1.2.json", "two").unwrap(), "a 1.2 (1).json");
+        assert_eq!(save("a 1.2.json", "three").unwrap(), "a 1.2 (2).json");
+        assert_eq!(std::fs::read_to_string(dir.join("a 1.2.json")).unwrap(), "one");
+        assert_eq!(std::fs::read_to_string(dir.join("a 1.2 (2).json")).unwrap(), "three");
+        assert!(save("../out.json", "x").is_err(), "only into the folder");
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(save("a.json", "x").is_err(), "no folder is an error, not a loop");
     }
 
     /// The names the UI makes (`hotkeys.ts`), one of each kind.
