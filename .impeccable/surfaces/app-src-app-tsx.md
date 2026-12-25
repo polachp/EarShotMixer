@@ -5,7 +5,7 @@ primary_target: "app/src/App.tsx"
 related_targets: ["app/src/views.tsx","app/src/styles.css","app/src/EqGraph.tsx"]
 ---
 
-Scope: the whole FreeSeries app window (all pages). Mode: Operate.
+Scope: the whole EarShotMixer app window (all pages). Mode: Operate.
 Audience: Sonar switchers, gamers with a headset, opening the window briefly between games or calls.
 Task: switch a channel's sound, tune its EQ, route apps, fix the mic, pick outputs.
 Constraints: every existing feature and setting stays; Windows WebView2; own title bar.
