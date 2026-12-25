@@ -1,7 +1,7 @@
 //! Which endpoints have spatial sound (Atmos, DTS, Sonic) switched on, and how big a loopback
 //! capture buffer each gives. Read-only: nothing is played and no stream is started.
 //!
-//! Spatial sound belongs on the FreeSeries devices only. On the real output as well, everything
+//! Spatial sound belongs on the EarShotMixer devices only. On the real output as well, everything
 //! is spatialised twice, which sounds hollow and phasey.
 //!
 //! cargo run --release --example spatial

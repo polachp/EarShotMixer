@@ -1,9 +1,9 @@
-# Builds the Windows installer on every push to master and every v* tag, after the checks pass.
+# Builds the Windows installer on every push to main and every v* tag, after the checks pass.
 # The installer is an artifact of the run; publishing a release stays a manual `gh release`.
 name: build
 on:
   push:
-    branches: [master]
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -39,5 +39,5 @@ jobs:
           (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() + "  " + $exe.Name | Out-File -Encoding ascii "$($exe.FullName).sha256"
       - uses: actions/upload-artifact@v4
         with:
-          name: FreeSeries-installer
+          name: EarShotMixer-installer
           path: app/src-tauri/target/release/bundle/nsis/*-setup.exe*

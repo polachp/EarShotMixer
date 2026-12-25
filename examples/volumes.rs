@@ -1,5 +1,5 @@
 //! Prints every playback device's Windows volume. The engine plays into the real output at whatever
-//! that device is set to, so a low value there caps how loud freeseries can get.
+//! that device is set to, so a low value there caps how loud EarShotMixer can get.
 //! cargo run --example volumes
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;

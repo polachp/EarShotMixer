@@ -225,7 +225,7 @@ public static class Endpoint {
     } else {
         try {
             Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction Stop
-            Checkpoint-Computer -Description "before freeseries audio device" -RestorePointType DEVICE_DRIVER_INSTALL -ErrorAction Stop
+            Checkpoint-Computer -Description "before EarShotMixer audio device" -RestorePointType DEVICE_DRIVER_INSTALL -ErrorAction Stop
             Say "restore point created"
         } catch { Say "restore point not created: $($_.Exception.Message)" }
         $reboot = [RootDev]::Install((Join-Path $Pkg 'fxvad.inf'), 'Root\FXVAD')

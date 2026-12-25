@@ -1,17 +1,17 @@
 //! How much delay does a running engine add? Plays quiet noise into the virtual device and records
 //! the loopback of both that device and the output the engine plays on. Both recordings carry
 //! WASAPI's own capture timestamps (same clock), so cross-correlating them gives the time audio
-//! spends inside freeseries: capture buffering + queue + render buffering.
+//! spends inside EarShotMixer: capture buffering + queue + render buffering.
 //!
 //! Not included: what any output adds on its own (DAC, a wireless headset's radio link). Those are
-//! the same with or without freeseries.
+//! the same with or without EarShotMixer.
 //!
 //! cargo run --release --example latency -- <virtual#> <output#> [settle seconds, default 0.4] [render]
 //!
 //! With `render` the reference is not the source device's loopback but the noise itself, stamped
 //! with the time each buffer was due to play: the whole way from "an app plays" to "the output
 //! plays it". Played straight into a device (same number twice) that is the device's own delay;
-//! through the engine it is the total, and the difference is what FreeSeries adds.
+//! through the engine it is the total, and the difference is what EarShotMixer adds.
 
 //! Do not run this right before `soak.rs`: for a while after this tool's noise stream closes, the
 //! virtual device's loopback delivers a few phase slips (seen 2026-09-22 with no engine in the path).

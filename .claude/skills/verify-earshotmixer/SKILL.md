@@ -1,5 +1,5 @@
 ---
-name: verify-freeseries
+name: verify-earshotmixer
 description: Drive the EarShotMixer UI in headless Chrome on its mock backend and screenshot it, to prove a change to app/src works. Use after any UI, settings or preset change, or when a UI bug is reported.
 ---
 
@@ -16,7 +16,7 @@ Nothing to launch by hand. `drive.mjs` starts its own Vite server on a free port
 ## Doctor
 
 ```
-node .claude/skills/verify-freeseries/drive.mjs run "go /" "see button.nav::Devices" "shot doctor"
+node .claude/skills/verify-earshotmixer/drive.mjs run "go /" "see button.nav::Devices" "shot doctor"
 ```
 
 Exit 0 means the server, Chrome and the app all render.
@@ -24,9 +24,9 @@ Exit 0 means the server, Chrome and the app all render.
 ## Drive
 
 ```
-node .claude/skills/verify-freeseries/drive.mjs journeys            # all, eight at a time, about 45 s (JOBS=1: one by one)
-node .claude/skills/verify-freeseries/drive.mjs journeys mic preset # some
-node .claude/skills/verify-freeseries/drive.mjs run <step>...       # your own; the step list is at the top of drive.mjs
+node .claude/skills/verify-earshotmixer/drive.mjs journeys            # all, eight at a time, about 45 s (JOBS=1: one by one)
+node .claude/skills/verify-earshotmixer/drive.mjs journeys mic preset # some
+node .claude/skills/verify-earshotmixer/drive.mjs run <step>...       # your own; the step list is at the top of drive.mjs
 ```
 
 The viewport is 1040x700, the app's window. For the smallest window the app allows: `WIDTH=860 HEIGHT=600`.
@@ -37,11 +37,11 @@ Add a journey to `journeys.mjs` for each UI bug reported: watch it fail, fix, wa
 
 ## Evidence
 
-Screenshots go to a new temp folder, printed on the last line. To keep them, set `OUT` to an absolute path, for example `OUT="$PWD/.claude/skills/verify-freeseries/evidence"` (gitignored). Open them: a PASS says the selectors were found, not that the page looks right. A failed journey saves `FAIL-<name>.png`.
+Screenshots go to a new temp folder, printed on the last line. To keep them, set `OUT` to an absolute path, for example `OUT="$PWD/.claude/skills/verify-earshotmixer/evidence"` (gitignored). Open them: a PASS says the selectors were found, not that the page looks right. A failed journey saves `FAIL-<name>.png`.
 
 ## Cleanup
 
-Automatic, including after a failure. Screenshots stay. Never stop a `node`, `chrome` or `freeseries` process by name.
+Automatic, including after a failure. Screenshots stay. Never stop a `node`, `chrome` or `EarShotMixer` process by name.
 
 ## What this cannot prove
 

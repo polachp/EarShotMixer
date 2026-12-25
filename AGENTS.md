@@ -43,17 +43,17 @@ cd app/src-tauri && cargo test --lib  # the shell: token auth, elevation, defaul
 
 `.githooks/pre-commit` runs it. In a new clone: `git config core.hooksPath .githooks`, then `npm ci` in `app/`.
 
-CI (`.github/workflows/build.yml`) runs the tests on every push to master and builds the NSIS installer. A release is still a manual `gh release`.
+CI (`.github/workflows/build.yml`) runs the tests on every push to main and builds the NSIS installer. A release is still a manual `gh release`.
 
 Never skip, delete or loosen a check to get a pass. If a check is wrong, say so and show why.
 
 ## Proving a UI change
 
 ```
-node .claude/skills/verify-freeseries/drive.mjs journeys   # about 45 s, mock backend, prints where the screenshots are
+node .claude/skills/verify-earshotmixer/drive.mjs journeys   # about 45 s, mock backend, prints where the screenshots are
 ```
 
-Open the screenshots. How to add a journey and what this cannot prove: [the skill](.claude/skills/verify-freeseries/SKILL.md).
+Open the screenshots. How to add a journey and what this cannot prove: [the skill](.claude/skills/verify-earshotmixer/SKILL.md).
 
 ## Ways to hurt the live setup
 
