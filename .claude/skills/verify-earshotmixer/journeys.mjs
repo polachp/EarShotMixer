@@ -173,6 +173,13 @@ export const journeys = {
     "click .crossfade input", "key End", "see .balance-side:nth-child(2) small::Silent", "shot balance-left-off", "dblclick .balance-fill", "value .crossfade input >> 0",
     "key Home", "see .balance-side:last-child small::Silent", "see .balance-side:nth-child(2) small::Normal", "see section[aria-label=\"Chat channel\"] .strip-balance::Silent", "shot balance-chat-off",
     "click button.nav::Plugins", "click button.row-link", "gone .row-title::Balance Game against", "shot balance-plugin"],
+  // Issue #78: the Output stands apart from the channels and lists each with the level it arrives at: its volume less what the balance takes, or "Muted".
+  "output-master": ["go /?g535&media&chat&battery=72", ...playing.slice(1), "see .strip-in li:nth-child(1)::Game0.0 dB", "see .strip-in li:nth-child(3)::Chat0.0 dB", "gone .strips .strip-out",
+    "see .crossfade .balance-side:nth-child(2) span[style*=\"255, 106, 61\"]::Game", "see .crossfade .balance-side:nth-child(2) span[style*=\"61, 214, 255\"]::Media", "shot output-master",
+    "click .crossfade input", "key ArrowRight", "key ArrowRight", "key ArrowRight", "see .strip-in li:nth-child(2)::Media−2.8 dB", "see .strip-in li:nth-child(3)::Chat0.0 dB",
+    "click button[aria-label=\"Mute Chat\"]", "see .strip-in li.is-off::ChatMuted", "inview .strip-in li:nth-child(3)", "inview .strip-out .mute", "inview .crossfade", "shot output-master-changed",
+    "click button[aria-label=\"Mute Output\"]", "see .strip-out.is-muted output::Muted", "shot output-master-muted",
+    "go /?media", "click button.nav::Mixer", "see .strip-in li:nth-child(2)::Media", "gone .strip-in li::Chat", "shot output-master-nochat"],
   // Media without Chat: no balance, and a balance saved before doesn't turn anything down.
   "balance-nochat": ["go /?media", ...playing.slice(1), "see section[aria-label=\"Media channel\"]", "gone .crossfade", "gone .strip-balance::quieter", "shot balance-nochat"],
   // Panel 2026-12-22. Saving over a preset, and deleting one, lost it without a word.
@@ -462,8 +469,8 @@ export const journeys = {
     "click button.preset-trigger", "click button.preset-row::Footsteps", "click .eq-advanced summary", "see .bands-scroll th:nth-child(6)",
     "call document.body.dataset.fits = (() => { const b = document.querySelector('.bands-scroll'); return b.clientWidth > 0 && b.scrollWidth <= b.clientWidth; })()", "see body[data-fits=true]", "shot wide-channel",
     "click button.nav::Mixer", "see .strips",
-    `call document.body.dataset.mixer = (() => { const at = (s) => document.querySelector(s).getBoundingClientRect(); const c = at(".crossfade"), m = at(".main"); return [c.width, c.left - m.left - m.right + c.right].join(); })()`,
-    "see body[data-mixer=\"986,0\"]", "shot wide-mixer"],
+    `call document.body.dataset.mixer = (() => { const at = (s) => document.querySelector(s).getBoundingClientRect(); const c = at(".mix"), m = at(".main"); return [c.width, c.left - m.left - m.right + c.right].join(); })()`,
+    "see body[data-mixer=\"1010,0\"]", "shot wide-mixer"],
   // Issue #35: the tray flyout (`/?flyout`), with the real App answering from a frame out of sight. Icons only: names, state
   // and faults are in the tooltips, the one in use is pressed. A click switches the device, Escape closes it, and the app opens from it.
   flyout: [...twoMics, "go /?flyout", "see [aria-label=Output] [aria-pressed=true][title=\"Odyssey G65B (NVIDIA High Definition Audio). Active\"]", "see [aria-label=Mic] [aria-pressed=true][title=\"Microphone (7- Arctis Nova Pro Wireless). Active. Battery: 75 %\"]", "gone button.nav", "shot flyout",
