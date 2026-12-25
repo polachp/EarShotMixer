@@ -123,6 +123,8 @@ export interface HeadsetFeatures {
   settings: { key: string; label: string; min: number; max: number; names: string[] }[];
   /** Width and height of a 1-bit display we may draw on. */
   display: [number, number] | null;
+  /** The battery level comes in this many equal steps. Null: in percent. */
+  batterySteps: number | null;
 }
 
 export interface HeadsetApi {
@@ -637,7 +639,7 @@ export const mockHeadset = (): HeadsetApi => {
   };
   return {
     state: async () => state,
-    features: async () => g535() ? { model: "Logitech G535", dial: false, settings: [], display: null } : ({
+    features: async () => g535() ? { model: "Logitech G535", dial: false, settings: [], display: null, batterySteps: null } : ({
       model: "Arctis Nova Pro Wireless",
       dial: true,
       settings: [
@@ -645,6 +647,7 @@ export const mockHeadset = (): HeadsetApi => {
         { key: "anc", label: "Noise cancelling", min: 0, max: 2, names: ["Off", "Transparent", "On"] },
       ],
       display: [128, 64],
+      batterySteps: 8,
     }),
     set: async (key, value) => void ((window as any).headsetWrites = [...((window as any).headsetWrites ?? []), [key, value]]),
     draw: async (bits) => void ((window as any).lastFrame = bits),

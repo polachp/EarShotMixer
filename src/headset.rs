@@ -131,6 +131,8 @@ pub struct Features {
     pub settings: Vec<SettingInfo>,
     /// Width and height of the display, if there is one.
     pub display: Option<(usize, usize)>,
+    /// The battery level comes in this many equal steps, not in percent.
+    pub battery_steps: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
@@ -145,7 +147,11 @@ pub struct SettingInfo {
 impl Model {
     pub fn features(&self) -> Features {
         let settings = self.settings.iter().map(|s| SettingInfo { key: s.key, label: s.label, min: s.min, max: s.max, names: s.names }).collect();
-        Features { model: self.name, dial: !self.dial_on.is_empty(), settings, display: self.oled.as_ref().map(|o| (o.width, o.height)) }
+        let battery_steps = self.reports.iter().flat_map(|r| r.fields).find_map(|f| match f {
+            (Field::Battery, _, Decode::Steps(steps)) => Some(*steps),
+            _ => None,
+        });
+        Features { model: self.name, dial: !self.dial_on.is_empty(), settings, display: self.oled.as_ref().map(|o| (o.width, o.height)), battery_steps }
     }
 }
 

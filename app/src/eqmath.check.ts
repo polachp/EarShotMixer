@@ -775,9 +775,10 @@ import type { Saved } from "./store.ts";
   const file = (change: object) => JSON.stringify({ app: "EarShotMixer", settings: { ...JSON.parse(text).settings, ...change } });
   importSettings(file({ screen: undefined })); // from a version that didn't have it yet
   if (JSON.stringify(importSettings(file({ outputFader: undefined })).outputFader) !== '{"volume":1,"muted":false}') throw new Error("settings from before issue #74 play at full volume");
+  if (JSON.stringify(importSettings(file({ lowTold: ["G535"], batteryAlerts: undefined })).lowTold) !== '{"G535":20}') throw new Error("settings from before issue #82 keep who was warned");
   const refused = ["", "{", "null", "[]", "{}", '{"app":"EarShotMixer"}', '{"app":"EarShotMixer","settings":[]}', text.replace("EarShotMixer", "Other"),
     file({ library: [{ name: "x" }] }), file({ library: [{ name: "x", preset: { preampDb: 0, bands: [{ kind: "peak" }] } }] }), file({ outputs: [{ id: 1 }] }), file({ outputs: [{ id: "a", name: "A", correction: {} }] }),
-    file({ channels: { main: { presetName: "Flat", preset: {} } } }), file({ held: { main: [{}] } }), file({ balance: "0" }), file({ outputFader: { volume: "1", muted: false } }), file({ appPresets: { cs2: 1 } }), file({ mic: { list: "x" } })];
+    file({ channels: { main: { presetName: "Flat", preset: {} } } }), file({ held: { main: [{}] } }), file({ balance: "0" }), file({ outputFader: { volume: "1", muted: false } }), file({ appPresets: { cs2: 1 } }), file({ mic: { list: "x" } }), file({ batteryAlerts: { G535: 20 } }), file({ lowTold: { G535: "20" } })];
   for (const bad of refused) {
     let took = true;
     try { importSettings(bad); } catch { took = false; }
@@ -850,7 +851,7 @@ import { checkReport, checkResults, messageHex } from "./checksteps.ts";
 }
 console.log("headset check ok");
 // The battery (issue #40): whose it is, what it says, what stands beside the device in use when the headset is off, and when to warn.
-import { batteryBeside, batteryLabel, batteryOf, batteryWords, isOff, lowBattery } from "./headset.ts";
+import { alertSteps, batteryBeside, batteryLabel, batteryOf, batteryWords, isOff, lowBattery } from "./headset.ts";
 {
   const g535 = { name: "Logitech G535", online: true as boolean | null, battery: 0.72 as number | null, charging: false as boolean | null };
   const out = "Headset Earphone (Logitech G535 Gaming Headset)";
@@ -876,13 +877,28 @@ import { batteryBeside, batteryLabel, batteryOf, batteryWords, isOff, lowBattery
   if ([label({}), label({ battery: 0.15 }), label({ battery: 0.1, charging: true }), label({ battery: null, charging: true }), label({ online: false }), label({ battery: null })].join("|") !== "G535, battery: 72 %|G535, battery: 15 %, low|G535, battery: 10 %, charging|G535, battery: Charging|G535 is switched off|G535") throw new Error("the battery in full");
   if (!isOff(pair({ online: false }), "h") || isOff(pair({ online: false }), "s") || isOff(pair({ online: null }), "h") || isOff(pair({}), "h")) throw new Error("only the device in use, and only when it says it is off");
   // One warning per discharge, none while it charges or for a headset that never gave a level.
-  let told: string[] = [];
+  let told: Record<string, number> = {};
+  let alerts: Record<string, number[]> = {};
   const at = (battery: number | null, charging: boolean | null = null, online: boolean | null = true) => {
-    const next = lowBattery(told, [{ name: "X200", online, charging, battery }]);
+    const next = lowBattery(told, [{ name: "X200", online, charging, battery }], alerts);
     told = next.told;
-    return next.tell.length;
+    return next.tell.map((t) => t.title.replace("Headset battery is ", "")).join() || 0;
   };
   const warned = [at(null), at(0.21), at(0.2), at(0.19), at(0.22), at(0.2), at(null), at(0.15), at(0.15, true), at(0.18, false), at(0.6), at(0, null, false), at(0.204), at(0.4), at(0.1)].join("");
-  if (warned !== "00100000010" + "0100") throw new Error(`low battery: ${warned}`);
+  if (warned !== "00low000000low00low00") throw new Error(`low battery: ${warned}`);
+  // Issue #82: each picked level once, the lowest of several passed at once, none when none is picked, and only this headset's.
+  const run = (picked: number[], ...levels: number[]) => ((told = {}), (alerts = { X200: picked, Other: [20] }), levels.map((l) => at(l / 100)).join());
+  for (const [got, want] of [
+    [run([20, 10, 5], 21, 20, 11, 10, 12, 10, 5, 4, 9, 60, 15), "0,low,0,very low,0,0,almost empty,0,0,0,low"],
+    [run([5, 20, 10], 22, 4, 9, 18), "0,almost empty,0,0"],
+    [run([20, 5], 13, 8, 0), "low,0,almost empty"],
+    [run([10], 20, 11, 9), "0,0,very low"],
+    [run([], 20, 5, 0), "0,0,0"],
+  ])
+    if (got !== want) throw new Error(`battery levels: ${got}, expected ${want}`);
+  told = { X200: 20 };
+  alerts = { X200: [20, 10] };
+  if (at(0.15) !== 0 || at(0.1) !== "very low") throw new Error("a level already said stays said after a restart");
+  if (alertSteps(8) !== "This headset reports its battery in steps: 25 %, 13 %, 0 %. 20 % warns at 13 %; 10 % and 5 % warn together at 0 %.") throw new Error(alertSteps(8));
 }
 console.log("battery ok");

@@ -739,6 +739,34 @@ input[type="range"]:not(.fader)::-webkit-slider-thumb {
   opacity: 0.4;
 }
 
+/* The battery levels of a headset's notifications, side by side in one row. */
+.alert-levels {
+  flex: none;
+  display: flex;
+  gap: 20px;
+}
+
+.alert-levels label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.checkbox {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--faint);
+  border-radius: 4px;
+  background: var(--well);
+}
+
+.checkbox:checked {
+  border-color: var(--ink);
+  background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5 5 9l4.5-5.5' fill='none' stroke='%23111214' stroke-width='1.8'/%3E%3C/svg%3E") center / 12px no-repeat;
+}
+
 kbd {
   padding: 2px 8px;
   border: 1px solid var(--line-2);
