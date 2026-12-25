@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { About, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, InfoApi, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
+import type { About, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, totalGainDb } from "./eqmath";
@@ -1837,7 +1837,11 @@ function SettingsFile(p: { settings: Saved; imported: string | undefined; onImpo
 
 export function Settings(p: {
   startup: StartupApi;
-  info: InfoApi;
+  about: About | undefined;
+  updates: { auto: boolean; check: "checking" | "failed" | null; newVersion: string | null; upToDate: boolean };
+  onAutoUpdates(on: boolean): void;
+  onCheckForUpdate(): void;
+  onOpenRelease(): void;
   problems: number;
   hotkeysOn: boolean;
   hotkeys: Hotkey[];
@@ -1860,8 +1864,8 @@ export function Settings(p: {
   onOpenLogFolder(): void;
 }) {
   const [enabled, setEnabled] = useState(false);
-  const [about, setAbout] = useState<About>();
-  useEffect(() => void p.info.about().then(setAbout, () => {}), [p.info]);
+  const { about, updates } = p;
+  const updateState = updates.check === "failed" ? "Could not check with GitHub" : updates.check === null && updates.upToDate ? "Up to date" : "";
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
   /** The shortcut whose new keys are awaited, and why the last press wasn't taken. */
@@ -2031,21 +2035,46 @@ export function Settings(p: {
         </li>
       </ul>
 
-      <h2>About</h2>
+      <h2>Updates</h2>
+      {updates.newVersion && about && (
+        <p className="notice notice-above" role="status">
+          EarShotMixer {updates.newVersion} is out. You have {about.version}.
+          <button className="link" onClick={p.onOpenRelease}>
+            Open release page
+          </button>
+        </p>
+      )}
       <ul className="group">
         <li className="row">
-          <span className="row-title">Version</span>
-          <span className="row-detail row-selectable">
-            {about ? `${about.version} (${about.commit})${about.dev ? ", development build" : ""}` : ""}
+          <span className="row-title">
+            Version
+            <small className="row-selectable">{about ? `${about.version} (${about.commit})${about.dev ? ", development build" : ""}` : ""}</small>
           </span>
+          <span className="row-detail" role="status">{updateState}</span>
+          <button className="button" disabled={updates.check === "checking"} onClick={p.onCheckForUpdate}>
+            {updates.check === "checking" ? "Checking" : updates.check === "failed" ? "Try again" : "Check for updates"}
+          </button>
         </li>
+        <li>
+          <label className="row">
+            <span className="row-title">Check automatically once a day</span>
+            <input type="checkbox" role="switch" className="switch" checked={updates.auto} onChange={(e) => p.onAutoUpdates(e.target.checked)} />
+          </label>
+        </li>
+      </ul>
+      <p className="hint hint-below">
+        A check asks GitHub for the latest version and sends nothing about you or your setup. GitHub sees your IP address, as with any download. Nothing is installed by itself.
+      </p>
+
+      <h2>About</h2>
+      <ul className="group">
         <li className="row">
           <span className="row-title">License</span>
           <span className="row-detail">Free software, AGPL-3.0</span>
         </li>
       </ul>
       <p className="hint hint-below">
-        No account and no telemetry. EarShotMixer only goes online to fetch a headphone preset when you search for one.
+        No account and no telemetry. EarShotMixer only goes online to fetch a headphone preset when you search for one, and to look for a new version when you press the button or switch the daily check on.
       </p>
     </div>
   );

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import appIcon from "../src-tauri/icons/128x128.png";
-import type { AgentApi, CheckApi, HeadsetApi, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Preset, SetupApi, StartupApi, Status, TrayApi, WindowApi } from "./api";
+import type { About, AgentApi, CheckApi, HeadsetApi, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Preset, SetupApi, StartupApi, Status, TrayApi, WindowApi } from "./api";
 import { quickRow, trayPick } from "./tray";
 import type { QuickState } from "./tray";
 import { hotkeysWith } from "./hotkeys";
@@ -16,6 +16,7 @@ import type { AgentHost } from "./agent";
 import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, onThisPc, plannedNoiseRemoval, pushUndo } from "./store";
 import type { NamedPreset, Saved, SavedMic, SavedOutput, SettingsStore, UndoStep } from "./store";
 import { levelMatch, skippedText } from "./eqmath";
+import { checkedToday, isNewer } from "./updates";
 import { BatteryChip, BlindTest, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PresetPicker, Settings, Setup, StatusBlock, channelColor } from "./views";
 
 /** Game and Media on the headset display: "GAME + MEDIA" is 96 px in its bold 13 px, beside "CHAT" (35 px) on 124 px it would overlap (measured in Chromium, 2026-12-24). */
@@ -131,6 +132,9 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const [checking, setChecking] = useState<{ id: string; name: string; hardware: string } | null>(null);
   const [agentOn, setAgentOn] = useState(saved.agent);
   const [agentToken, setAgentToken] = useState(saved.agentToken);
+  const [updates, setUpdates] = useState(saved.updates);
+  const [updateCheck, setUpdateCheck] = useState<"checking" | "failed" | null>(null);
+  const [about, setAbout] = useState<About>();
   const [agentUrl, setAgentUrl] = useState<string | null>(null);
   const [agentError, setAgentError] = useState<string>();
   const [unreadable, setUnreadable] = useState(saved.unreadable);
@@ -158,10 +162,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     return () => clearInterval(poll);
   }, [engine]);
 
-  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agent: agentOn, agentToken, mic, unreadable };
+  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agent: agentOn, agentToken, mic, updates, unreadable };
   useEffect(
     () => void settings.save(now),
-    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agentOn, agentToken, mic, unreadable],
+    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agentOn, agentToken, mic, updates, unreadable],
   );
 
   // The mic path follows its settings; the backend keeps it open and reopens it by itself.
@@ -204,6 +208,26 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   useEffect(() => void p.check.setLearned(learned).then(setHeard, () => {}), [p.check, learned]);
   // Every headset that says something about itself: the one with a table first, then the ones a check learned to read.
   const headsets = useMemo(() => [...(headset?.model ? [{ name: inDeviceName(headset.model), online: headset.online, charging: headset.charging, battery: headset.battery }] : []), ...heard], [headset, heard]);
+  // Looking for a new version goes online, so only when asked to: the button, or the daily check once it is switched on.
+  const checkForUpdate = useCallback(() => {
+    setUpdateCheck("checking");
+    p.info.latestVersion().then(
+      (latest) => {
+        setUpdates((old) => ({ ...old, latest, checked: Date.now() }));
+        setUpdateCheck(null);
+      },
+      () => setUpdateCheck("failed"),
+    );
+  }, [p.info]);
+  useEffect(() => {
+    if (!updates.auto) return;
+    const look = () => checkedToday(updates.checked, Date.now()) || checkForUpdate();
+    look();
+    const poll = setInterval(look, 3600_000); // also the retry when there was no network
+    return () => clearInterval(poll);
+  }, [updates.auto, updates.checked, checkForUpdate]);
+  useEffect(() => void p.info.about().then(setAbout, () => {}), [p.info]);
+  const newVersion = about && updates.latest && isNewer(updates.latest, about.version) ? updates.latest : null;
   const toldLow = useRef(lowTold);
   useEffect(() => {
     const { told, tell } = lowBattery(toldLow.current, headsets);
@@ -762,7 +786,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     );
   };
 
-  const navButton = (to: View, label: React.ReactNode, extra?: { current?: boolean; detail?: string; color?: string; icon?: keyof typeof NAV_ICONS; onClick?(): void }) => (
+  const navButton = (to: View, label: React.ReactNode, extra?: { current?: boolean; detail?: string; /** An amber dot, and what it is about. */ alert?: string; color?: string; icon?: keyof typeof NAV_ICONS; onClick?(): void }) => (
     <button
       key={typeof label === "string" ? label : to}
       className="nav"
@@ -777,6 +801,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       {extra?.color && <i className="swatch" style={{ background: extra.color }} aria-hidden="true" />}
       <span className="nav-label">{label}</span>
       {extra?.detail && <small>{extra.detail}</small>}
+      {extra?.alert && <i className="status-dot is-update" role="img" aria-label={extra.alert} title={extra.alert} />}
     </button>
   );
 
@@ -806,7 +831,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
           {(features || heard.length > 0) && navButton("plugins", "Plugins", { icon: "plugins" })}
         </nav>
         <nav className="nav-secondary" aria-label="App">
-          {navButton("settings", "Settings", { icon: "settings", current: view === "settings" || UNDER_SETTINGS.has(view) })}
+          {navButton("settings", "Settings", { icon: "settings", alert: newVersion ? `EarShotMixer ${newVersion} is out` : undefined, current: view === "settings" || UNDER_SETTINGS.has(view) })}
         </nav>
         {/* A click on an icon pins that device, as "Play here", "Use this" and the tray do; with one there is no order to overrule. */}
         <StatusBlock
@@ -1043,7 +1068,11 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
         {view === "settings" && (
           <Settings
             startup={p.startup}
-            info={p.info}
+            about={about}
+            updates={{ auto: updates.auto, check: updateCheck, newVersion, upToDate: !newVersion && checkedToday(updates.checked, Date.now()) }}
+            onAutoUpdates={(auto) => setUpdates({ ...updates, auto })}
+            onCheckForUpdate={checkForUpdate}
+            onOpenRelease={() => void p.info.openRelease().catch(() => {})}
             problems={entries.filter((e) => e.level !== "info").length}
             hotkeysOn={hotkeysOn}
             hotkeys={hotkeys}

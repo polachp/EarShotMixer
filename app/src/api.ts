@@ -1,4 +1,5 @@
 import type { ExtraChannel } from "./devices";
+import { versionOf } from "./updates";
 import type { QuickState } from "./tray";
 import type { WidgetPlace } from "./store";
 import { curve } from "./micsetup";
@@ -82,6 +83,10 @@ export interface InfoApi {
   /** One Windows notification, under the app's name. */
   notify(title: string, text: string): Promise<void>;
   about(): Promise<About>;
+  /** The newest released version, like "0.4.0", asked from GitHub. */
+  latestVersion(): Promise<string>;
+  /** The newest release in the browser. */
+  openRelease(): Promise<void>;
   /** Seconds since the keyboard or mouse was last touched. */
   idleSeconds(): Promise<number>;
 }
@@ -347,9 +352,15 @@ export async function tauriSetup(): Promise<SetupApi> {
   };
 }
 
+async function githubLatest(): Promise<string> {
+  const r = await fetch("https://api.github.com/repos/polachp/EarShotMixer/releases/latest", { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+  if (!r.ok) throw new Error(`GitHub: HTTP ${r.status}`);
+  return versionOf((await r.json()).tag_name);
+}
+
 export async function tauriInfo(): Promise<InfoApi> {
   const { invoke } = await import("@tauri-apps/api/core");
-  return { notify: (title, text) => invoke("notify", { title, text }), about: () => invoke("about"), idleSeconds: () => invoke("idle_seconds") };
+  return { notify: (title, text) => invoke("notify", { title, text }), about: () => invoke("about"), latestVersion: githubLatest, openRelease: () => invoke("open_release"), idleSeconds: () => invoke("idle_seconds") };
 }
 
 export async function tauriHotkeys(): Promise<HotkeyApi> {
@@ -560,7 +571,16 @@ export function mockStartup(): StartupApi {
   return { startsWithWindows: async () => on, setStartsWithWindows: async (enabled) => void (on = enabled) };
 }
 
-export const mockInfo = (): InfoApi => ({ notify: async (_title, text) => void ((window as any).notified = [...((window as any).notified ?? []), text]), about: async () => ({ version: "0.0.0", commit: "preview", dev: true }), idleSeconds: async () => (window as any).idleSeconds ?? 0 });
+/** `window.latestVersion` is what GitHub answers; null: it doesn't. */
+async function mockLatest(): Promise<string> {
+  const w = window as any;
+  w.versionChecks = (w.versionChecks ?? 0) + 1;
+  await new Promise((r) => setTimeout(r, 300));
+  if (w.latestVersion === null) throw new Error("offline");
+  return versionOf(w.latestVersion ?? "v0.0.0");
+}
+
+export const mockInfo = (): InfoApi => ({ notify: async (_title, text) => void ((window as any).notified = [...((window as any).notified ?? []), text]), about: async () => ({ version: "0.0.0", commit: "preview", dev: true }), latestVersion: mockLatest, openRelease: async () => void ((window as any).releaseOpened = true), idleSeconds: async () => (window as any).idleSeconds ?? 0 });
 
 /**
  * A Nova Pro at 75 %, or with `?g535` a G535; `&battery=18`, `&charging` and `&away` say how it is.
