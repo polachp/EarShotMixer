@@ -369,6 +369,9 @@ a,
 .window-controls {
   display: flex;
   align-self: stretch;
+  /* In a wide window the toolbar's controls end where the centred 720 px column does: half the toolbar (its 28 px padding
+     isn't in 100%) less half the column, the 12 px gap and these three buttons (138 px). */
+  margin-left: max(0px, calc(50% + 14px - 360px - 12px - 138px));
 }
 
 .window-controls button {
@@ -1005,11 +1008,12 @@ kbd {
   margin-top: 0;
 }
 
+/* Five bands, the most a starter preset has, fit beside the whole-curve controls even in the smallest window. */
 .bands-scroll {
   position: relative; /* the columns' offsets are measured from here */
   flex: 1;
   min-width: 0;
-  padding: 2px 14px;
+  padding: 2px 10px;
   border-radius: var(--r-panel) 0 0 var(--r-panel);
   overflow-x: auto;
 }
@@ -1019,14 +1023,18 @@ kbd {
   display: grid;
   align-content: start;
   gap: 10px;
-  width: 190px;
-  padding: 10px 14px;
+  width: 146px;
+  padding: 10px;
   border-left: 1px solid var(--line);
 }
 
 .bands-actions {
   display: flex;
   gap: 8px;
+}
+
+.bands-scroll:not([hidden]) + .bands-side .bands-actions {
+  flex-direction: column;
 }
 
 .bands-actions .button {
@@ -1037,11 +1045,12 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px;
 }
 
 .bands-preamp .cell {
-  width: 78px;
+  width: 76px;
+  padding: 0 6px;
 }
 
 /* A flat curve has no columns: the whole-curve controls take the row. */
@@ -1075,10 +1084,10 @@ kbd {
   position: sticky;
   left: 0;
   z-index: 1;
-  width: 56px;
+  width: 42px;
   padding-left: 0;
   background: var(--surface);
-  box-shadow: -14px 0 0 var(--surface); /* the padding beside it, where the bands would show again */
+  box-shadow: -10px 0 0 var(--surface); /* the padding beside it, where the bands would show again */
 }
 
 .bands .bands-spacer {
@@ -1144,11 +1153,11 @@ kbd {
 }
 
 select.cell {
-  min-width: 92px;
+  min-width: 80px;
   max-width: none;
-  padding-right: 24px;
+  padding: 0 18px 0 6px;
   background-color: var(--well);
-  background-position: right 6px center;
+  background-position: right 3px center;
   font-size: 12px;
   cursor: default;
 }
@@ -1166,14 +1175,49 @@ select.cell {
   display: none;
 }
 
-/* A channel's compressor, one strip under the bands. The page scrolls before the graph gets too small to use. */
+/* A window wider than the column adds space on both sides, it doesn't stretch the content. The right side is 12 px short,
+   room for a scrollbar, so the column neither moves nor shrinks when one appears. */
+.main > .eq,
+.main > .page,
+.main > .console {
+  --column: 720px;
+  --side: calc((100% - var(--column)) / 2);
+  padding-left: max(var(--gutter, 28px), var(--side));
+  padding-right: max(var(--gutter, 28px), var(--side) - 12px);
+}
+
+.main > .page-wide {
+  --column: 1040px;
+}
+
+/* Three channels at their widest and the output: 3 x 250 + 200 and the gaps. */
+.main > .console {
+  --column: 986px;
+}
+
+.console > * {
+  max-width: 986px;
+}
+
+/* Centres its own panel. */
+.main > .blind {
+  padding-inline: 28px;
+}
+
+/* A channel's page. The first row is the graph: it takes the height the rest leaves it, never under 200 px (below
+   that the page scrolls) and never over 360 px (720 : 360 is 2 : 1). */
 .main > .eq {
+  display: grid;
+  grid-template: minmax(200px, 360px) / minmax(0, 720px);
+  grid-auto-rows: auto;
+  align-content: start;
   overflow-y: auto;
 }
 
-/* The graph takes the height Advanced leaves it, never under 200 px; below that the page scrolls. */
-.main > .eq > .eq-card > .eq-stage {
-  min-height: 200px;
+.main > .eq > .eq-card {
+  grid-row: span 2;
+  display: grid;
+  grid-template-rows: subgrid;
 }
 
 .compressor {
@@ -2578,10 +2622,8 @@ li.row > .row-title:has(> small) {
     padding-left: 18px;
   }
 
-  .eq,
-  .console,
-  .page {
-    padding-inline: 18px;
+  .main {
+    --gutter: 18px;
   }
 
   .page .eq {
@@ -2619,40 +2661,6 @@ li.row > .row-title:has(> small) {
   .strip-foot output {
     font-size: 16px;
   }
-
-  /* Five bands, the most a starter preset has, fit beside the whole-curve controls. */
-  .bands-side {
-    width: 146px;
-    padding-inline: 10px;
-  }
-
-  .bands-scroll:not([hidden]) + .bands-side .bands-actions {
-    flex-direction: column;
-  }
-
-  .bands-preamp {
-    gap: 4px;
-  }
-
-  .bands-preamp .cell {
-    width: 76px;
-    padding: 0 6px;
-  }
-
-  .bands-scroll {
-    padding-inline: 10px;
-  }
-
-  .bands th[scope="row"] {
-    width: 42px;
-  }
-
-  select.cell {
-    min-width: 80px;
-    padding: 0 18px 0 6px;
-    background-position: right 3px center;
-  }
-
 }
 
 @media (max-height: 660px) {

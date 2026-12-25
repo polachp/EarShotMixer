@@ -280,6 +280,17 @@ export const journeys = {
     "go /?media&chat44", "click button.nav::Chat", "see .noise-removal input:disabled", "see .noise-removal output::Off", "see .noise-removal small::Needs EarShotMixer Chat at 48 kHz in Windows", "inview .noise-removal", "shot chat-noise-44k",
     "go /?media&chat", "click button.nav::Chat", "see .noise-removal output::25 %",
     `call document.querySelector(".noise-removal input").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))`, "see .noise-removal output::Off"],
+  // A wide window doesn't stretch a page, it centres it. A channel: 720 px, the graph 359 px plus the card's border, as much space left as right, the toolbar's controls ending with it, the window buttons in the corner. The Mixer: 986 px.
+  "wide-window": ["go /?media&chat", ...playing.slice(1), "click button.nav::Chat", "see .eq-card",
+    "call Object.assign(document.querySelector('.window').style, { width: '1900px', height: '1000px' })", "wait 300",
+    `call document.body.dataset.wide = (() => { const at = (s) => document.querySelector(s).getBoundingClientRect(); const right = Math.round(at(".eq-card").right); return [at(".eq-card").width, at(".eq-stage").height, at(".eq-card").left - at(".main").left - at(".main").right + at(".eq-card").right, Math.round(at(".toolbar [aria-label='Level, every channel']").right) - right, Math.round(at(".window-controls").right)].join(); })()`,
+    "see body[data-wide=\"720,359,0,0,1900\"]",
+    // A starter preset's five bands fit in the column without scrolling sideways.
+    "click button.preset-trigger", "click button.preset-row::Footsteps", "click .eq-advanced summary", "see .bands-scroll th:nth-child(6)",
+    "call document.body.dataset.fits = (() => { const b = document.querySelector('.bands-scroll'); return b.clientWidth > 0 && b.scrollWidth <= b.clientWidth; })()", "see body[data-fits=true]", "shot wide-channel",
+    "click button.nav::Mixer", "see .strips",
+    `call document.body.dataset.mixer = (() => { const at = (s) => document.querySelector(s).getBoundingClientRect(); const c = at(".crossfade"), m = at(".main"); return [c.width, c.left - m.left - m.right + c.right].join(); })()`,
+    "see body[data-mixer=\"986,0\"]", "shot wide-mixer"],
   // Long pages have failed to scroll, and clicks have been swallowed, before.
   log: ["go /", "click button.nav::Settings", "click button.button::View log", "see h2.toolbar-title::Log", "shot log"],
 };
