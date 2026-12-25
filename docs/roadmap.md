@@ -594,3 +594,13 @@ Mic volume, Remove background noise and Pitch, in that order, are one row each (
 The mic EQ lost its preamp. In `mic.rs` the voice goes through the compressor, then the volume, then `eq.process`, which starts with the preamp, then the bands and the limiter: two plain gains in a row, so the preamp could do nothing that Mic volume can't. A saved preamp is added to Mic volume on load, held to its -12 to +12 dB, so only a sum outside that range sounds different. The "Loudest point" warning stays for the bands' boosts, counts Mic volume in, and its link lowers Mic volume. For an agent, `set_mic` has `volume_db` in place of `preamp_db`, and no longer turns the voice down to make room for its boosts. The channels keep their preamp.
 
 Checked: `npm run check` (the migration, the agent) and the journeys `mic-rows`, `mic-migrate`, `mic-effects`, `mic-eq-footer`, `mic-column` and `reset-mic` on the mock backend. **Not checked:** the sound on a real microphone, an update of the installed app with a saved mic preamp, and a screen reader.
+
+## A volume for the whole output (2026-12-25, issue #74)
+
+The Mixer's Output card had a meter and nothing to move. It now has the channels' fader, dB value and Mute (variant A of the mockup), over everything EarShotMixer plays: one volume for all outputs, saved and exported as `outputFader`. The owner left it out of the quick controls.
+
+In the engine it is one gain at the very end (`Dsp::apply_volume`, both backends): after the correction and the limiter, so it can't clip and doesn't change how hard the limiter works, and with the EQ off too. It only turns down, 0 dB is the most, and a change ramps over one block. The Windows volume is only read, as before (`windows_gain` in `native.rs`), and the two add up. The meter shows the level after it; the analyser and the agent's `listen` measure before it, so a low volume doesn't sink the curve. It turns the ear test down too. While the Output is silent the ear test doesn't start and says why, and a channel's page and the blind comparison say "Output is muted" with "Unmute it". `get_state` has it as the output's `volume_db`.
+
+As with the channels' faders, quitting EarShotMixer takes it away: apps then play straight to the output at the Windows volume, which can be a jump up.
+
+Checked: `cargo test` (the gain starts at full, ramps, stays, never boosts), `npm run check` (`get_state`, settings from before, a damaged file) and the `output-volume` journey on the mock backend. **Not checked:** the sound on a real output (clicks while dragging, the level against the Windows volume), the installed app, a real agent, and a screen reader.

@@ -182,11 +182,12 @@ let comparing: [string, string, string] | null = null;
 let ended: unknown;
 let earOpened = false;
 const setup = { loud: false, saves: true };
+const outputFader = { volume: 1, muted: false };
 let chat: Record<string, unknown> | null = null; // the Chat channel, once a check adds it
 const chatSet: number[] = [];
 let mic = { strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: { preampDb: 0, bands: [] } as ReturnType<typeof toPreset> };
 const host = {
-  state: () => ({ running: true, bypass: false, ...setup, headsets: [{ name: "G535", status: "Off" }], channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }, ...(chat ? [chat] : [])], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] } }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" }, battery: "72 %" }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null }),
+  state: () => ({ running: true, bypass: false, ...setup, headsets: [{ name: "G535", status: "Off" }], channels: [{ key: "main", label: "Game", presetName: "Flat", preset: { preampDb: 0, bands: [] }, sampleRate: 48000, volume: 1, muted: false }, ...(chat ? [chat] : [])], output: { name: "Arctis", correction: null, spatial: false, presets: {}, earTest: { date: "2026-12-18", correction: null, points: [{ hz: 63, deviationDb: 4.5, limited: false }] }, ...outputFader }, device: { name: "EarShotMixer", spatial: true }, headset: { model: "Arctis Nova Pro Wireless", settings: { "Noise cancelling": "On" }, battery: "72 %" }, presets: ["Footsteps"], apps: [{ name: "Game.exe", open: true, channel: "Game", preset: null }], comparison: null }),
   preset: (name: string) => (name === "Footsteps" ? { preampDb: -3, bands: [{ kind: "peak", fc: 3000, gainDb: 3, q: 1.41 }] } : null),
   saveCurve: (name: string, preset: ReturnType<typeof toPreset>) => void saved.push({ name, preset }),
   setSound: (channel: string, name: string, preset: ReturnType<typeof toPreset>) => void applied.push({ channel, name, preset }),
@@ -283,6 +284,9 @@ const read = await tool("get_preset", { name: "Footsteps" });
 if (read.error || read.bands[0].fc !== 3000 || !(await tool("get_preset", { name: "Nope" })).error) throw new Error(`get_preset: ${JSON.stringify(read)}`);
 const state = await tool("get_state", {});
 if (!state.earshotmixer_device.spatial_sound.startsWith("on") || state.output.spatial_sound !== "off" || state.headset.set_by_earshotmixer["Noise cancelling"] !== "On" || state.headset.battery !== "72 %") throw new Error(`get_state: ${JSON.stringify(state)}`);
+// The volume over the whole mix (issue #74): in dB, or muted.
+const outputDb = async (fader: Partial<typeof outputFader>) => (Object.assign(outputFader, fader), (await tool("get_state", {})).output.volume_db);
+if ((await outputDb({})) !== 0 || (await outputDb({ volume: 0.5 })) !== -12 || (await outputDb({ muted: true })) !== "muted" || (await outputDb({ volume: 0, muted: false })) !== "muted" || (await outputDb({ volume: 1 })) !== 0) throw new Error("get_state shows the output volume");
 // A switched-off headset, the Loud level (preamp cuts don't count) and settings that can't be saved are all said.
 if (state.headsets[0].status !== "Off" || !state.level.startsWith("headroom") || state.warning) throw new Error(`get_state: ${JSON.stringify(state)}`);
 Object.assign(setup, { loud: true, saves: false });
@@ -769,9 +773,10 @@ import type { Saved } from "./store.ts";
   if (settingsSummary(next) !== "1 preset, 1 headphone correction, 2 app rules, 2 outputs and 0 mics.") throw new Error(settingsSummary(next));
   const file = (change: object) => JSON.stringify({ app: "EarShotMixer", settings: { ...JSON.parse(text).settings, ...change } });
   importSettings(file({ screen: undefined })); // from a version that didn't have it yet
+  if (JSON.stringify(importSettings(file({ outputFader: undefined })).outputFader) !== '{"volume":1,"muted":false}') throw new Error("settings from before issue #74 play at full volume");
   const refused = ["", "{", "null", "[]", "{}", '{"app":"EarShotMixer"}', '{"app":"EarShotMixer","settings":[]}', text.replace("EarShotMixer", "Other"),
     file({ library: [{ name: "x" }] }), file({ library: [{ name: "x", preset: { preampDb: 0, bands: [{ kind: "peak" }] } }] }), file({ outputs: [{ id: 1 }] }), file({ outputs: [{ id: "a", name: "A", correction: {} }] }),
-    file({ channels: { main: { presetName: "Flat", preset: {} } } }), file({ held: { main: [{}] } }), file({ balance: "0" }), file({ appPresets: { cs2: 1 } }), file({ mic: { list: "x" } })];
+    file({ channels: { main: { presetName: "Flat", preset: {} } } }), file({ held: { main: [{}] } }), file({ balance: "0" }), file({ outputFader: { volume: "1", muted: false } }), file({ appPresets: { cs2: 1 } }), file({ mic: { list: "x" } })];
   for (const bad of refused) {
     let took = true;
     try { importSettings(bad); } catch { took = false; }

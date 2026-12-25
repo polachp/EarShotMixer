@@ -179,6 +179,15 @@ impl PeakMeter {
     }
 }
 
+/// Scales interleaved `samples`, moving from `from` to `to` across them so a change never clicks.
+pub(crate) fn ramp(samples: &mut [f32], frame: usize, from: f32, to: f32) {
+    let frames = (samples.len() / frame).max(1) as f32;
+    for (i, f) in samples.chunks_mut(frame).enumerate() {
+        let g = from + (to - from) * (i + 1) as f32 / frames;
+        f.iter_mut().for_each(|x| *x *= g);
+    }
+}
+
 /// The channel the audio backends run noise removal on (`ChannelDsp::noise_removal`): the voices
 /// of a call. Game and Media carry sounds RNNoise would take for noise.
 pub const CHAT: &str = "chat";
@@ -240,7 +249,6 @@ impl ChannelDsp {
 
 /// Everything the audio callbacks share with the rest of the app. `eq` is the output's EQ, applied
 /// to the mix; each channel has its own on top of that.
-#[derive(Default)]
 pub struct Dsp {
     pub eq: PresetCell,
     bypass: AtomicBool,
@@ -248,14 +256,49 @@ pub struct Dsp {
     loud: AtomicBool,
     analysing: AtomicBool,
     tap: Mutex<Tap>,
-    /// The finished mix, after the output EQ and the limiter.
+    /// Linear gain over the whole mix, 0 (muted) to 1.
+    volume: AtomicU32,
+    /// What goes to the device, after the output EQ, the limiter and the volume.
     pub meter: PeakMeter,
     channels: Mutex<HashMap<String, Arc<ChannelDsp>>>,
     /// The ear test's signal: what is wanted, and the generator the output is playing.
     probe: Mutex<(Option<Tone>, Option<Probe>)>,
 }
 
+impl Default for Dsp {
+    fn default() -> Self {
+        Dsp {
+            eq: PresetCell::default(),
+            bypass: AtomicBool::default(),
+            loud: AtomicBool::default(),
+            analysing: AtomicBool::default(),
+            tap: Mutex::default(),
+            volume: AtomicU32::new(1f32.to_bits()),
+            meter: PeakMeter::default(),
+            channels: Mutex::default(),
+            probe: Mutex::default(),
+        }
+    }
+}
+
 impl Dsp {
+    pub fn set_volume(&self, volume: f32) {
+        self.volume.store(volume.clamp(0.0, 1.0).to_bits(), Relaxed);
+    }
+
+    pub fn volume(&self) -> f32 {
+        f32::from_bits(self.volume.load(Relaxed))
+    }
+
+    /// For the output callback, after the limiter and with the EQ off too. `heard` is the volume the last block ended on.
+    pub fn apply_volume(&self, data: &mut [f32], channels: usize, heard: &mut f32) {
+        let volume = self.volume();
+        if !data.is_empty() && (volume != 1.0 || *heard != volume) {
+            ramp(data, channels, *heard, volume);
+            *heard = volume;
+        }
+    }
+
     /// Replaces everything that plays with the ear test's signal, or stops it with `None`.
     pub fn set_probe(&self, tone: Option<Tone>) {
         self.probe.lock().unwrap().0 = tone.map(Tone::clamped);
@@ -521,6 +564,27 @@ impl Drop for Engine {
 mod tests {
     use super::*;
     use crate::eq::{Band, Kind};
+
+    #[test]
+    fn the_output_volume_starts_full_ramps_to_a_change_and_stays_there() {
+        let dsp = Dsp::default();
+        let mut heard = dsp.volume();
+        let mut play = |dsp: &Dsp| {
+            let mut block = vec![1.0f32; 4]; // 2 stereo frames
+            dsp.apply_volume(&mut block, 2, &mut heard);
+            block
+        };
+        assert_eq!(play(&dsp), [1.0; 4]);
+        dsp.set_volume(0.5);
+        assert_eq!(play(&dsp), [0.75, 0.75, 0.5, 0.5]);
+        assert_eq!(play(&dsp), [0.5; 4]);
+        dsp.set_volume(0.0);
+        play(&dsp);
+        assert_eq!(play(&dsp), [0.0; 4]);
+        dsp.set_volume(4.0);
+        play(&dsp);
+        assert_eq!(play(&dsp), [1.0; 4], "it never boosts");
+    }
 
     #[test]
     fn meters_report_the_loudest_sample_once() {

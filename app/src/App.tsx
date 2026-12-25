@@ -98,6 +98,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   // Which output's correction the Devices page should open with, when another page sends people there.
   const [openCorrection, setOpenCorrection] = useState<string>();
   const [refused, setRefused] = useState<string[]>([]);
+  const [outputFader, setOutputFader] = useState(saved.outputFader);
+  const unmuteOutput = outputFader.muted ? () => setOutputFader({ ...outputFader, muted: false }) : undefined;
+  const outputGain = outputFader.muted ? 0 : outputFader.volume ** 2; // squared as the channels' (gainOf)
+  useEffect(() => void engine.setVolume(outputGain).catch(() => {}), [engine, outputGain]);
   const [bypass, setBypass] = useState(saved.bypass);
   const [loud, setLoud] = useState(saved.loud);
   // A blind test always plays through the EQ: bypassed, its two presets would sound the same.
@@ -162,10 +166,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     return () => clearInterval(poll);
   }, [engine]);
 
-  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agent: agentOn, agentToken, mic, updates, unreadable };
+  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, outputFader, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agent: agentOn, agentToken, mic, updates, unreadable };
   useEffect(
     () => void settings.save(now),
-    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agentOn, agentToken, mic, updates, unreadable],
+    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, outputFader, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agentOn, agentToken, mic, updates, unreadable],
   );
 
   // The mic path follows its settings; the backend keeps it open and reopens it by itself.
@@ -613,7 +617,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       loud,
       saves: saved.unreadable?.copied !== false, // as loaded: dismissing the notice makes no room
       channels: channels.map((c) => ({ key: c.key, label: c.label, sampleRate: c.device.sampleRate, ...(mixer[c.key] ?? DEFAULT_CHANNEL) })),
-      output: editing ? { name: fullNameOf(editing.id), correction: editing.correction ?? null, spatial: devices.find((d) => d.id === editing.id)?.spatial ?? null, presets: editing.presets ?? {}, earTest: editing.earTest ?? null } : null,
+      output: editing ? { name: fullNameOf(editing.id), correction: editing.correction ?? null, spatial: devices.find((d) => d.id === editing.id)?.spatial ?? null, presets: editing.presets ?? {}, earTest: editing.earTest ?? null, ...outputFader } : null,
       device: findVirtualDevice(devices) ? { name: findVirtualDevice(devices)!.name, spatial: findVirtualDevice(devices)!.spatial ?? null } : null,
       headset:
         features && headset?.online
@@ -974,8 +978,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
               playing={comparison.playing}
               revealed={comparison.revealed}
               playingAudio={audioOn}
-              silent={gainOf(editingChannel.key) === 0 ? editingChannel.label : null}
-              onUnmute={sound.muted ? () => setMixer({ ...mixer, [editingChannel.key]: { ...sound, muted: false } }) : undefined}
+              silent={outputGain === 0 ? "Output" : gainOf(editingChannel.key) === 0 ? editingChannel.label : null}
+              onUnmute={outputGain === 0 ? unmuteOutput : sound.muted ? () => setMixer({ ...mixer, [editingChannel.key]: { ...sound, muted: false } }) : undefined}
               accent={channelColor(editingChannel.key)}
               onPlay={(playing) => setComparison({ ...comparison, playing })}
               onReveal={() => setComparison({ ...comparison, revealed: true })}
@@ -993,7 +997,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
               morphKey={`${editingChannel.key}|${sound.presetName.replace(/ \(edited\)$/, "")}`}
               onPreset={applyPreset}
               onUndo={undoSteps[editingChannel.key]?.length ? () => undo(editingChannel.key) : null}
-              muted={sound.muted ? { label: editingChannel.label, unmute: () => setMixer({ ...mixer, [editingChannel.key]: { ...sound, muted: false } }) } : undefined}
+              muted={unmuteOutput ? { label: "Output", unmute: unmuteOutput } : sound.muted ? { label: editingChannel.label, unmute: () => setMixer({ ...mixer, [editingChannel.key]: { ...sound, muted: false } }) } : undefined}
               spectrum={spectrum}
               onAnalysing={setAnalysing}
               onBrowsePresets={() => setPickerOpen(editingChannel.key)}
@@ -1034,6 +1038,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             micMuted={!!headset?.online && !!headset.micMuted && battery?.device.id === (activeId ?? editing?.id)}
             channels={channels.map((c) => ({ key: c.key, label: c.label, deviceId: c.device.id, device: c.device.name.replace(/ \(.*\)$/, ""), ...(mixer[c.key] ?? DEFAULT_CHANNEL) }))} // the name to look for in an app's device list
             balance={balance}
+            outputFader={outputFader}
+            onOutputFader={setOutputFader}
             bypass={bypass}
             onEqOn={() => setBypass(false)}
             setup={p.setup}
@@ -1211,6 +1217,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             key={editing.id} // another output took over: its test starts from scratch
             device={nameOf(editing.id)}
             playing={activeId === editing.id}
+            silent={outputGain === 0}
             correction={bypass ? null : (editing.correction?.name ?? null)}
             last={editing.earTest ?? null}
             onTone={(tone) => void engine.setProbe(tone).catch(() => {})}
