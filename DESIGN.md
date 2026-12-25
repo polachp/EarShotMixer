@@ -308,6 +308,10 @@ Line art on a 16px grid, drawn 18px with a 1.3 stroke in currentColor (`deviceic
 
 The battery chip (`BatteryChip`) is a 20x12 line mark and a 12px/500 figure in Ink: filled by level, Amber at 20 % or less, a bolt and "Charging" without a figure, struck out and Dim when the headset is off. It sits at the right of "Playing on", first on a device row's second line, under the output's name in the Mixer and beside "Output" in the quick controls. While the headset is off and something else plays, it says whose it is ("G535 is off"). Never green: that is the device in use. A headset that can't be read draws nothing.
 
+The same level stands under the headset's icon wherever a device is a button or a list entry: a 2px bar 4px wider than the icon, Ink on Line 3, as long as the battery is full, Amber at 20 % or less; the icon sits 2px higher and keeps its colour. While charging a small Ink bolt splits a Faint bar, without a level. Off, there is no bar and the icon is struck out. The words are in the button's label or tooltip; in Devices and Mic the chip in the row has them.
+
+A headset that is off but still in use (switching is off, or there is nothing else) is never green: the sidebar says "Headset off" with a Faint dot, its row in Devices or Mic has a 3px Faint bar on the left and a grey "Headset off" badge, its quick tile the same Faint bar, and the mic switch says "Headset off".
+
 ### Quick controls
 The flyout over the tray icon and the desktop widget are windows exactly as large as their content (`Quick.tsx`): Surface fill, Line 2 border, 8px radius (what Windows 11 cuts the window to). A 34px header over a Line rule: the app icon (18px), the name (12px/600) and a 24px gear that opens the app. Then the outputs and the mics as tiles (Raise, Line 2 border, 6px radius, icon in Dim); names, state and faults are in the tooltips. The device in use takes the look of its row in Devices: a 3px green bar on the left, the 9% tint, a 35% green border, a green icon, and a small tick in the corner. An offline device is at 40%; a fault has a Red border, icon and "!".
 

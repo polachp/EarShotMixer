@@ -25,6 +25,14 @@ export function batteryOf(headsets: LearnedHeadset[], device: string): Battery |
 
 export const batteryWords = (b: Battery): string => (b.kind === "off" ? "Off" : b.percent === null ? "Charging" : `${b.percent} %`);
 
+/** The same in full, for tooltips and screen readers: there "low" and "charging" are words. */
+export const batteryInFull = (b: Battery): string => `${batteryWords(b)}${b.kind === "charging" && b.percent !== null ? ", charging" : ""}${b.kind === "level" && b.low ? ", low" : ""}`;
+export const batteryLabel = (device: string, b: Battery | null | undefined): string =>
+  !b ? device : b.kind === "off" ? `${device} is switched off` : `${device}, battery: ${batteryInFull(b)}`;
+
+/** Whether the device in use, or the one that would be, is a headset that is switched off. */
+export const isOff = (devices: { id: string; battery?: Battery | null }[], current: string | null | undefined): boolean => devices.some((d) => d.id === current && d.battery?.kind === "off");
+
 /** The battery to show beside the device in use: its own, or that of a headset in the same list that is off, which is why something else is in use. */
 export function batteryBeside<D extends { id: string; battery?: Battery | null }>(devices: D[], current: string | null | undefined): { device: D; battery: Battery } | null {
   const device = devices.find((d) => d.id === current && d.battery) ?? devices.find((d) => d.battery?.kind === "off");

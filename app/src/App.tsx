@@ -7,7 +7,7 @@ import { hotkeysWith } from "./hotkeys";
 import { unchanged } from "./api";
 import { iconOf } from "./deviceicons";
 import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, hardwareName, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isVirtualDevice, lostNames, pickMic, shortName, virtualChannels } from "./devices";
-import { batteryBeside, batteryOf, inDeviceName, lowBattery } from "./headset";
+import { batteryBeside, batteryOf, inDeviceName, isOff, lowBattery } from "./headset";
 import { BUILTIN } from "./builtin";
 import { createAgent } from "./agent";
 import { HeadsetCheck } from "./HeadsetCheck";
@@ -530,13 +530,16 @@ export default function App(p: {
   const outputRail = outputs.map((o) => ({ id: o.id, name: nameOf(o.id), fullName: fullNameOf(o.id), icon: iconOf({ name: fullNameOf(o.id), icon: o.icon }, "output"), online: deviceOnline(o, devices, headsetAway), battery: batteryOf(headsets, fullNameOf(o.id)) }));
   const micRail = mic.list.map((m) => {
     const name = mics.find((d) => d.id === m.id)?.name ?? m.name;
-    return { id: m.id, name: shortName(name, mics), fullName: name, icon: iconOf({ name, icon: m.icon }, "mic"), online: deviceOnline(m, mics.filter((d) => !isCable(d)), headsetAway) };
+    return { id: m.id, name: shortName(name, mics), fullName: name, icon: iconOf({ name, icon: m.icon }, "mic"), online: deviceOnline(m, mics.filter((d) => !isCable(d)), headsetAway), battery: batteryOf(headsets, name) };
   });
+  // Nowhere to move to, or not allowed to: the headset stays the one in use, and nothing is heard there.
+  const outputOff = status.state !== "stopped" && isOff(outputRail, listening);
+  const micOff = mic.on && isOff(micRail, micInUse);
 
   // The quick controls, over the tray icon and on the desktop, show the same state as the pages and act through the same setters.
   const quick: QuickState = {
-    output: quickRow(virtual ? outputRail : [], listening, chosenOutput, status.state === "running" ? { state: "active", word: "Active" } : status.state === "reconnecting" ? { state: "fault", word: "No sound", error: status.error } : { state: "idle", word: "Stopped" }),
-    mic: quickRow(cable ? micRail : [], micInUse, mic.chosen, !mic.on ? { state: "idle", word: "Off" } : micStatus.error ? { state: "fault", word: "Mic failed", error: micStatus.error } : micLive ? { state: "active", word: "Active" } : { state: "idle", word: "Starting" }),
+    output: quickRow(virtual ? outputRail : [], listening, chosenOutput, outputOff ? { state: "idle", word: "Headset off" } : status.state === "running" ? { state: "active", word: "Active" } : status.state === "reconnecting" ? { state: "fault", word: "No sound", error: status.error } : { state: "idle", word: "Stopped" }),
+    mic: quickRow(cable ? micRail : [], micInUse, mic.chosen, !mic.on ? { state: "idle", word: "Off" } : micOff ? { state: "idle", word: "Headset off" } : micStatus.error ? { state: "fault", word: "Mic failed", error: micStatus.error } : micLive ? { state: "active", word: "Active" } : { state: "idle", word: "Mic starting" }),
     micOn: cable && micInUse ? mic.on : null,
   };
   const quickKey = JSON.stringify(quick);
@@ -658,9 +661,9 @@ export default function App(p: {
   });
   /** The headset's battery beside what is playing, or that it is off while something else plays. */
   const battery = batteryBeside(outputRail, activeId ?? editing?.id);
-  const statusHead = status.state === "running" ? (eqOff ? "Playing, EQ off" : backOn && fullNameOf(status.output).includes(backOn) ? "Back on" : "Playing on") : status.state === "reconnecting" ? "Reconnecting" : "Playback stopped";
-  const statusLine = status.state === "running" ? nameOf(status.output) : status.state === "reconnecting" ? status.error : !virtual ? "Finish setup" : outputs.length ? "Press Start in Devices" : "Pick your outputs to start";
-  const micState = !mic.on ? "off" : micStatus.error ? "error" : "on";
+  const statusHead = outputOff ? "Headset off" : status.state === "running" ? (eqOff ? "Playing, EQ off" : backOn && fullNameOf(status.output).includes(backOn) ? "Back on" : "Playing on") : status.state === "reconnecting" ? "Reconnecting" : "Playback stopped";
+  const statusLine = outputOff ? nameOf(listening!) : status.state === "running" ? nameOf(status.output) : status.state === "reconnecting" ? status.error : !virtual ? "Finish setup" : outputs.length ? "Press Start in Devices" : "Pick your outputs to start";
+  const micState = !mic.on ? "off" : micOff ? "headset off" : micStatus.error ? "error" : "on";
   const openChannel = (key: string) => {
     setEditingKey(key);
     setView("channel");
@@ -792,41 +795,41 @@ export default function App(p: {
         </nav>
         {/* A click on an icon pins that device, as "Play here", "Use this" and the tray do; with one there is no order to overrule. */}
         <StatusBlock
-          title={status.state === "running" ? fullNameOf(status.output) : statusLine}
+          title={outputOff ? fullNameOf(listening!) : status.state === "running" ? fullNameOf(status.output) : statusLine}
           onOpen={() => setView(virtual ? "devices" : "setup")}
           devices={virtual ? outputRail : null}
           active={listening}
           activeWord="Playing"
-          live={status.state === "running"}
+          live={status.state === "running" && !outputOff}
           what="Outputs"
           onPick={(id) => outputs.length > 1 && setChosenOutput(id)}
         >
           <span className="cap">
-            <span className={`status-dot is-${status.state === "running" && eqOff ? "bypassed" : status.state}`} />
+            <span className={`status-dot is-${outputOff ? "stopped" : status.state === "running" && eqOff ? "bypassed" : status.state}`} />
             {statusHead}
             {status.state === "running" && battery && battery.battery.kind !== "off" && <BatteryChip battery={battery.battery} device={battery.device.name} />}
           </span>
-          <b className={status.state === "running" ? "status-device" : undefined}>{statusLine}</b>
-          {status.state === "running" && battery?.battery.kind === "off" && <BatteryChip battery={battery.battery} device={battery.device.name} away={battery.device.id !== status.output} />}
+          <b className={status.state === "running" || outputOff ? "status-device" : undefined}>{statusLine}</b>
+          {status.state === "running" && !outputOff && battery?.battery.kind === "off" && <BatteryChip battery={battery.battery} device={battery.device.name} away />}
         </StatusBlock>
         {/* The voice has a state of its own: it goes out whether or not anything is playing. */}
         {mic.on && cable && (
           <StatusBlock
-            className={micStatus.error ? "status-alert" : undefined}
-            title={micStatus.error ?? `Going out as EarShotMixer Mic: ${micName}`}
+            className={micStatus.error && !micOff ? "status-alert" : undefined}
+            title={micOff ? `${micName} is switched off` : micStatus.error ?? `Going out as EarShotMixer Mic: ${micName}`}
             onOpen={() => setView("mic")}
             devices={micRail}
             active={micInUse}
             activeWord="In use"
-            live={micLive && !micStatus.error}
+            live={micLive && !micStatus.error && !micOff}
             what="Microphones"
             onPick={(id) => mic.list.length > 1 && setMicSettings((m) => ({ ...m, chosen: id }))}
           >
             <span className="cap">
-              <span className={`status-dot is-${micLive && !micStatus.error ? "running" : "reconnecting"}`} />
-              {micStatus.error ? "Mic failed" : micLive ? "Mic live" : "Mic starting"}
+              <span className={`status-dot is-${micOff ? "stopped" : micLive && !micStatus.error ? "running" : "reconnecting"}`} />
+              {micOff ? "Headset off" : micStatus.error ? "Mic failed" : micLive ? "Mic live" : "Mic starting"}
             </span>
-            {micStatus.error ? <small>{micStatus.error}</small> : <b className="status-device">{shortName(micName ?? "", mics)}</b>}
+            {micStatus.error && !micOff ? <small>{micStatus.error}</small> : <b className="status-device">{shortName(micName ?? "", mics)}</b>}
           </StatusBlock>
         )}
       </aside>
@@ -884,7 +887,7 @@ export default function App(p: {
             <label className="toolbar-switch">
               <span className={`cap${micState === "on" && micStatus.running ? " is-live" : ""}`}>
                 {micState === "on" && micStatus.running && <i className="swatch" style={{ background: channelColor("mic") }} aria-hidden="true" />}
-                {micState === "on" && micStatus.running ? "Live in EarShotMixer Mic" : micState === "error" ? "Mic failed" : micState === "on" ? "Starting" : "Mic off"}
+                {micState === "on" && micStatus.running ? "Live in EarShotMixer Mic" : micState === "headset off" ? "Headset off" : micState === "error" ? "Mic failed" : micState === "on" ? "Starting" : "Mic off"}
               </span>
               <input type="checkbox" role="switch" className="switch" aria-label="Mic on" checked={mic.on} disabled={!micInUse} onChange={(e) => setMicSettings((m) => ({ ...m, on: e.target.checked }))} />
             </label>
