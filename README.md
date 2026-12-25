@@ -52,7 +52,11 @@ Added latency, measured with `examples/latency.rs` in `render` mode: about 35 ms
 
 ## Install
 
-There is no release build yet. Build it from source on Windows 11:
+Download the installer from [the latest release](https://github.com/polachp/EarShotMixer/releases/latest) (Windows 11, x64). It is not code-signed, so SmartScreen may warn: More info, then Run anyway.
+
+Run the installer, open EarShotMixer and let Setup install the virtual audio device (one admin prompt). For the microphone, install [VB-CABLE](https://vb-audio.com/Cable/) and reboot; EarShotMixer renames its ends so the right one is obvious. Leave spatial sound off on your real headphones and on for the EarShotMixer device.
+
+To build it from source instead:
 
 ```
 # needs Rust (stable), Node 22+ and the Tauri 2 prerequisites (WebView2 ships with Windows 11)
@@ -60,8 +64,6 @@ cd app
 npm install
 npm run tauri build      # installer under app/src-tauri/target/release/bundle/nsis
 ```
-
-Run the installer, open EarShotMixer and let Setup install the virtual audio device (one admin prompt). For the microphone, install [VB-CABLE](https://vb-audio.com/Cable/) and reboot; EarShotMixer renames its ends so the right one is obvious. Leave spatial sound off on your real headphones and on for the EarShotMixer device.
 
 `npm run upgrade` builds and installs a new version over the old one, keeping your settings.
 
