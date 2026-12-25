@@ -1320,7 +1320,7 @@ select.cell {
   background: var(--surface);
 }
 
-/* An effect that is one slider ("Remove background noise", "Mic volume"): the same card, one row, no switch. */
+/* An effect that is one slider ("Mic volume", "Remove background noise", "Pitch"): the same card, one row, a switch at its end if it has one. */
 .effect-row {
   flex: none;
   display: flex;
@@ -1350,12 +1350,12 @@ select.cell {
   color: var(--dim);
 }
 
-.effect-row input {
+.effect-row input[type="range"] {
   flex: none;
   width: 160px;
 }
 
-.effect-row input:disabled {
+.effect-row input[type="range"]:disabled {
   opacity: 0.4;
 }
 
@@ -1363,6 +1363,20 @@ select.cell {
   min-width: 5.5em;
   text-align: right;
   white-space: nowrap;
+}
+
+/* The mic's: room for "10.5 dB quieter", and Mic volume leaves the switch's place empty, so the sliders line up. */
+.page-mic .effect-row output {
+  min-width: 7em;
+}
+
+.page-mic .effect-row:not(:has(.switch)) {
+  padding-right: 64px; /* 14 + the 12px gap + the 38px switch */
+}
+
+/* A tick where a slider with two directions does nothing. */
+.effect-row input[type="range"].has-middle:not(.fader) {
+  background: linear-gradient(var(--line-3), var(--line-3)) center / 2px 14px no-repeat;
 }
 
 .effect-head {
@@ -1395,10 +1409,6 @@ select.cell {
   gap: 16px;
   padding: 10px 14px 12px;
   border-top: 1px solid var(--line);
-}
-
-.effect-sliders-one {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .effect-sliders label {

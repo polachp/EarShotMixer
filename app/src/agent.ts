@@ -67,7 +67,7 @@ export interface AgentHost {
   /** Null removes the correction. False: no measurement by that name. */
   useCorrection(name: string | null): Promise<boolean>;
   /** The microphone path. `cable`: VB-CABLE is installed, so there is one. */
-  mic(): Promise<{ cable: boolean; on: boolean; running: boolean; error: string | null; device: string | null; devices: string[]; strength: number; pitch: MicPitch; compressor: Compressor; eq: Preset }>;
+  mic(): Promise<{ cable: boolean; on: boolean; running: boolean; error: string | null; device: string | null; devices: string[]; strength: number; volumeDb: number; pitch: MicPitch; compressor: Compressor; eq: Preset }>;
   setMic(change: MicChange): void;
   /** dBFS per log-spaced band of the voice as it leaves (noise removed, effects and EQ applied). Null while the mic is off. */
   micSpectrum(bands: number): Promise<number[] | null>;
@@ -103,7 +103,7 @@ const bandsArg = {
   },
 };
 
-type MicChange = { strength?: number; pitch?: MicPitch; compressor?: Compressor; eq?: Preset };
+type MicChange = { strength?: number; volumeDb?: number; pitch?: MicPitch; compressor?: Compressor; eq?: Preset };
 /** An effect's numbers under the agent's names: where they go, their range (as in effects.rs) and what they mean. */
 type EffectArgs = Record<string, { key: string; min: number; max: number; description: string }>;
 const PITCH_ARGS: EffectArgs = {
@@ -264,7 +264,7 @@ export const TOOLS = [
   {
     name: "get_mic",
     title: "Read the microphone setup",
-    description: "Whether the virtual microphone exists (VB-CABLE) and runs, which microphone feeds it, the noise removal strength, the pitch shifter, the compressor and the mic EQ.",
+    description: "Whether the virtual microphone exists (VB-CABLE) and runs, which microphone feeds it, the noise removal strength, the mic volume, the pitch shifter, the compressor and the mic EQ.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -275,15 +275,15 @@ export const TOOLS = [
   },
   {
     name: "set_mic",
-    title: "Set noise removal, pitch, compressor and the mic EQ",
-    description: `Changes the person's own microphone: the noise removal strength on their voice (0 none, 1 all RNNoise can; for the others' voices on the Chat channel use set_chat_noise_removal), the pitch shifter and the compressor (\"Loudness equalization (compressor)\" in the app; give only the values to change; that switches it on, on: false switches it off), and/or replaces the mic EQ (at most ${MAX_BANDS} bands, clamped like set_eq; an empty list removes it). Applies at once. Leave out what should stay.`,
+    title: "Set noise removal, volume, pitch, compressor and the mic EQ",
+    description: `Changes the person's own microphone: the noise removal strength on their voice (0 none, 1 all RNNoise can; for the others' voices on the Chat channel use set_chat_noise_removal), the mic volume, the pitch shifter and the compressor (\"Loudness equalization (compressor)\" in the app; give only the values to change; that switches it on, on: false switches it off), and/or replaces the mic EQ (at most ${MAX_BANDS} bands, clamped like set_eq; an empty list removes it). Applies at once. Leave out what should stay.`,
     inputSchema: {
       type: "object",
       properties: {
         strength: { type: "number", minimum: 0, maximum: 1 },
         pitch: effectArg(PITCH_ARGS),
         compressor: effectArg(COMPRESSOR_ARGS),
-        preamp_db: { type: "number", description: "Leave out to have EarShotMixer cancel the loudest boost." },
+        volume_db: { type: "number", minimum: -12, maximum: 12, description: "Mic volume in the app, 0 is normal. The mic EQ has no preamp: when boosts make the voice too loud (listen_mic), lower this." },
         bands: bandsArg,
       },
     },
@@ -451,10 +451,11 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
         microphone: mic.device,
         microphones: mic.devices,
         noise_removal_strength: mic.strength,
+        volume_db: mic.volumeDb,
         pitch: effect(mic.pitch, PITCH_ARGS),
         compressor: effect(mic.compressor, COMPRESSOR_ARGS),
         eq: describe(mic.eq),
-        loudest_point_db: tidy(round(peakDb(mic.eq))),
+        loudest_point_db: tidy(round(peakDb(mic.eq) + mic.volumeDb)),
       };
     }
     case "listen_mic": {
@@ -472,13 +473,18 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
         if (typeof args.strength !== "number" || !Number.isFinite(args.strength)) throw new ToolError("strength must be a number from 0 to 1");
         change.strength = tidy(clamp(args.strength, 0, 1));
       }
+      if (args.volume_db !== undefined) {
+        if (typeof args.volume_db !== "number" || !Number.isFinite(args.volume_db)) throw new ToolError("volume_db must be a number from -12 to 12");
+        change.volumeDb = tidy(round(clamp(args.volume_db, -12, 12)));
+      }
+      if (args.preamp_db !== undefined) throw new ToolError("the mic EQ has no preamp, use volume_db");
       if (args.pitch !== undefined) change.pitch = toEffect("pitch", mic.pitch, args.pitch, PITCH_ARGS);
       if (args.compressor !== undefined) change.compressor = toEffect("compressor", mic.compressor, args.compressor, COMPRESSOR_ARGS);
-      if (args.bands !== undefined) change.eq = toPreset(args);
-      if (!Object.keys(change).length) throw new ToolError("nothing to change: give strength, pitch, compressor and/or bands");
+      if (args.bands !== undefined) change.eq = toPreset({ ...args, preamp_db: 0 });
+      if (!Object.keys(change).length) throw new ToolError("nothing to change: give strength, volume_db, pitch, compressor and/or bands");
       host.setMic(change);
       const eq = change.eq ?? mic.eq;
-      const now = { pitch: effect(change.pitch ?? mic.pitch, PITCH_ARGS), compressor: effect(change.compressor ?? mic.compressor, COMPRESSOR_ARGS), eq: describe(eq), loudest_point_db: tidy(round(peakDb(eq))) };
+      const now = { volume_db: change.volumeDb ?? mic.volumeDb, pitch: effect(change.pitch ?? mic.pitch, PITCH_ARGS), compressor: effect(change.compressor ?? mic.compressor, COMPRESSOR_ARGS), eq: describe(eq), loudest_point_db: tidy(round(peakDb(eq) + (change.volumeDb ?? mic.volumeDb))) };
       if (change.strength && isBroadcast(mic.device ?? undefined)) return { noise_removal_strength: 0, note: "Saved for the other mics. NVIDIA Broadcast already removes the noise, so EarShotMixer leaves this one alone.", ...now };
       return { noise_removal_strength: change.strength ?? mic.strength, ...now };
     }

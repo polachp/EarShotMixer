@@ -40,6 +40,8 @@ export interface SavedMic {
   /** Move to the next mic when one goes away. Off: only the first is ever used. */
   autoSwitch: boolean;
   on: boolean;
+  /** Whether background noise is removed; off keeps the strength. */
+  denoise: boolean;
   /** How much background noise is removed, 0 to 1. */
   strength: number;
   /** The mic's volume in dB, -12 to +12. Windows' slider on the virtual mic is held at 100 %. */
@@ -176,7 +178,7 @@ export interface SettingsStore {
   text(unreadable: Unreadable): string;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], lowTold: [], agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], lowTold: [], agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {
@@ -387,8 +389,14 @@ export function migrateMic(raw: Record<string, any>): Partial<SavedMic> {
   // `monitor` ("Hear yourself") was saved until issue #11; "Test mic" now always starts off.
   const { suppress, device, deviceName, monitor: _, ...mic } = raw;
   if (suppress !== undefined) mic.strength = suppress ? 1 : 0;
+  if (!mic.list && isBroadcast(deviceName) && mic.strength === 0) mic.strength = 1; // set by us for that mic, not by the person
+  // Until issue #71 the noise removal had no switch, 0 was off; and the mic EQ had a preamp, the same gain as the mic volume beside it.
+  if (mic.denoise === undefined && mic.strength === 0) Object.assign(mic, { denoise: false, strength: 1 });
+  if (mic.eq?.preampDb) {
+    mic.volumeDb = Math.round(Math.min(12, Math.max(-12, (mic.volumeDb ?? 0) + mic.eq.preampDb)) * 10) / 10;
+    mic.eq = { ...mic.eq, preampDb: 0 };
+  }
   if (mic.list) return mic;
-  if (isBroadcast(deviceName) && mic.strength === 0) mic.strength = 1; // set by us for that mic, not by the person
   return { ...mic, list: device ? [{ id: device, name: deviceName ?? "" }] : [] };
 }
 

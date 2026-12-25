@@ -249,7 +249,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   }, [headsetAway]);
   const micInUse = pickMic(mic, mics, headsetAway);
   const micName = mics.find((d) => d.id === micInUse)?.name ?? mic.list.find((m) => m.id === micInUse)?.name;
-  const strength = isBroadcast(micName) ? 0 : mic.strength;
+  const strength = isBroadcast(micName) || !mic.denoise ? 0 : mic.strength;
   useEffect(() => {
     const route = mic.on && micInUse && cable ? { from: micInUse, into: cable.id, monitor } : null;
     p.mic.setMic(route).catch((e) => setMicStatus({ running: false, error: String(e) }));
@@ -676,9 +676,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     },
     mic: async () => {
       const list = (await p.mic.listMics().catch(() => [])).filter((d) => !isCable(d));
-      return { cable: !!cable, on: mic.on, running: micStatus.running, error: micStatus.error, device: list.find((d) => d.id === micInUse)?.name ?? null, devices: list.map((d) => d.name), strength, pitch: mic.pitch, compressor: mic.compressor, eq: mic.eq };
+      return { cable: !!cable, on: mic.on, running: micStatus.running, error: micStatus.error, device: list.find((d) => d.id === micInUse)?.name ?? null, devices: list.map((d) => d.name), strength, volumeDb: mic.volumeDb, pitch: mic.pitch, compressor: mic.compressor, eq: mic.eq };
     },
-    setMic: (change) => setMicSettings((m) => ({ ...m, ...change })),
+    // Strength 0 is the switch off; the slider keeps its place for when it is switched on again.
+    setMic: ({ strength, ...change }) => setMicSettings((m) => ({ ...m, ...change, ...(strength !== undefined && { denoise: strength > 0, strength: strength || m.strength }) })),
     micSpectrum: async (bands) => {
       p.mic.setAnalysing(true);
       clearTimeout(micAnalyserOff.current);
