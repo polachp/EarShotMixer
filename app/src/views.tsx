@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { About, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
@@ -6,8 +6,8 @@ import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPrese
 import { EXTRA_CHANNELS, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullWords, isBroadcast, isCable, isCableInput, isOurName, isVirtualDevice, shortName, straysInto } from "./devices";
 import { DEVICE_ICONS, fitLabels, iconOf, iconPath, railItems } from "./deviceicons";
 import type { DeviceIcon, DeviceKind } from "./deviceicons";
-import { batteryLabel, batteryOf, batteryWords } from "./headset";
-import type { Battery } from "./headset";
+import { ALERT_LEVELS, DEFAULT_ALERTS, alertSteps, batteryLabel, batteryOf, batteryWords, inDeviceName } from "./headset";
+import type { Battery, BatteryAlerts } from "./headset";
 import type { ExtraChannel } from "./devices";
 import { EAR_BANDS, REFERENCE_DB, answer, earPreset, startEar } from "./eartest";
 import type { EarAnswer, EarPoint } from "./eartest";
@@ -2698,6 +2698,24 @@ const SCREEN_MODES: { mode: ScreenMode; label: string; detail: string }[] = [
   { mode: "off", label: "Dark", detail: "Nothing, until you turn a knob." },
 ];
 
+/** The row with the battery levels Windows notifies at, for one headset. */
+function AlertsRow(p: { name: string; alerts: BatteryAlerts; onAlerts(next: BatteryAlerts): void }) {
+  const picked = p.alerts[p.name] ?? DEFAULT_ALERTS;
+  return (
+    <li className="row">
+      <span className="row-title">Windows notification at</span>
+      <span className="alert-levels" role="group" aria-label={`${shortName(p.name)}: Windows notification at`}>
+        {ALERT_LEVELS.map(({ percent }) => (
+          <label key={percent}>
+            <input type="checkbox" className="checkbox" checked={picked.includes(percent)} onChange={(e) => p.onAlerts({ ...p.alerts, [p.name]: e.target.checked ? [...picked, percent] : picked.filter((l) => l !== percent) })} />
+            {percent} %
+          </label>
+        ))}
+      </span>
+    </li>
+  );
+}
+
 /**
  * Plugins are what EarShotMixer knows about particular hardware. One shows up here while its device
  * is plugged in, and its page is built from what that device's table says it can do.
@@ -2718,8 +2736,10 @@ export function Plugins(p: {
   /** The user's choices, by "model:key". */
   headsetSettings: Record<string, number>;
   onHeadsetSetting(key: string, value: number): void;
+  batteryAlerts: BatteryAlerts;
+  onBatteryAlerts(next: BatteryAlerts): void;
   /** Headsets the guided check learned to read. */
-  learned: (LearnedHeadset & { tells: string })[];
+  learned: (LearnedHeadset & { tells: string; tellsBattery: boolean })[];
   onForget(name: string): void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -2730,7 +2750,8 @@ export function Plugins(p: {
         {p.learned.map((l) => {
           const battery = batteryOf([l], l.name);
           return (
-          <li key={l.name} className="row">
+          <Fragment key={l.name}>
+          <li className="row">
             <span className="row-title" title={l.name}>
               {shortName(l.name)}
               <small>Tells: {l.tells}</small>
@@ -2745,6 +2766,8 @@ export function Plugins(p: {
               Stop using
             </button>
           </li>
+          {l.tellsBattery && <AlertsRow name={l.name} alerts={p.batteryAlerts} onAlerts={p.onBatteryAlerts} />}
+          </Fragment>
           );
         })}
       </ul>
@@ -2800,6 +2823,12 @@ export function Plugins(p: {
       </div>
       <h2>{p.headset.model}</h2>
       <p className="hint">{status}</p>
+      {/* shortcut: every table so far has a battery, hide this for one that doesn't */}
+      <h2>Low battery</h2>
+      <ul className="group">
+        <AlertsRow name={inDeviceName(p.headset.model)} alerts={p.batteryAlerts} onAlerts={p.onBatteryAlerts} />
+      </ul>
+      {p.headset.batterySteps && <p className="hint hint-below">{alertSteps(p.headset.batterySteps).replace(/ %/g, "\u00a0%")}</p>}
       {p.headset.dial || p.headset.settings.length > 0 ? (
         <>
           <h2>Controls</h2>
@@ -2848,7 +2877,7 @@ export function Plugins(p: {
           )}
         </>
       ) : (
-        <p className="hint">Nothing to set here. It tells EarShotMixer its battery and when it is switched off, so the sound can move to your next device.</p>
+        <p className="hint hint-below">The headset tells EarShotMixer its battery and when it is switched off, so the sound can move to your next device.</p>
       )}
 
       {p.headset.display && (

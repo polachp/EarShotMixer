@@ -128,8 +128,8 @@ A headset may tell only some things, so a rule has three parts, each learned and
   without. A voltage or a level also rises on the charger, so a byte whose neighbour moves, or that
   jumps by more than a small number or one bit, is refused. Shown as a mark.
 - **Battery level**: only a byte the receiver's own HID descriptor declares as a battery level
-  (usage 06:20, 85:64 or 85:65) and that came during the check. Shown as a chip, with one notification
-  at 20 %. A level in a maker's own format can't be told from one check, so it is never guessed.
+  (usage 06:20, 85:64 or 85:65) and that came during the check. Shown as a chip, with a notification
+  at the levels picked in Plugins (20 % to start with). A level in a maker's own format can't be told from one check, so it is never guessed.
   The level Windows knows for some Bluetooth headsets isn't read.
 
 The first two are accepted only if replaying the whole recording gives the right state at the end of

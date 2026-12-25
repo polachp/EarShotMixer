@@ -626,3 +626,13 @@ The Reset of "Loudness equalization (compressor)", on the channel pages and the 
 One wording in the whole app: a control that puts values back to their defaults says "Reset", and "default" is only a noun or a state ("your default output"). Every page, the flyout, the widget, Settings and the agent's descriptions were checked; no other control needed a change. "Put back" at the end of the voice setup is "Undo" now, a quiet link beside Keep (variant A of its mockup): it goes back to the values from before the setup, not to the defaults, and "Undo" is the app's word for that everywhere else. What it does is unchanged.
 
 Checked: the journeys that use Reset and the voice setup, at 1040x700 and 860x600, on the mock backend (default, changed, hover, keyboard focus, off). **Not checked:** the real app and a screen reader.
+
+## Battery notifications at several levels (2026-12-25, issue #82)
+
+One notification at 20 % was all there was. Each headset in Plugins now has "Windows notification at" with checkboxes for 20, 10 and 5 % (variant A of the mockup): the Arctis Nova Pro, the G535, and a learned headset that tells its level. Only 20 % is ticked to start with; none ticked is no notifications. Each level is said once per discharge, also over a restart, until the headset was seen charging or is half full again. When several were passed at once only the lowest is said. Ticking a level the battery is already under notifies at once. The titles go from "low" over "very low" to "almost empty". The amber colour stays at 20 %, whatever is ticked.
+
+The Arctis reports its battery in eighths, so near the end there is only 25, 13 and 0 %: 20 % warns at 13 %, and 10 % and 5 % warn together at 0 %. Its page says so, worked out from the table (`battery_steps` in `Features`).
+
+Saved and exported as `batteryAlerts`, by the headset's name. `lowTold` holds the lowest level said per headset instead of a list of names; the old list is read as "said at 20 %". The agent's `get_state` has no notification settings and got none.
+
+Checked: `npm run check` (the rule, old settings, damaged files), `cargo test` (the steps come from the table) and the `battery-alerts` and `headset-check` journeys on the mock backend. **Not checked:** the real notification and its titles, a real discharge past 10 and 5 %, whether an Arctis still says 0 % before it switches off, and a screen reader.

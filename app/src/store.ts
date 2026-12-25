@@ -3,6 +3,7 @@ import { BUILTIN } from "./builtin.ts";
 import { isBroadcast, sameDevice } from "./devices.ts";
 import type { EarPoint } from "./eartest.ts";
 import type { DeviceIcon } from "./deviceicons.ts";
+import type { BatteryAlerts } from "./headset.ts";
 import type { HotkeyKeys } from "./hotkeys.ts";
 import { DEFAULT_SCREEN } from "./screen.ts";
 import type { ScreenSettings } from "./screen.ts";
@@ -161,8 +162,10 @@ export interface Saved {
   learned: LearnedRule[];
   /** The headsets whose offer of a check was hidden, by `hardwareName`. Taking one off the list of outputs forgets it. */
   checkHidden: string[];
-  /** The headsets whose low battery was said and that haven't been charged since (`lowBattery`). */
-  lowTold: string[];
+  /** The battery levels Windows notifies at, by the headset's name. */
+  batteryAlerts: BatteryAlerts;
+  /** The headsets whose low battery was said and that haven't been charged since, with the lowest level said (`lowBattery`). */
+  lowTold: Record<string, number>;
   /** Let an AI agent in through the local MCP endpoint. The token is made the first time this is switched on. */
   agent: boolean;
   agentToken: string;
@@ -184,7 +187,7 @@ export interface SettingsStore {
   text(unreadable: Unreadable): string;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, outputFader: { volume: 1, muted: false }, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], lowTold: [], agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, outputFader: { volume: 1, muted: false }, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], batteryAlerts: {}, lowTold: {}, agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {
@@ -456,6 +459,8 @@ function setAside(key: string): Unreadable {
 function current(stored: Record<string, any>): Saved {
   const raw = dropRetired(dropBalanceWith(migrate(stored)));
   const mic = { ...EMPTY.mic, ...migrateMic(raw.mic ?? {}) };
+  // Before issue #82 there was only the 20 % level, and a list of names.
+  if (Array.isArray(raw.lowTold)) raw.lowTold = Object.fromEntries(raw.lowTold.map((name) => [name, 20]));
   return loadCompressors({ ...EMPTY, ...raw, mic, channels: nameCustomFlat(raw.channels ?? {}), library: ownNames(raw.library ?? []) });
 }
 
@@ -494,6 +499,8 @@ export function importSettings(text: string): Saved {
     all(next.channels, { ...DEFAULT_CHANNEL, preset }) &&
     all(Object.values(next.channels).map((c) => c.compressor), DEFAULT_COMPRESSOR) &&
     all(next.held, [{ app: "", preset: "", before: { presetName: "", preset } }]) &&
+    all(next.batteryAlerts, [0]) &&
+    all(next.lowTold, 0) &&
     all(next.assignments, "") &&
     all(next.appPresets, "");
   if (!fine) throw new Error("damaged settings");

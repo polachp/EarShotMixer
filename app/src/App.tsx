@@ -131,6 +131,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const [learned, setLearned] = useState(saved.learned);
   const [heard, setHeard] = useState<LearnedHeadset[]>([]);
   const [checkHidden, setCheckHidden] = useState(saved.checkHidden);
+  const [batteryAlerts, setBatteryAlerts] = useState(saved.batteryAlerts);
   const [lowTold, setLowTold] = useState(saved.lowTold);
   /** The output being checked. */
   const [checking, setChecking] = useState<{ id: string; name: string; hardware: string } | null>(null);
@@ -166,10 +167,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     return () => clearInterval(poll);
   }, [engine]);
 
-  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, outputFader, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agent: agentOn, agentToken, mic, updates, unreadable };
+  const now: Saved = { source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, outputFader, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agent: agentOn, agentToken, mic, updates, unreadable };
   useEffect(
     () => void settings.save(now),
-    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, outputFader, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agentOn, agentToken, mic, updates, unreadable],
+    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, outputFader, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, batteryAlerts, lowTold, agentOn, agentToken, mic, updates, unreadable],
   );
 
   // The mic path follows its settings; the backend keeps it open and reopens it by itself.
@@ -234,12 +235,12 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const newVersion = about && updates.latest && isNewer(updates.latest, about.version) ? updates.latest : null;
   const toldLow = useRef(lowTold);
   useEffect(() => {
-    const { told, tell } = lowBattery(toldLow.current, headsets);
-    if (told.join() === toldLow.current.join()) return;
+    const { told, tell } = lowBattery(toldLow.current, headsets, batteryAlerts);
+    if (JSON.stringify(told) === JSON.stringify(toldLow.current)) return;
     toldLow.current = told;
     setLowTold(told);
-    for (const h of tell) p.info.notify("Headset battery is low", `${shortName(h.name)} has ${Math.round(h.battery! * 100)} % left.`).catch(() => {});
-  }, [p.info, headsets]);
+    for (const { headset: h, title } of tell) p.info.notify(title, `${shortName(h.name)} has ${Math.round(h.battery! * 100)} % left.`).catch(() => {});
+  }, [p.info, headsets, batteryAlerts]);
   // shortcut: one headset that is off at a time, make it a list when someone has two that say so (the engine already follows each)
   const headsetAway = headsets.find((h) => h.online === false)?.name ?? null;
   // Switched on again: the sidebar says "Back on" for a moment.
@@ -1067,9 +1068,11 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             onScreen={setScreen}
             learned={heard.map((h) => {
               const rule = learned.find((l) => l.outputName === h.name);
-              return { ...h, tells: [rule?.power && "off and on", rule?.charging && "charging", rule?.battery && "battery level"].filter(Boolean).join(", ") };
+              return { ...h, tellsBattery: !!rule?.battery, tells: [rule?.power && "off and on", rule?.charging && "charging", rule?.battery && "battery level"].filter(Boolean).join(", ") };
             })}
             onForget={(name) => setLearned(learned.filter((l) => l.outputName !== name))}
+            batteryAlerts={batteryAlerts}
+            onBatteryAlerts={setBatteryAlerts}
             headsetSettings={headsetSettings}
             onHeadsetSetting={(key, value) => {
               if (!features) return;

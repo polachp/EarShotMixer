@@ -74,7 +74,7 @@ export function checkResults(f: CheckFindings): CheckResult[] {
         ? { title: "Charging", state: "Skipped", detail: "You skipped the charger." }
         : missing("Charging", deaf ?? flood ?? "The receiver sent nothing that fit the charger both times it went in and out."),
     f.rule?.battery
-      ? found("Battery level", "The receiver sends it in a field meant for that.", "The level by the headset's name, and one notification at 20 %.")
+      ? found("Battery level", "The receiver sends it in a field meant for that.", "The level by the headset's name, and one notification at 20 %. Plugins has more levels.")
       : missing(
           "Battery level",
           deaf ?? (levels.length ? "The receiver has a field for it, but sent nothing in it during the check." : "The receiver has no standard field for it. It may give the level only when asked, and EarShotMixer doesn't send commands it doesn't know."),

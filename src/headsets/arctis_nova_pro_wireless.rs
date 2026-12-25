@@ -55,6 +55,7 @@ mod tests {
 
     #[test]
     fn reads_a_status_reply_captured_from_a_real_base_station() {
+        assert_eq!(MODEL.features().battery_steps, Some(8), "the plugin page says at which readings it warns");
         // Headset switched off, a full battery in the charge slot.
         let off = [0x06, 0xB0, 0, 0, 1, 0, 0x00, 0x08, 4, 0, 0, 0x0A, 5, 0, 0x04, 0x01];
         let mut state = State::default();
