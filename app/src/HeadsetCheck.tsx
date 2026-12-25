@@ -30,7 +30,10 @@ export function HeadsetCheck(p: {
   output: string;
   mic: () => Promise<string | null>;
   version: () => Promise<string>;
-  inUse: boolean;
+  /** It has a plugin, so the result is for looking at and for a report: a rule for it is never followed. */
+  hasPlugin: boolean;
+  /** What an earlier check learned about it and is in use. */
+  used: LearnedRule | undefined;
   onUse(rule: LearnedRule): void;
   onClose(): void;
 }) {
@@ -173,6 +176,8 @@ export function HeadsetCheck(p: {
   if (findings) {
     const results = checkResults(findings);
     const found = results.some((r) => r.state === "Detected");
+    const inUse = !!p.used && JSON.stringify(p.used) === JSON.stringify(findings.rule);
+    const canUse = !!findings.rule && !p.hasPlugin && !inUse;
     return (
       <div className="page" ref={page} tabIndex={-1}>
         <h2>{found ? `What ${p.name} tells` : "Nothing EarShotMixer can use"}</h2>
@@ -183,28 +188,34 @@ export function HeadsetCheck(p: {
               <span className="row-title">
                 {r.title}
                 <small>{r.detail}</small>
-                {r.gives && <small className="check-gives">{r.gives}</small>}
+                {r.gives && !p.hasPlugin && <small className="check-gives">{r.gives}</small>}
               </span>
               <span className="row-detail">{r.state}</span>
             </li>
           ))}
         </ul>
         <p className="hint hint-below">
-          {!found
-            ? "Sound, EQ and the mic work as before. To move the sound, click another device in the sidebar. A report can still help: some headsets answer only when asked in their own way, and a developer can look for that."
-            : !findings.rule
-              ? "Nothing is shown for the rest."
-              : p.inUse
-                ? "In use. You can stop using it in Plugins."
-                : "EarShotMixer turns on only what was detected. Nothing is shown for the rest. You can stop using it in Plugins."}
+          {p.hasPlugin
+            ? "EarShotMixer has a plugin for this headset, so there is nothing to turn on here."
+            : !found
+              ? "Sound, EQ and the mic work as before. To move the sound, click another device in the sidebar. A report can still help: some headsets answer only when asked in their own way, and a developer can look for that."
+              : !findings.rule
+                ? "Nothing is shown for the rest."
+                : inUse
+                  ? "In use. You can stop using it in Plugins."
+                  : p.used
+                    ? "This differs from the earlier check, which is still in use. Using this one replaces it."
+                    : "EarShotMixer turns on only what was detected. Nothing is shown for the rest. You can stop using it in Plugins."}
+          {results.some((r) => r.state === "Not compatible") && " A missed step also ends as Not compatible: if you missed one, check again."}
+          {p.used && !findings.rule && " What the earlier check detected stays in use."}
         </p>
         <div className="actions actions-tight">
-          {findings.rule && !p.inUse && (
+          {canUse && (
             <button className="button button-primary" onClick={() => p.onUse(findings.rule!)}>
               Use what was detected
             </button>
           )}
-          <button className={`button${found ? "" : " button-primary"}`} onClick={() => p.version().then((version) => setReport(checkReport(p.hardware, version, findings)))}>
+          <button className={`button${found && !p.hasPlugin ? "" : " button-primary"}`} onClick={() => p.version().then((version) => setReport(checkReport(p.hardware, version, findings)))}>
             Prepare a report
           </button>
           <button className="button button-quiet" onClick={start} disabled={busy}>
@@ -220,6 +231,11 @@ export function HeadsetCheck(p: {
   if (!run)
     return (
       <div className="page" ref={page} tabIndex={-1}>
+        {p.hasPlugin && (
+          <p className="notice notice-above">
+            EarShotMixer has a plugin for this headset. You can still run the check and send the report, but nothing is turned on from the result.
+          </p>
+        )}
         <p className="hint">
           You switch the headset off and on twice and, if you can, plug its charger in and out twice. EarShotMixer watches what changes. It takes about 3 minutes,
           less with the button in each step. Start with the headset switched on and its charger unplugged.

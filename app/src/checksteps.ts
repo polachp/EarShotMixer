@@ -38,7 +38,7 @@ export function eventWords(e: CheckEvent): string {
 /** One thing a headset may tell. Each is looked for, and used, on its own. */
 export interface CheckResult {
   title: string;
-  state: "Detected" | "Not detected" | "Skipped";
+  state: "Detected" | "Not compatible" | "Skipped";
   detail: string;
   /** What EarShotMixer does with it. Only for what was detected. */
   gives?: string;
@@ -52,7 +52,7 @@ export function checkResults(f: CheckFindings): CheckResult[] {
   const deaf = receiver.length ? null : "It has no USB receiver EarShotMixer can listen to.";
   const listing = steps.some((s) => s.events.some((e) => e.kind === "listed")) ? "Windows dropped it from its device list, but not every time it was off" : "Windows kept listing it while it was off";
   const found = (title: string, detail: string, gives: string): CheckResult => ({ title, state: "Detected", detail, gives });
-  const missing = (title: string, detail: string): CheckResult => ({ title, state: "Not detected", detail });
+  const missing = (title: string, detail: string): CheckResult => ({ title, state: "Not compatible", detail });
   const power = "Switched off and on";
   const move = "Sound and mic move to your next device when it is off, and back when it is on.";
   return [
