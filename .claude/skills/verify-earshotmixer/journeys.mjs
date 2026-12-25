@@ -118,6 +118,11 @@ export const journeys = {
     "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB", "inview .effect", "shot compressor-on",
     "click button.nav::Chat", "see .effect", "gone .effect-sliders", "click button.nav::Game", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB", "shot compressor-bands",
     "go /?media&chat", "click button.nav::Game", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB"],
+  // Issue #47: the sidebar's device in use is green, like its row in Devices and Mic, only while it plays or records.
+  "rail-live": [...playing.slice(0, 3), "see [aria-label=Outputs]:not(.is-live) > .device-button[aria-pressed=true]", "shot rail-stopped",
+    "click button.button-primary::Start", "see [aria-label=Outputs].is-live > .device-button[aria-pressed=true]",
+    "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see [aria-label=Microphones].is-live > .device-button[aria-pressed=true]", "shot rail-live",
+    "go /?micfail", "see button.status::Mic failed", "see [aria-label=Microphones]:not(.is-live) > .device-button[aria-pressed=true]", "see [aria-label=Outputs].is-live", "shot rail-mic-failed"],
   // Pinning the second mic with switching off used to leave "Only the first one is used." on the page.
   // Issue #32: one row marked as active in each list, and it moves with the device; a connected one has no green dot.
   "device-active": [...playing, "click button.nav::Devices", "see .row.is-active:nth-child(1) .badge-active::Active", "see .row:nth-child(2):not(.is-active) .status-dot.is-online[aria-label=Online]", "shot active-devices",

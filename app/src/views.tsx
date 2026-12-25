@@ -1150,6 +1150,8 @@ export function StatusBlock(p: {
   active: string | null | undefined;
   /** "Playing" or "In use". */
   activeWord: string;
+  /** The active device is playing or recording right now: its button goes green, like the active row in Devices. */
+  live: boolean;
   /** What the row switches, for the "+N" list's label. */
   what: string;
   onPick(id: string): void;
@@ -1177,7 +1179,7 @@ export function StatusBlock(p: {
         {p.children}
       </button>
       {rail && (
-        <div className="rail" role="group" aria-label={p.what}>
+        <div className={`rail${p.live ? " is-live" : ""}`} role="group" aria-label={p.what}>
           {rail.shown.map(button)}
           {rail.more > 0 && (
             <button ref={trigger} className="device-button device-more" aria-label={`${rail.more} more`} aria-expanded={more} title={`All ${p.what.toLowerCase()}`} onClick={() => setMore(!more)}>

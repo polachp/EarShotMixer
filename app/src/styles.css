@@ -2960,6 +2960,14 @@ li.row > .row-title:has(> small) {
   color: var(--ink);
 }
 
+/* Playing or recording: the 9% tint and a bar of the active row in Devices, the bar under the icon. */
+.rail.is-live > .device-button[aria-pressed="true"] {
+  background: linear-gradient(0deg, var(--green) 3px, color-mix(in srgb, var(--green) 9%, transparent) 3px);
+  box-shadow: none;
+  border-radius: var(--r-control) var(--r-control) 3px 3px;
+  color: var(--green);
+}
+
 .device-button:disabled {
   opacity: 0.4;
   cursor: default;

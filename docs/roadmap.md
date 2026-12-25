@@ -504,3 +504,9 @@ What it won't claim: a level in a maker's own format (one check sees one level, 
 Left out of the mockup: "Save as a file" (the report can be copied). The Bluetooth battery level Windows knows isn't read either.
 
 Checked: the learning on the owner's G535 capture of the same day (tests in `learned.rs`), and the USB ids and the receiver's two collections found from the G535's audio endpoint on the real PC, opened and closed without reading; its descriptors declare no battery. The page on the mock backend, five journeys. **Not yet seen on hardware:** a whole check from the page, a headset that tells charging or its level (both learned only from made-up messages and a made-up descriptor), the notification, the microphone level going silent, a Bluetooth headset, any headset but the G535, and whether receivers that say nothing until asked are common.
+
+## The sidebar marks the device in use the same way (2026-12-25, issue #47)
+
+The device buttons under "Playing on" and "Mic live" marked the chosen one in grey, beside a Devices row that is green. While audio plays (or the mic is live and without an error) the chosen button now has the row's light green tint, a green icon and a 3 px green bar under it. Stopped, reconnecting or with the mic off it keeps the grey look, because nothing is playing. Both rails are the one `StatusBlock`; the "+N" list did not change.
+
+Checked on the mock backend: the new `rail-live` journey (output grey before Start and green while playing; mic green while live and grey when it failed) at 1040x700 and 860x600, and all journeys. The README screenshots are re-shot. **Not checked:** the installed app with real devices, and the look while reconnecting.
