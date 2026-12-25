@@ -450,3 +450,9 @@ The tag `v0.3.0` is on the merge of PR #30. The release carries the installer Gi
 In Devices and on the Mic page every connected device had the same green dot, and the one in use only a grey badge. Its row now has a green bar on the left, a light green tint, a green icon and a green "Active" pill (it said "Playing" and "In use"); a device that is only connected has a grey dot, an offline one stays red. "Follow the order" is muted on that row. As before, no microphone is marked while the mic is off, and no output while audio is stopped. Both lists are the one `DeviceOrder` component. The sidebar and the tray did not change.
 
 Checked on the mock backend: the `device-active` journey and its screenshots at 1040x700 and 860x600, and all journeys. The README screenshots of both pages are re-shot. Not checked: the installed app with real devices.
+
+## The app icon in the sidebar header (2026-12-25, issue #36)
+
+The header showed the name over one coloured stripe per channel, which did not read as a logo. It is now the app icon (`app/src-tauri/icons/128x128.png`, 28 px) left of the name, centred in a 56 px band level with the toolbar. The stripes are gone; the squares in the list below already carry the channel colours. In the 176 px sidebar the "dev" tag of a dev build sits under the name.
+
+Checked on the mock backend: all journeys and screenshots at 1040x700 and 860x600. The README screenshots are re-shot. Not checked: dragging the window by the icon and the name in the real app.
