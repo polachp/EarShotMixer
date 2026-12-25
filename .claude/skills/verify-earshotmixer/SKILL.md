@@ -39,6 +39,14 @@ Add a journey to `journeys.mjs` for each UI bug reported: watch it fail, fix, wa
 
 Screenshots go to a new temp folder, printed on the last line. To keep them, set `OUT` to an absolute path, for example `OUT="$PWD/.claude/skills/verify-earshotmixer/evidence"` (gitignored). Open them: a PASS says the selectors were found, not that the page looks right. A failed journey saves `FAIL-<name>.png`.
 
+## README screenshots
+
+```
+OUT="$PWD/docs/images" SCALE=2 node .claude/skills/verify-earshotmixer/drive.mjs journeys readme
+```
+
+Writes `mixer`, `equalizer`, `devices`, `mic` and `quick`. Look at them before committing.
+
 ## Cleanup
 
 Automatic, including after a failure. Screenshots stay. Never stop a `node`, `chrome` or `EarShotMixer` process by name.

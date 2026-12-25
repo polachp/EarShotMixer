@@ -1,6 +1,6 @@
 # Roadmap
 
-Wishlist from the first day of real use (2026-09-20), in the order I'd build it. Nothing here is started.
+It began as a wishlist from the first day of real use (2026-09-20) and is now a dated log: what was built, what was measured and what is still unproven. The newest entries are at the end.
 
 ## 1. Outputs that follow you (built 2026-09-20, headset-off switch untested on hardware)
 
@@ -646,3 +646,9 @@ A headset with a plugin can be checked for a report. The page says so and offers
 What wasn't found reads "Not compatible" instead of "Not detected". A missed step ends the same way, so the page says that and keeps "Check again", which starts the whole check over; a single step can be restarted only while it runs.
 
 Checked: `npm run check` and the journeys `detect-features`, `detect-plugin`, `detect-no-plugin` and `headset-check*` on the mock backend, the first three also at 860x600. **Not checked:** the real app, a check of a real G535 or Arctis while its plugin reads the same receiver, a second check of a real learned headset, and a screen reader.
+
+## The README is a product page (2026-12-25, issue #86)
+
+The README is short now. Its detail moved to `docs/guide.md`, the build steps to `docs/development.md`. Its pictures live in `docs/images/` and come from the `readme` journey, which replaces `tools/readme-shots.mjs`; `drive.mjs` got a `size` step and `SCALE` for it. The headphone correction in the pictures is a made-up curve, because the real one would be a download.
+
+Checked: `check.ps1`, the journeys, and the README's claims against the code. **Not checked:** the installer, the hardware claims, and the latency figures, which are carried over from the measurements above.

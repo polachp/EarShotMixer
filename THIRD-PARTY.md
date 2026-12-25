@@ -15,6 +15,6 @@ EarShotMixer is licensed under the GNU Affero General Public License v3.0 (see `
 
 ## Knowledge, not code
 
-- The Arctis Nova Pro Wireless base-station protocol (`src/arctis.rs`) follows what HeadsetControl (GPL-3.0), Dakumodo/Nova_pro_reloaded and hardtekpt/arctis_nova_pro_hid document. No code was copied.
+- The Arctis Nova Pro Wireless base-station protocol (`src/headsets/arctis_nova_pro_wireless.rs`) follows what HeadsetControl (GPL-3.0), Dakumodo/Nova_pro_reloaded and hardtekpt/arctis_nova_pro_hid document. No code was copied.
 
 Rust and npm dependencies carry their own licenses; `cargo tree` and `npm ls` list them.
