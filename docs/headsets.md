@@ -116,6 +116,7 @@ the usage pages and the messages of each step: what a table's `reports` are writ
 
 ![A step of the check](screenshots/headset-check-step.png)
 ![What it found](screenshots/headset-check-found.png)
+![A headset that tells only on and off](screenshots/headset-check-power.png)
 
 ## Adding a headset
 
