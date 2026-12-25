@@ -21,6 +21,7 @@ colors:
   mic: "#b48cff"
   amber: "#ffb020"
   red: "#ff5a4f"
+  on-green: "#0b2614"
   go: "#4ade80"
 typography:
   display:
@@ -159,6 +160,12 @@ components:
     typography: "{typography.label}"
     rounded: "{rounded.tag}"
     padding: "1px 8px"
+  badge-active:
+    backgroundColor: "{colors.go}"
+    textColor: "{colors.on-green}"
+    typography: "{typography.label}"
+    rounded: "999px"
+    padding: "1px 8px"
 ---
 
 # Design System: EarShotMixer
@@ -199,7 +206,7 @@ A hue appears on: the 10px swatch beside the channel's name (rail, toolbar title
 ### Tertiary (signals)
 - **Signal Amber** (#ffb020): something to act on. The notice (as a 0.07 fill, 0.3 border and a pale amber text), the Mute-on fill, the reconnecting status dot, mic-error text in the rail, the meter's 88% zone, the "dev" tag (0.15 fill).
 - **Fault Red** (#ff5a4f): offline status dot, the danger link, the delete icon on hover, the meter's top.
-- **Running Green** (#4ade80): the running/online status dot and a done setup step. Nothing else.
+- **Running Green** (#4ade80): the running status dot, the device in use in Devices and Mic (dot, bar, 9% row tint, icon, "Active" pill) and a done setup step. Nothing else: a device that is only connected has a Faint dot.
 
 ### Neutral
 - **Ground** (#111214): the work area behind the panels.
@@ -262,7 +269,7 @@ The explainer (`InfoTip`): an 18px round "i" (Line 3 ring, Dim, an italic serif 
 - **Drop rule** (`box-shadow: inset 0 2px 0 var(--ink)`, top or bottom): a row drop target while reordering. A marker, not elevation.
 
 ### Named Rules
-**The Panels Hold Groups Rule.** A group of related rows sits in one Surface panel (1px Line border, 10px radius); rows inside it are divided by 1px Line rules. Panels do not nest, and a panel is never tinted with a hue at rest.
+**The Panels Hold Groups Rule.** A group of related rows sits in one Surface panel (1px Line border, 10px radius); rows inside it are divided by 1px Line rules. Panels do not nest, and a panel is never tinted with a hue at rest. One row can be: the device in use, in green.
 
 ## Shapes
 
@@ -296,7 +303,7 @@ Surface fill, 1px Line border, 10px radius. Settings groups pad 0 16px with Line
 Rail entries are 34px, inset 10px from the rail edges with 12px padding and a 6px radius, Dim text, 2px apart. Hover: Ink text on Surface. Current: Ink text on Raise. Channel entries carry their 10px swatch and the current preset name in 11px Faint, truncated.
 
 ### Device icons
-Line art on a 16px grid, drawn 18px with a 1.3 stroke in currentColor (`deviceicons.ts`). In the sidebar's status blocks a row of 36x34 buttons, 6px apart, 9px under the device name, 6px radius: at rest an inset Line ring and Dim; the device in use on Line 2 with a Line 3 ring and Ink; hover Raise; offline at 40 % and disabled. Up to four fit in the 164px inside the block; from five on, three and a "+N" that opens a 240px list upwards (34px rows, 10px radius, Line 2 border, the popover shadow). In Devices and Mic the same button sits between the status dot and the name and opens a 6x2 grid of all twelve. Under 660px of height the sidebar tightens: 30px entries, the device name on one line, the battery figure beside the heading.
+Line art on a 16px grid, drawn 18px with a 1.3 stroke in currentColor (`deviceicons.ts`). In the sidebar's status blocks a row of 36x34 buttons, 6px apart, 9px under the device name, 6px radius: at rest an inset Line ring and Dim; the device in use on Line 2 with a Line 3 ring and Ink; hover Raise; offline at 40 % and disabled. Up to four fit in the 164px inside the block; from five on, three and a "+N" that opens a 240px list upwards (34px rows, 10px radius, Line 2 border, the popover shadow). In Devices and Mic the same button sits between the status dot and the name and opens a 6x2 grid of all twelve. The row of the device in use runs to the panel's edges with a 3px green bar on the left and a 9% green tint, its icon is green, and a solid green pill says "Active" with a microphone or speaker icon; "Follow the order" on it is Dim. Under 660px of height the sidebar tightens: 30px entries, the device name on one line, the battery figure beside the heading.
 
 ### Preset picker
 The trigger is a default button reading "Preset" (12px Faint) then the preset name and a chevron. It opens a 380px popover (Popover fill, Line 2 border, 10px radius, 14px padding, the soft shadow): group labels "Built in" and "Yours", 34px rounded rows with the band count right-aligned, Raise on hover, the current row filled Line 2 with weight 600; then a name field with Save, Import file / Copy as text, and a one-line hint linking Devices. The Mixer strips use the same trigger at full strip width.
