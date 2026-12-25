@@ -684,9 +684,9 @@ export const mockAgent = (): AgentApi => ({
   },
 });
 
-/** `window.hotkeys` holds what is registered; `window.hotkey("mic")` presses one. */
+/** `window.hotkeys` holds what is registered; `window.hotkey("mic")` presses one. `?taken`: another program owns Ctrl+Shift+F11. */
 export const mockHotkeys = (): HotkeyApi => ({
-  set: async (keys) => ((window as any).hotkeys = keys.map(String), []),
+  set: async (keys) => ((window as any).hotkeys = keys.map(String), keys.map(([, k]) => k).filter((k) => location.search.includes("taken") && k === "Ctrl+Shift+F11")),
   subscribe: async (onAction) => {
     (window as any).hotkey = onAction;
     return () => {};

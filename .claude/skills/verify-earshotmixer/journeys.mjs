@@ -468,13 +468,20 @@ export const journeys = {
     "call document.body.dataset.same = document.querySelector('.quick').innerHTML", "call sessionStorage.quick = document.body.dataset.same", "go /?flyout", "see [aria-label=Mic] [aria-pressed=true]", "see [aria-label=Output] [aria-pressed=true]", "call document.body.dataset.same = String(sessionStorage.quick === document.querySelector('.quick').innerHTML)", "see body[data-same=true]", "go /?widget",
     "click [aria-label=Output] button[title*=\"Realtek\"]", "see [aria-pressed=true][title=\"Speakers (Realtek(R) Audio). Active\"]", "click button[aria-label=\"Open EarShotMixer\"]", "see body[data-quick=app]",
     "go /?widget&micfail", "see .quick-tile.is-fault[title*=\"Mic failed. the microphone\"]", "shot widget-mic-failed", "go /?widget&away", "see .quick-tile[title^=\"Microphone (7- Arctis Nova Pro Wireless) (offline)\"]:disabled", "see [aria-label=Mic] [aria-pressed=true]", "shot widget-offline"],
-  // The mic's shortcut, the one that can be changed. Off while the new keys are pressed; keys of another of ours and keys without Ctrl or Alt aren't taken.
+  // The mic's shortcut. Off while the new keys are pressed; keys of another of ours and keys without Ctrl or Alt aren't taken.
   hotkeys: [...micOn, "click button.nav::Settings", "see kbd::Ctrl+Shift+F8", "gone .row::Quick controls", "call window.hotkey('mic')", "see button.nav::off", "call window.hotkey('mic')", "see button.nav::Arctis",
     "click button[aria-label=\"Change the keys for Mic on / off\"]", "see kbd::Press the new keys", "wait 200", "call document.body.dataset.keys = String(window.hotkeys.length)", "see body[data-keys=\"0\"]", "shot hotkeys-recording",
     "key m", "see kbd::Press the new keys", "key Escape", "see kbd::Ctrl+Shift+F8",
     "click button[aria-label=\"Change the keys for Mic on / off\"]", "key Ctrl+Alt+M", "see kbd::Ctrl+Alt+M", "wait 200", "call document.body.dataset.keys = window.hotkeys.join('|')", "see body[data-keys*=\"mic,Ctrl+Alt+M\"]",
     "click button[aria-label=\"Change the keys for Mic on / off\"]", "call document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'F9', keyCode: 120, ctrlKey: true, shiftKey: true, bubbles: true }))", "see .notice::Ctrl+Shift+F9 is already “Previous Game preset”", "shot hotkeys-clash", "key Escape", "gone .notice", "see kbd::Ctrl+Alt+M",
     "go /", "click button.nav::Settings", "see kbd::Ctrl+Alt+M"],
+  // Every shortcut can be changed (issue #55): the way out when another app owns the keys. Freed keys can go to another action.
+  "hotkeys-all": ["go /?taken", "click button.nav::Settings", "see .row::Taken by another app", "shot hotkeys-taken",
+    "click button[aria-label=\"Change the keys for EQ on / off\"]", "key Ctrl+Alt+E", "see kbd::Ctrl+Alt+E", "gone .row::Taken by another app",
+    "click button[aria-label=\"Change the keys for Next Game preset\"]", "see kbd::Press the new keys", "click button[aria-label=\"Change the keys for Previous Game preset\"]", "key Ctrl+Alt+P", "see kbd::Ctrl+Alt+P", "see kbd::Ctrl+Shift+F10",
+    "click button[aria-label=\"Change the keys for Next Game preset\"]", "call document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'F9', keyCode: 120, ctrlKey: true, shiftKey: true, bubbles: true }))", "see kbd::Ctrl+Shift+F9", "gone .notice::already",
+    "go /?taken", "click button.nav::Settings", "see kbd::Ctrl+Alt+E", "gone .row::Taken by another app", "wait 200", "call document.body.dataset.keys = window.hotkeys.join('|')",
+    "see body[data-keys=\"next-sound,Ctrl+Shift+F9|previous-sound,Ctrl+Alt+P|bypass,Ctrl+Alt+E|mic,Ctrl+Shift+F8\"]", "shot hotkeys-all"],
   // The tray icon has no menu, so Settings is the one place to quit: it has to be in sight without scrolling.
   quit: ["go /", "click button.nav::Settings", "inview button::Quit EarShotMixer", "shot quit", "click button::Quit EarShotMixer", "see body[data-quit=yes]"],
   // Long pages have failed to scroll, and clicks have been swallowed, before.

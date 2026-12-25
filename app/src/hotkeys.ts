@@ -6,22 +6,21 @@ import type { HotkeyAction } from "./api";
 export interface Hotkey {
   action: HotkeyAction;
   label: string;
+  /** The default, or what the user picked in Settings. */
   keys: string;
-  /** Its keys can be changed in Settings. */
-  custom?: true;
 }
 
 const HOTKEYS: Hotkey[] = [
   { action: "next-sound", label: "Next Game preset", keys: "Ctrl+Shift+F10" },
   { action: "previous-sound", label: "Previous Game preset", keys: "Ctrl+Shift+F9" },
   { action: "bypass", label: "EQ on / off", keys: "Ctrl+Shift+F11" },
-  { action: "mic", label: "Mic on / off", keys: "Ctrl+Shift+F8", custom: true },
+  { action: "mic", label: "Mic on / off", keys: "Ctrl+Shift+F8" },
 ];
 
 /** Keys the user picked, by action. */
 export type HotkeyKeys = Partial<Record<HotkeyAction, string>>;
 
-export const hotkeysWith = (picked: HotkeyKeys): Hotkey[] => HOTKEYS.map((h) => ({ ...h, keys: (h.custom && picked[h.action]) || h.keys }));
+export const hotkeysWith = (picked: HotkeyKeys): Hotkey[] => HOTKEYS.map((h) => ({ ...h, keys: picked[h.action] || h.keys }));
 
 /**
  * The shortcut in a key press: Ctrl or Alt with a letter, a digit or an F-key. Null for anything else, which

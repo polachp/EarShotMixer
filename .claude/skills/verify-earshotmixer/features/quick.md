@@ -10,6 +10,7 @@ Switch the output or the microphone from the tray flyout or the desktop widget.
 - `widget`: off by default, switched on in Settings, one place per monitor kept over a restart, draggable except on its buttons, the same markup as the flyout; picks and faults on the icons.
 - `quit`: the Quit button in Settings, in sight without scrolling.
 - `hotkeys`: the mic shortcut switches the mic; new keys are recorded, refused when another of our shortcuts has them, and kept over a restart.
+- `hotkeys-all`: each of the four shortcuts can be changed; "Taken by another app" goes away with new keys.
 
 ## How to get to it (user POV)
 
@@ -19,7 +20,7 @@ Switch the output or the microphone from the tray flyout or the desktop widget.
 
 Preconditions: set the app up on `/` first, then `go /?flyout`.
 
-- `journeys flyout flyout-1 flyout-2 flyout-3 flyout-8 flyout-faults widget hotkeys`
+- `journeys flyout flyout-1 flyout-2 flyout-3 flyout-8 flyout-faults widget hotkeys hotkeys-all`
 
 ## Gotchas
 
