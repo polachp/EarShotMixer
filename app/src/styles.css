@@ -1284,11 +1284,11 @@ select.cell {
 
 /* Three channels at their widest and the output: 3 x 250 + 200 and the gaps. */
 .main > .console {
-  --column: 986px;
+  --column: 1010px;
 }
 
 .console > * {
-  max-width: 986px;
+  max-width: 1010px;
 }
 
 /* Centres its own panel. */
@@ -2238,6 +2238,22 @@ li.row > .row-title:has(> small) {
   padding: 20px 28px 20px;
 }
 
+/* The channels with their balance on one side, the Output they all go into on the other. */
+.mix {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 36px;
+}
+
+.mix-channels {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 .strips {
   flex: 1;
   min-height: 0;
@@ -2582,6 +2598,7 @@ li.row > .row-title:has(> small) {
 
 .strip-col.is-muted .strip-eq,
 .strip-col.is-muted .strip-apps,
+.strip-col.is-muted .strip-in,
 .strip-col.is-muted .strip-fader {
   opacity: 0.4;
 }
@@ -2616,18 +2633,63 @@ li.row > .row-title:has(> small) {
   line-height: 1.5;
 }
 
-/* Same rows as a channel, the apps row left empty, so its meter lines up with theirs. */
+/* One step lighter than a channel: everything goes through it. */
 .strip-out {
   --channel: var(--ink);
+  position: relative;
   flex: 0 0 200px;
+  border-color: var(--line-3);
+  background: var(--raise);
 }
 
-.strip-out .strip-fader {
-  grid-row: 4;
+/* The arrow from the channels, in the middle of the gap. */
+.strip-out::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 6px);
+  left: -26px;
+  width: 12px;
+  height: 12px;
+  border: solid var(--dim);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
 }
 
 .strip-out .strip-foot {
-  grid-row: 5;
+  border-color: var(--line-2);
+}
+
+.strip-out .mute:not([aria-pressed="true"]) {
+  border-color: var(--line-3);
+  background: var(--line-2);
+}
+
+.strip-in {
+  list-style: none;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden auto;
+}
+
+.strip-in li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+}
+
+.strip-in li + li {
+  border-top: 1px solid var(--line-2);
+}
+
+.strip-in small {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.strip-in .is-off {
+  color: var(--dim);
 }
 
 /* The balance, one row: its name, then the two sides around a slider. Each side says how much quieter it is. */
@@ -2862,8 +2924,26 @@ li.row > .row-title:has(> small) {
     padding: 14px 12px;
   }
 
+  .mix {
+    gap: 28px;
+  }
+
   .strip-out {
     flex: 0 0 144px;
+  }
+
+  .strip-out .strip-foot {
+    gap: 4px;
+  }
+
+  .strip-out::before {
+    left: -21px;
+    width: 10px;
+    height: 10px;
+  }
+
+  .crossfade b {
+    width: 52px;
   }
 
   .strip-foot output {
@@ -2954,6 +3034,10 @@ li.row > .row-title:has(> small) {
 
   .strip-col .eq-thumb {
     height: 28px;
+  }
+
+  .strip-in li {
+    height: 22px;
   }
 
   /* -12 and -36: a short meter has no room for every label. */

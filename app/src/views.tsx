@@ -2318,18 +2318,19 @@ const along = (v: number) => `calc(8px + ${(v + 1) / 2} * (100% - 16px))`;
 /** The Mixer's balance: Game (and Media) against Chat. Each side says under its name how much quieter it is. */
 function Balance(p: { keys: string[]; balance: number; onBalance(balance: number): void }) {
   const left = balanceLeft(p.keys);
-  const leftColor = left === "Game" ? channelColor("main") : "var(--ink)";
+  const leftColor = left === "Game" ? channelColor("main") : "var(--ink)"; // two channels share the fill, so it has neither's colour
   const from = Math.min(0, p.balance);
-  const side = (name: string, color: string, pull: number) => (
+  const inHue = (name: string, key: string) => <span style={{ color: channelColor(key) }}>{name}</span>;
+  const side = (name: React.ReactNode, pull: number) => (
     <span className="balance-side">
-      <span style={{ color }}>{name}</span>
+      <span>{name}</span>
       <small className={pull > 0 ? "is-down" : undefined}>{pullWords(pull)}</small>
     </span>
   );
   return (
     <section className="crossfade" aria-label="Balance">
       <b>Balance</b>
-      {side(left, leftColor, p.balance)}
+      {side(<>{inHue("Game", "main")}{left !== "Game" && <> + {inHue("Media", "media")}</>}</>, p.balance)}
       <div className="balance-track">
         <span className="balance-rail" aria-hidden="true" />
         <span
@@ -2351,7 +2352,7 @@ function Balance(p: { keys: string[]; balance: number; onBalance(balance: number
           title={resetTip("Even", "Towards one side, the other gets quieter")}
         />
       </div>
-      {side("Chat", channelColor("chat"), -p.balance)}
+      {side(inHue("Chat", "chat"), -p.balance)}
     </section>
   );
 }
@@ -2530,7 +2531,7 @@ export function Mixer(p: {
       .finally(() => setAdding(null));
   };
   const keys = p.channels.map((c) => c.key);
-  // A column keeps its place whether its channel exists yet or not. The output comes last.
+  // A column keeps its place whether its channel exists yet or not.
   const slot = (key: string) => ({ main: 0, media: 1, chat: 2 })[key] ?? 3;
   const missing = EXTRA_CHANNELS.filter(({ key }) => !p.channels.some((c) => c.key === key));
 
@@ -2544,112 +2545,117 @@ export function Mixer(p: {
           </button>
         </p>
       )}
-      <div className="strips">
-        {p.channels.map((strip) => {
-          const { key, label, device, deviceId: _, ...c } = strip;
-          const mine = names.filter((name) => stripOf(name) === strip);
-          return (
-            <section
-              key={key}
-              className={`strip-col${c.muted ? " is-muted" : ""}${over === key && dragging && stripOf(dragging) !== strip ? " is-over" : ""}`}
-              style={{ "--channel": channelColor(key), order: slot(key) } as React.CSSProperties}
-              aria-label={`${label} channel`}
-              onDragOver={(e) => {
-                e.preventDefault();
-                e.dataTransfer.dropEffect = "move";
-                setOver(key);
-              }}
-              onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node) || setOver(null)}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (dragging && stripOf(dragging) !== strip) move(dragging, strip);
-                setDragging(null);
-                setOver(null);
-              }}
-            >
-              <h2 className="strip-plate">
-                <i className="swatch" aria-hidden="true" />
-                {label}
-                <small>{device}</small>
-              </h2>
-              <div className="strip-eq">
-                <button className="eq-thumb-button" onClick={() => p.onEdit(key)} title={`Edit the ${label} EQ`} aria-label={`Edit the ${label} EQ`}>
-                  <EqThumb preset={c.preset} />
+      <div className="mix">
+        <div className="mix-channels">
+          <div className="strips">
+            {p.channels.map((strip) => {
+              const { key, label, device, deviceId: _, ...c } = strip;
+              const mine = names.filter((name) => stripOf(name) === strip);
+              return (
+                <section
+                  key={key}
+                  className={`strip-col${c.muted ? " is-muted" : ""}${over === key && dragging && stripOf(dragging) !== strip ? " is-over" : ""}`}
+                  style={{ "--channel": channelColor(key), order: slot(key) } as React.CSSProperties}
+                  aria-label={`${label} channel`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    setOver(key);
+                  }}
+                  onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node) || setOver(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragging && stripOf(dragging) !== strip) move(dragging, strip);
+                    setDragging(null);
+                    setOver(null);
+                  }}
+                >
+                  <h2 className="strip-plate">
+                    <i className="swatch" aria-hidden="true" />
+                    {label}
+                    <small>{device}</small>
+                  </h2>
+                  <div className="strip-eq">
+                    <button className="eq-thumb-button" onClick={() => p.onEdit(key)} title={`Edit the ${label} EQ`} aria-label={`Edit the ${label} EQ`}>
+                      <EqThumb preset={c.preset} />
+                    </button>
+                    {p.presetPicker(strip)}
+                  </div>
+
+                  <ul className="strip-apps">
+                    {mine.map((name) => {
+                      const stray = straysInto(name, apps, p.channels, strip);
+                      return (
+                      <li
+                        key={name}
+                        data-app={name}
+                        className={`app${stray ? " is-stray" : ""}${p.appPresets[name] ? " has-preset" : ""}${dragging === name ? " is-dragging" : ""}`}
+                        draggable
+                        // The same move without a mouse: focus the app, then left or right.
+                        tabIndex={0}
+                        aria-label={`${name}, in ${label}. ${stray ? `but playing into ${stray.label}. ` : ""}Arrow keys move it to another channel.`}
+                        onKeyDown={(e) => {
+                          const to = p.channels[p.channels.indexOf(strip) + (e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0)];
+                          if (!to || to === strip) return;
+                          follow.current = name;
+                          move(name, to);
+                        }}
+                        onDragStart={(e) => {
+                          setDragging(name);
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", name);
+                        }}
+                        onDragEnd={() => {
+                          setDragging(null);
+                          setOver(null);
+                        }}
+                      >
+                        <AppIcon apps={p.apps} name={name} path={apps.find((a) => a.name === name)!.path} />
+                        <span className="app-name" title={name}>{name}</span>
+                        {p.channels.length > 1 && (
+                          <svg className="grip" viewBox="0 0 10 16" aria-hidden="true">
+                            <path d="M3 3h.01M7 3h.01M3 8h.01M7 8h.01M3 13h.01M7 13h.01" />
+                          </svg>
+                        )}
+                        {p.appPresets[name] && <small className="app-preset" title={`${label} loads ${p.appPresets[name]} while ${name} is open`}>Loads {p.appPresets[name]}</small>}
+                        {stray && (
+                          <small className="app-stray">
+                            Playing into {stray.label}. Set the output to Default in the app's own settings, then it follows the Mixer.
+                          </small>
+                        )}
+                      </li>
+                      );
+                    })}
+                    {mine.length === 0 && <li className="strip-apps-empty">{p.channels.length > 1 ? "Drop apps here" : "Apps playing sound show up here"}</li>}
+                  </ul>
+
+                  {/* Always there, so the foot doesn't jump while the balance moves. */}
+                  {fader(key, label, c, (next) => p.onChannel(key, { ...c, ...next }), balanceLine(c.muted ? 0 : balancePull(keys, p.balance, key)))}
+                </section>
+              );
+            })}
+
+            {missing.map(({ key, label }) => (
+              <section key={key} className="strip-col strip-add" style={{ order: slot(key) }} aria-label={`Add a ${label} channel`}>
+                <h2 className="strip-plate">
+                  <i className="swatch swatch-empty" style={{ "--channel": channelColor(key) } as React.CSSProperties} aria-hidden="true" />
+                  {label}
+                  <small>Not set up</small>
+                </h2>
+                <p className="hint">
+                  {key === "media" ? "Music and video get their own volume and EQ." : "Discord gets its own volume and EQ."} Windows asks for permission once. Then drag {key === "media" ? "your music app" : "Discord"} here.
+                </p>
+                <button className="button" onClick={() => addChannel(key)} disabled={adding !== null}>
+                  {adding === key ? "Waiting for Windows…" : `Add ${label} channel`}
                 </button>
-                {p.presetPicker(strip)}
-              </div>
-
-              <ul className="strip-apps">
-                {mine.map((name) => {
-                  const stray = straysInto(name, apps, p.channels, strip);
-                  return (
-                  <li
-                    key={name}
-                    data-app={name}
-                    className={`app${stray ? " is-stray" : ""}${p.appPresets[name] ? " has-preset" : ""}${dragging === name ? " is-dragging" : ""}`}
-                    draggable
-                    // The same move without a mouse: focus the app, then left or right.
-                    tabIndex={0}
-                    aria-label={`${name}, in ${label}. ${stray ? `but playing into ${stray.label}. ` : ""}Arrow keys move it to another channel.`}
-                    onKeyDown={(e) => {
-                      const to = p.channels[p.channels.indexOf(strip) + (e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0)];
-                      if (!to || to === strip) return;
-                      follow.current = name;
-                      move(name, to);
-                    }}
-                    onDragStart={(e) => {
-                      setDragging(name);
-                      e.dataTransfer.effectAllowed = "move";
-                      e.dataTransfer.setData("text/plain", name);
-                    }}
-                    onDragEnd={() => {
-                      setDragging(null);
-                      setOver(null);
-                    }}
-                  >
-                    <AppIcon apps={p.apps} name={name} path={apps.find((a) => a.name === name)!.path} />
-                    <span className="app-name" title={name}>{name}</span>
-                    {p.channels.length > 1 && (
-                      <svg className="grip" viewBox="0 0 10 16" aria-hidden="true">
-                        <path d="M3 3h.01M7 3h.01M3 8h.01M7 8h.01M3 13h.01M7 13h.01" />
-                      </svg>
-                    )}
-                    {p.appPresets[name] && <small className="app-preset" title={`${label} loads ${p.appPresets[name]} while ${name} is open`}>Loads {p.appPresets[name]}</small>}
-                    {stray && (
-                      <small className="app-stray">
-                        Playing into {stray.label}. Set the output to Default in the app's own settings, then it follows the Mixer.
-                      </small>
-                    )}
-                  </li>
-                  );
-                })}
-                {mine.length === 0 && <li className="strip-apps-empty">{p.channels.length > 1 ? "Drop apps here" : "Apps playing sound show up here"}</li>}
-              </ul>
-
-              {/* Always there, so the foot doesn't jump while the balance moves. */}
-              {fader(key, label, c, (next) => p.onChannel(key, { ...c, ...next }), balanceLine(c.muted ? 0 : balancePull(keys, p.balance, key)))}
-            </section>
-          );
-        })}
-
-        {missing.map(({ key, label }) => (
-          <section key={key} className="strip-col strip-add" style={{ order: slot(key) }} aria-label={`Add a ${label} channel`}>
-            <h2 className="strip-plate">
-              <i className="swatch swatch-empty" style={{ "--channel": channelColor(key) } as React.CSSProperties} aria-hidden="true" />
-              {label}
-              <small>Not set up</small>
-            </h2>
-            <p className="hint">
-              {key === "media" ? "Music and video get their own volume and EQ." : "Discord gets its own volume and EQ."} Windows asks for permission once. Then drag {key === "media" ? "your music app" : "Discord"} here.
-            </p>
-            <button className="button" onClick={() => addChannel(key)} disabled={adding !== null}>
-              {adding === key ? "Waiting for Windows…" : `Add ${label} channel`}
-            </button>
-          </section>
-        ))}
+              </section>
+            ))}
+          </div>
+          {hasBalance(keys) && <Balance keys={keys} balance={p.balance} onBalance={p.onBalance} />}
+        </div>
 
         {p.output && (
-          <section className={`strip-col strip-out${p.outputFader.muted ? " is-muted" : ""}`} style={{ order: 4 }} aria-label="Output">
+          <section className={`strip-col strip-out${p.outputFader.muted ? " is-muted" : ""}`} aria-label="Output">
             <h2 className="strip-plate">
               {p.output.playing ? "Output" : "Stopped"}
               <small title={p.output.fullName}>{p.output.name}</small>
@@ -2667,12 +2673,20 @@ export function Mixer(p: {
               </button>
               <span className="strip-correction">{p.output.correction ? p.output.correction.name : "No correction"}</span>
             </div>
+            {/* Apps go into a channel, the channels go into the Output: the same place in the strip. */}
+            <ul className="strip-in" aria-label="Channels in the Output">
+              {p.channels.map((c) => (
+                <li key={c.key} className={c.muted ? "is-off" : undefined} style={{ "--channel": channelColor(c.key) } as React.CSSProperties}>
+                  <i className={`swatch${c.muted ? " swatch-empty" : ""}`} aria-hidden="true" />
+                  <span>{c.label}</span>
+                  <small>{c.muted ? "Muted" : faderDb(c.volume * (1 - balancePull(keys, p.balance, c.key)))}</small>
+                </li>
+              ))}
+            </ul>
             {fader("out", "Output", p.outputFader, p.onOutputFader, "All channels")}
           </section>
         )}
       </div>
-
-      {hasBalance(keys) && <Balance keys={keys} balance={p.balance} onBalance={p.onBalance} />}
       {error && <p className="notice">{error}</p>}
     </div>
   );

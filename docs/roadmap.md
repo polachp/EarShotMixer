@@ -612,3 +612,9 @@ The Mixer's Balance had a scale with a minus on both sides, and it wasn't clear 
 The whole app was checked for one rule: a double-click resets any slider and its tooltip says "Double-click to reset (value)"; a Reset button stands only where it resets several sliders at once. Balance had a button for one slider (removed) and no value in its tooltip; the channels' and the Output's faders said "Double-click for full volume". The sliders on the Chat and Mic pages followed it already, Loudness equalization keeps its button for its six sliders, and the flyout, the desktop widget, Devices, Plugins and Settings have no sliders. Without a mouse, the arrow keys bring Balance back to the middle.
 
 Checked: `npm run check` (the words) and the `balance-with` journey at 1040x700 and 860x600, on the mock backend. **Not checked:** the panel in the real app, the ChatMix dial moving it, and a screen reader.
+
+## The Output stands apart from the channels (2026-12-25, issue #78)
+
+The Output looked like a fourth channel. It is now beside the channels at the full height of the page (variant C of the mockup), one step lighter, with an arrow from them to it, and lists the channels where a channel lists its apps. Each shows the level it arrives at: its volume less what the Balance takes off, or "Muted". The Balance ends where the channels do, because it acts only on them, and its "Game" and "Media" have their channels' colours. The page's column is 1010 px instead of 986, for the wider gap. Nothing in the engine changed.
+
+Checked: the `output-master` journey at 1040x700 and 860x600 and `wide-window`, on the mock backend. **Not checked:** the page in the real app, and a screen reader.
