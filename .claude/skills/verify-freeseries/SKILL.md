@@ -24,7 +24,7 @@ Exit 0 means the server, Chrome and the app all render.
 ## Drive
 
 ```
-node .claude/skills/verify-freeseries/drive.mjs journeys            # all, about 30 s
+node .claude/skills/verify-freeseries/drive.mjs journeys            # all, eight at a time, about 45 s (JOBS=1: one by one)
 node .claude/skills/verify-freeseries/drive.mjs journeys mic preset # some
 node .claude/skills/verify-freeseries/drive.mjs run <step>...       # your own; the step list is at the top of drive.mjs
 ```
