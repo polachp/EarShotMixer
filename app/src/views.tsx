@@ -425,7 +425,7 @@ export function Equalizer(p: {
   /** The channel's own, which runs before this EQ. The mic has its controls elsewhere on its page. */
   compressor?: Parameters<typeof CompressorStrip>[0];
   /** Chat's noise removal; left out on every other channel. */
-  noiseRemoval?: Parameters<typeof NoiseRemovalRow>[0];
+  noiseRemoval?: { strength: number; at48k: boolean; onChange(strength: number): void };
 }) {
   const { preset, onPreset } = p;
   // The engine only taps the audio for the analyser while this page is up.
@@ -654,7 +654,21 @@ export function Equalizer(p: {
         )}
       </div>
 
-      {p.noiseRemoval && <NoiseRemovalRow {...p.noiseRemoval} />}
+      {/* Chat's: RNNoise on the others' voices, before the compressor (issue #20). It runs at 48 kHz only; at another rate it reads Off and the saved strength waits. */}
+      {p.noiseRemoval && (
+        <SliderStrip
+          title={NOISE_REMOVAL}
+          caption={p.noiseRemoval.at48k ? "Fans, keys and hum from the others. Can also dull music and stream sound" : "Needs EarShotMixer Chat at 48 kHz in Windows"}
+          disabled={!p.noiseRemoval.at48k}
+          value={p.noiseRemoval.at48k ? p.noiseRemoval.strength : 0}
+          min={0}
+          max={1}
+          step={0.05}
+          reset={0}
+          format={formatStrength}
+          onChange={p.noiseRemoval.onChange}
+        />
+      )}
       {p.compressor && <CompressorStrip {...p.compressor} />}
     </div>
   );
@@ -2495,13 +2509,15 @@ const nowDb = (reduction: number) => `Now ${formatWholeDb(-Math.round(reduction)
 const shown = (s: Slider) => s.text ?? s.format(s.negate ? 0 - s.value : s.value);
 
 /** `log`: equal steps multiply the value, which is rounded to two digits. `negate`: shown and moved without the value's minus. */
-function EffectSlider(p: Slider) {
+function EffectSlider(p: Slider & { id?: string; disabled?: boolean }) {
   const sign = (v: number) => (p.negate ? 0 - v : v);
   const to = (v: number) => (p.log ? Math.log(v / p.min) / Math.log(p.max / p.min) : v);
   const from = (v: number) => (p.log ? Number((p.min * (p.max / p.min) ** v).toPrecision(2)) : v);
   return (
     <input
+      id={p.id}
       type="range"
+      disabled={p.disabled}
       min={to(p.min)}
       max={to(p.max)}
       step={p.log ? 0.01 : p.step}
@@ -2514,18 +2530,66 @@ function EffectSlider(p: Slider) {
   );
 }
 
-/** A slider on its own row; what it does is in the tooltip, over its name and over the slider. */
-function EffectRow(p: Slider) {
+/** A slider under its name and value; what it does is in the tooltip, over its name and over the slider. */
+function SliderCell(p: Slider) {
   return (
-    <li>
-      <label className="row">
-        <span className="row-title" title={p.detail}>
-          {p.title}
-        </span>
-        <EffectSlider {...p} />
-        <output>{shown(p)}</output>
+    <label>
+      <span className="cap" title={p.detail}>
+        {p.title}
+      </span>
+      <output>{shown(p)}</output>
+      <EffectSlider {...p} />
+    </label>
+  );
+}
+
+/** An effect with a switch, under the EQ of a channel or the mic: its head, and its sliders while it is on. */
+function EffectStrip(p: {
+  title: string;
+  info?: React.ReactNode;
+  state: string;
+  on: boolean;
+  /** Null hides the switch and Reset: something else (the voice setup) has the settings. */
+  onSwitch: ((on: boolean) => void) | null;
+  resetLabel: string;
+  atDefaults: boolean;
+  onReset(): void;
+  children?: React.ReactNode;
+}) {
+  const switchId = useId();
+  return (
+    <section className="effect" aria-label={p.title} data-reset-scope>
+      {/* Reset and the "i" sit outside the labels, so a click on them never switches the effect. */}
+      <div className="effect-head">
+        <label htmlFor={switchId}>
+          <b>{p.title}</b>
+        </label>
+        {p.info && <InfoTip label={`About ${p.title}`}>{p.info}</InfoTip>}
+        <label htmlFor={switchId} className="effect-state" title={p.state}>
+          <small>{p.state}</small>
+        </label>
+        {p.onSwitch && p.on && <ResetButton label={p.resetLabel} disabled={p.atDefaults} onReset={p.onReset} />}
+        {p.onSwitch && <input id={switchId} type="checkbox" role="switch" className="switch" checked={p.on} onChange={(e) => p.onSwitch!(e.target.checked)} />}
+      </div>
+      {p.children}
+    </section>
+  );
+}
+
+/** An effect that is one slider, without a switch: one row. */
+function SliderStrip(p: Slider & { caption: string; disabled?: boolean }) {
+  const id = useId();
+  return (
+    <section className="effect-row" aria-label={p.title}>
+      <label htmlFor={id}>
+        <b>{p.title}</b>
       </label>
-    </li>
+      <label htmlFor={id} className="effect-row-caption" title={p.caption}>
+        <small>{p.caption}</small>
+      </label>
+      <EffectSlider {...p} id={id} />
+      <output htmlFor={id}>{shown(p)}</output>
+    </section>
   );
 }
 
@@ -2637,88 +2701,57 @@ const compressorAtDefaults = (c: Compressor) => COMPRESSOR_SLIDERS.every(({ key 
 /** Reset puts the numbers back and leaves the switch alone, so the effect keeps running. */
 const resetCompressor = (c: Compressor): Compressor => ({ ...DEFAULT_COMPRESSOR, on: c.on });
 
-/** A channel's compressor: one strip under its EQ, so the curve keeps the page. */
-function CompressorStrip(p: { settings: Compressor; playing: boolean; reduction(): Promise<number>; onChange(settings: Compressor): void }) {
-  const { settings } = p;
+/** The compressor, on a channel's page and on the Mic page. */
+function CompressorStrip(p: {
+  settings: Compressor;
+  playing: boolean;
+  reduction(): Promise<number>;
+  onChange(settings: Compressor): void;
+  /** The mic's: worded for a voice, with the voice setup, which takes the sliders' place while it runs. */
+  mic?: { voice?: Soften; setup: React.ReactNode; onSetUp(): void };
+}) {
+  const { settings, mic } = p;
   const reduction = useReduction(p.reduction, p.playing && settings.on);
-  const switchId = useId();
-  const sliders = compressorSliders(settings, p.onChange);
-  const cell = (s: Slider) => (
-    <label key={s.title}>
-      <span className="cap" title={s.detail}>
-        {s.title}
-      </span>
-      <output>{shown(s)}</output>
-      <EffectSlider {...s} />
-    </label>
-  );
-  const state = !settings.on ? "Quiet sounds easier to hear, loud ones softer" : p.playing ? nowDb(reduction) : "Works while something plays";
+  const sliders = compressorSliders(settings, p.onChange, mic?.voice);
+  const idle = mic ? "Quiet voice easier to hear, loud voice softer" : "Quiet sounds easier to hear, loud ones softer";
   return (
-    <section className="compressor" aria-label={LOUDNESS} data-reset-scope>
-      {/* Reset and the "i" sit outside the labels, so a click on them never switches the compressor. */}
-      <div className="compressor-head">
-        <label htmlFor={switchId}>
-          <b>{LOUDNESS}</b>
-        </label>
-        <InfoTip label={`About ${LOUDNESS}`}>
-          <LoudnessExplainer settings={settings} />
-        </InfoTip>
-        <label htmlFor={switchId} className="compressor-state" title={state}>
-          <small>{state}</small>
-        </label>
-        {settings.on && <ResetButton label={`Reset ${LOUDNESS}`} disabled={compressorAtDefaults(settings)} onReset={() => p.onChange(resetCompressor(settings))} />}
-        <input id={switchId} type="checkbox" role="switch" className="switch" checked={settings.on} onChange={(e) => p.onChange({ ...settings, on: e.target.checked })} />
-      </div>
-      {settings.on && (
+    <EffectStrip
+      title={LOUDNESS}
+      info={<LoudnessExplainer settings={settings} mic={!!mic} />}
+      state={!settings.on ? idle : p.playing ? nowDb(reduction) : mic ? "Works while the mic is on" : "Works while something plays"}
+      on={settings.on}
+      onSwitch={mic?.setup ? null : (on) => p.onChange({ ...settings, on })}
+      resetLabel={`Reset ${LOUDNESS}`}
+      atDefaults={compressorAtDefaults(settings)}
+      onReset={() => p.onChange(resetCompressor(settings))}
+    >
+      {mic?.setup}
+      {settings.on && !mic?.setup && (
         <>
-          <div className="compressor-sliders">{sliders.main.map(cell)}</div>
-          <details className="fold compressor-advanced" onToggle={showOpened}>
+          <div className="effect-sliders">{sliders.main.map((s) => <SliderCell key={s.title} {...s} />)}</div>
+          <details className="fold effect-advanced" onToggle={showOpened}>
             <summary>{advancedTitle(settings)}</summary>
-            <div className="compressor-sliders compressor-sliders-four">{sliders.advanced.map(cell)}</div>
+            <div className="effect-sliders effect-sliders-four">{sliders.advanced.map((s) => <SliderCell key={s.title} {...s} />)}</div>
           </details>
         </>
       )}
-    </section>
+      {mic && !mic.setup && (
+        <div className="effect-setup">
+          <span>
+            Set it by your voice <small>From four short takes of your voice</small>
+          </span>
+          {/* Works with the compressor off too: the setup switches it on. */}
+          <button className="button" disabled={!p.playing} onClick={mic.onSetUp} title={p.playing ? "Soften loud sounds, boost and mic volume, from four short takes of your voice" : "Switch the mic on first"}>
+            Tune to my voice
+          </button>
+        </div>
+      )}
+    </EffectStrip>
   );
 }
 
 const NOISE_REMOVAL = "Remove background noise";
-
-/**
- * Chat's noise removal: RNNoise on the others' voices, before the compressor. A row of its own between the EQ and the
- * compressor, in the order they sound in (issue #20). RNNoise runs at 48 kHz only; at another rate it reads Off and the
- * saved strength waits.
- */
-function NoiseRemovalRow(p: { strength: number; at48k: boolean; onChange(strength: number): void }) {
-  const id = useId();
-  const strength = p.at48k ? p.strength : 0;
-  const caption = p.at48k ? "Fans, keys and hum from the others. Can also dull music and stream sound" : "Needs EarShotMixer Chat at 48 kHz in Windows";
-  const value = strength === 0 ? "Off" : `${Math.round(strength * 100)} %`;
-  return (
-    <section className="noise-removal" aria-label={NOISE_REMOVAL}>
-      <label htmlFor={id}>
-        <b>{NOISE_REMOVAL}</b>
-      </label>
-      <label htmlFor={id} className="noise-removal-caption" title={caption}>
-        <small>{caption}</small>
-      </label>
-      <input
-        id={id}
-        type="range"
-        min={0}
-        max={1}
-        step={0.05}
-        disabled={!p.at48k}
-        value={strength}
-        aria-valuetext={value}
-        onChange={(e) => p.onChange(e.target.valueAsNumber)}
-        onDoubleClick={() => p.onChange(0)}
-        title="Double-click to reset (Off)"
-      />
-      <output htmlFor={id}>{value}</output>
-    </section>
-  );
-}
+const formatStrength = (v: number) => (v === 0 ? "Off" : `${Math.round(v * 100)} %`);
 
 /**
  * Sets the mic's compressor from the person's own voice (micsetup.ts does the arithmetic). Each take
@@ -2979,9 +3012,6 @@ export function Mic(p: {
   const db = Math.max(METER_FLOOR_DB, 20 * Math.log10(Math.max(peak, 1e-6)));
   const { pitch, compressor } = p.mic;
   const setPitch = (change: Partial<MicPitch>) => p.onMic({ ...p.mic, pitch: { ...pitch, ...change } });
-  const setCompressor = (change: Partial<Compressor>) => p.onMic({ ...p.mic, compressor: { ...compressor, ...change } });
-  const sliders = compressorSliders(compressor, (c) => p.onMic({ ...p.mic, compressor: c }), p.mic.voice);
-  const reduction = useReduction(p.reduction, running && compressor.on);
 
   if (!p.cable) {
     return (
@@ -3081,48 +3111,6 @@ export function Mic(p: {
         </section>
       </div>
 
-      <h2>Your voice</h2>
-      <ul className="group" aria-label="Your voice">
-        <li>
-          <label className="row">
-            <span className="row-title">
-              Remove background noise
-              <small>{broadcast ? "NVIDIA Broadcast already does this" : "Fans, keys and room hum, gone between words"}</small>
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              disabled={broadcast}
-              value={broadcast ? 0 : p.mic.strength}
-              onChange={(e) => p.onMic({ ...p.mic, strength: e.target.valueAsNumber })}
-              onDoubleClick={() => p.onMic({ ...p.mic, strength: 1 })}
-              title="Double-click to reset (100 %)"
-            />
-            <output>{broadcast || p.mic.strength === 0 ? "Off" : `${Math.round(p.mic.strength * 100)} %`}</output>
-          </label>
-        </li>
-        <li>
-          <label className="row">
-            <span className="row-title">
-              Mic volume
-              <small>Use this, not Windows' slider</small>
-            </span>
-            <input
-              type="range"
-              min={-12}
-              max={12}
-              step={0.5}
-              value={p.mic.volumeDb}
-              onChange={(e) => p.onMic({ ...p.mic, volumeDb: e.target.valueAsNumber })}
-              onDoubleClick={() => p.onMic({ ...p.mic, volumeDb: 0 })}
-              title={`Double-click to reset (${formatDb(0)})`}
-            />
-            <output>{formatDb(p.mic.volumeDb)}</output>
-          </label>
-        </li>
-      </ul>
       {p.mic.on && p.status.error && <p className="notice notice-below">{p.status.error}</p>}
       <p className="hint hint-below mic-hint">
         {running ? (
@@ -3136,82 +3124,47 @@ export function Mic(p: {
         )}
       </p>
 
-      <section className="mic-effect" data-reset-scope aria-label="Pitch">
-        {/* Reset on the heading's line, and the line as tall without it, so switching doesn't move the panel. */}
-        <div className="section-head">
-          <h2>Pitch</h2>
-          {pitch.on && <ResetButton label="Reset the pitch" disabled={pitch.cents === DEFAULT_PITCH.cents} onReset={() => setPitch({ cents: DEFAULT_PITCH.cents })} />}
-        </div>
-        <ul className="group">
-          <li>
-            <label className="row">
-              <span className="row-title">
-                Change your pitch
-                <small>Lower also sounds bigger. Adds about 10 ms</small>
-              </span>
-              <input type="checkbox" role="switch" className="switch" checked={pitch.on} onChange={(e) => setPitch({ on: e.target.checked })} />
-            </label>
-          </li>
-          {pitch.on && <EffectRow title="Shift" value={pitch.cents} min={-300} max={300} step={5} reset={DEFAULT_PITCH.cents} format={formatCents} onChange={(v) => setPitch({ cents: v })} />}
-        </ul>
-      </section>
-
-      <section className="mic-effect" data-reset-scope aria-label={LOUDNESS}>
-        <div className="section-head">
-          <span className="section-title">
-            <h2>{LOUDNESS}</h2>
-            <InfoTip label={`About ${LOUDNESS}`}>
-              <LoudnessExplainer settings={compressor} mic />
-            </InfoTip>
-          </span>
-          {compressor.on && !settingUp && <ResetButton label={`Reset ${LOUDNESS}`} disabled={compressorAtDefaults(compressor)} onReset={() => p.onMic({ ...p.mic, compressor: resetCompressor(compressor) })} />}
-        </div>
-        {settingUp ? (
-          <VoiceSetup mic={p.mic} inputLevel={p.inputLevel} outputTap={outputTap} onMic={p.onMic} onClose={() => setSettingUp(false)} />
-        ) : (
-          <ul className="group">
-            <li className="row">
-              <span className="row-title">
-                Set it by your voice
-                <small>From four short takes of your voice</small>
-              </span>
-              {/* Works with the compressor off too: the setup switches it on. */}
-              <button className="button button-primary" disabled={!running} onClick={() => setSettingUp(true)} title={running ? "Soften loud sounds, boost and mic volume, from four short takes of your voice" : "Switch the mic on first"}>
-                Tune to my voice
-              </button>
-            </li>
-            <li>
-              <label className="row">
-                <span className="row-title">
-                  Quiet voice easier to hear, loud voice softer
-                  <small>{!compressor.on ? "Off" : running ? nowDb(reduction) : "Works while the mic is on"}</small>
-                </span>
-                <input type="checkbox" role="switch" className="switch" checked={compressor.on} onChange={(e) => setCompressor({ on: e.target.checked })} />
-              </label>
-            </li>
-            {compressor.on && (
-              <>
-                {sliders.main.map((slider) => (
-                  <EffectRow key={slider.title} {...slider} />
-                ))}
-                <li>
-                  <details className="fold row-fold" onToggle={showOpened}>
-                    <summary>{advancedTitle(compressor)}</summary>
-                    <ul className="fold-rows">
-                      {sliders.advanced.map((slider) => (
-                        <EffectRow key={slider.title} {...slider} />
-                      ))}
-                    </ul>
-                  </details>
-                </li>
-              </>
-            )}
-          </ul>
-        )}
-      </section>
-
-      <h2>Mic EQ</h2>
       <Equalizer preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} morphKey="mic" spectrum={p.spectrum} onAnalysing={p.onAnalysing} onUndo={p.onUndoEq} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
+
+      <SliderStrip
+        title={NOISE_REMOVAL}
+        caption={broadcast ? "NVIDIA Broadcast already does this" : "Fans, keys and room hum, gone between words"}
+        disabled={broadcast}
+        value={broadcast ? 0 : p.mic.strength}
+        min={0}
+        max={1}
+        step={0.05}
+        reset={1}
+        format={formatStrength}
+        onChange={(strength) => p.onMic({ ...p.mic, strength })}
+      />
+      <SliderStrip title="Mic volume" caption="Use this, not Windows' slider" value={p.mic.volumeDb} min={-12} max={12} step={0.5} reset={0} format={formatDb} onChange={(volumeDb) => p.onMic({ ...p.mic, volumeDb })} />
+      <EffectStrip
+        title="Pitch"
+        state="Lower also sounds bigger. Adds about 10 ms"
+        on={pitch.on}
+        onSwitch={(on) => setPitch({ on })}
+        resetLabel="Reset the pitch"
+        atDefaults={pitch.cents === DEFAULT_PITCH.cents}
+        onReset={() => setPitch({ cents: DEFAULT_PITCH.cents })}
+      >
+        {pitch.on && (
+          <div className="effect-sliders effect-sliders-one">
+            <SliderCell title="Shift" value={pitch.cents} min={-300} max={300} step={5} reset={DEFAULT_PITCH.cents} format={formatCents} onChange={(cents) => setPitch({ cents })} />
+          </div>
+        )}
+      </EffectStrip>
+      <CompressorStrip
+        settings={compressor}
+        playing={running}
+        reduction={p.reduction}
+        onChange={(c) => p.onMic({ ...p.mic, compressor: c })}
+        mic={{
+          voice: p.mic.voice,
+          setup: settingUp && <VoiceSetup mic={p.mic} inputLevel={p.inputLevel} outputTap={outputTap} onMic={p.onMic} onClose={() => setSettingUp(false)} />,
+          onSetUp: () => setSettingUp(true),
+        }}
+      />
       <p className="hint">The virtual microphone is VB-CABLE by VB-Audio Software, www.vb-cable.com. VB-CABLE is donationware; all participations are welcome.</p>
     </div>
   );

@@ -1220,7 +1220,7 @@ select.cell {
   grid-template-rows: subgrid;
 }
 
-.compressor {
+.effect {
   flex: none;
   margin-top: 12px;
   border: 1px solid var(--line);
@@ -1228,8 +1228,8 @@ select.cell {
   background: var(--surface);
 }
 
-/* Chat's "Remove background noise": the compressor's card, one row, no switch. */
-.noise-removal {
+/* An effect that is one slider ("Remove background noise", "Mic volume"): the same card, one row, no switch. */
+.effect-row {
   flex: none;
   display: flex;
   align-items: center;
@@ -1241,63 +1241,63 @@ select.cell {
   background: var(--surface);
 }
 
-.noise-removal label {
+.effect-row label {
   white-space: nowrap;
 }
 
 /* Wraps rather than cuts off: "Needs ... 48 kHz" is the only place that says why the slider is off. */
-.noise-removal .noise-removal-caption {
+.effect-row .effect-row-caption {
   flex: 1;
   min-width: 0;
   white-space: normal;
   line-height: 1.3;
 }
 
-.noise-removal small {
+.effect-row small {
   font-size: 12px;
   color: var(--dim);
 }
 
-.noise-removal input {
+.effect-row input {
   flex: none;
   width: 160px;
 }
 
-.noise-removal input:disabled {
+.effect-row input:disabled {
   opacity: 0.4;
 }
 
-.noise-removal output {
-  min-width: 3.5em;
+.effect-row output {
+  min-width: 5.5em;
   text-align: right;
   white-space: nowrap;
 }
 
-.compressor-head {
+.effect-head {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 8px 14px;
 }
 
-.compressor-head label {
+.effect-head label {
   white-space: nowrap;
 }
 
 /* The state takes what is left and gives way first; its tooltip says it all. */
-.compressor-head .compressor-state {
+.effect-head .effect-state {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.compressor-head small {
+.effect-head small {
   font-size: 12px;
   color: var(--dim);
 }
 
-.compressor-sliders {
+.effect-sliders {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
@@ -1305,17 +1305,21 @@ select.cell {
   border-top: 1px solid var(--line);
 }
 
-.compressor-sliders label {
+.effect-sliders-one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.effect-sliders label {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 4px;
 }
 
-.compressor-sliders output {
+.effect-sliders output {
   white-space: nowrap;
 }
 
-.compressor-sliders input {
+.effect-sliders input {
   grid-column: 1 / -1;
   width: 100%;
   min-width: 0;
@@ -1591,7 +1595,7 @@ select.cell {
   padding: 0 16px;
 }
 
-.page > .eq + .hint {
+.page > .effect + .hint {
   margin-top: 14px;
 }
 
@@ -2515,20 +2519,6 @@ li.row > .row-title:has(> small) {
   width: 200px;
 }
 
-/* A section heading with its Reset on the right: as tall with the button as without, so switching moves nothing. */
-.section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 28px;
-  margin: 28px 0 10px;
-}
-
-.page .section-head h2 {
-  margin: 0;
-}
-
 .notice-below {
   margin-top: 10px;
 }
@@ -2755,14 +2745,28 @@ li.row > .row-title:has(> small) {
   }
 }
 
+/* The mic's compressor: the way into the voice setup, its last row. */
+.effect-setup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.effect-setup small {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
 /* The voice setup, in place of the compressor's settings while it runs. */
 .voice-setup {
   display: grid;
   gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-panel);
-  background: var(--surface);
+  padding: 14px;
+  border-top: 1px solid var(--line);
 }
 
 .voice-setup p {
@@ -2926,42 +2930,24 @@ li.row > .row-title:has(> small) {
 }
 
 /* "Advanced" in Loudness equalization: Sensitivity, Ratio, Reaction and Recovery, closed until opened. Four side by side, 2 x 2 in a narrow window. */
-.compressor-sliders-four {
+.effect-sliders-four {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 @media (max-width: 980px) {
-  .compressor-sliders-four {
+  .effect-sliders-four {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-.compressor-advanced {
+.effect-advanced {
   margin: 0 14px;
   padding: 8px 0 10px;
   border-top-color: var(--line);
 }
 
-.compressor-advanced .compressor-sliders {
+.effect-advanced .effect-sliders {
   padding: 0;
   border-top: none;
-}
-
-.row-fold {
-  padding: 14px 0;
-  border-top: none;
-}
-
-.row-fold summary {
-  font-size: 13px;
-}
-
-.fold-rows {
-  list-style: none;
-  padding: 0;
-}
-
-.fold-rows > li + li {
-  border-top: 1px solid var(--line);
 }
 
 .actions-lead {
@@ -3043,14 +3029,6 @@ li.row > .row-title:has(> small) {
   flex: none;
   min-width: 5.5em;
   text-align: right;
-}
-
-/* A heading with its "i" right after it. */
-.section-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
 }
 
 /* The round "i" that opens an explainer (InfoTip). 18 px, with a larger area to hit. */
