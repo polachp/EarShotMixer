@@ -400,6 +400,12 @@ export function mockEngine(): EngineApi {
       ...(preview.installed ? [{ id: "wasapi:fx", name: "EarShotMixer (FxSound Audio Enhancer)", channels: 2, sampleRate: 48000, spatial: true }] : []),
       ...(preview.installed && preview.media ? [{ id: "wasapi:fx2", name: "EarShotMixer Media (2- FxSound Audio Enhancer)", channels: 2, sampleRate: 48000 }] : []),
       ...(preview.installed && preview.chat ? [{ id: "wasapi:fx3", name: "EarShotMixer Chat (3- FxSound Audio Enhancer)", channels: 2, sampleRate: preview.chat44 ? 44100 : 48000 }] : []),
+      ...(location.search.includes("g535")
+        ? [
+            { id: "wasapi:g535", name: "Headset Earphone (Logitech G535 Gaming Headset)", channels: 2, sampleRate: 48000 },
+            { id: "wasapi:spdif", name: "Realtek Digital Output (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
+          ]
+        : []),
       { id: "wasapi:hdmi", name: "Odyssey G65B (NVIDIA High Definition Audio)", channels: 2, sampleRate: 48000, spatial: true },
       { id: "wasapi:rtk", name: "Speakers (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
       { id: "wasapi:arctis", name: "Headphones (Arctis Nova Pro Wireless)", channels: 2, sampleRate: 48000 },
@@ -662,6 +668,7 @@ export function mockMic(): MicApi {
   return {
     listMics: async () => [
       { id: "mic:cable", name: "EarShotMixer Mic (VB-Audio Virtual Cable)", channels: 2, sampleRate: 48000 },
+      ...(location.search.includes("g535") ? [{ id: "mic:g535", name: "Headset Microphone (Logitech G535 Gaming Headset)", channels: 1, sampleRate: 48000 }] : []),
       { id: "mic:arctis", name: "Microphone (7- Arctis Nova Pro Wireless)", channels: 1, sampleRate: 48000 },
       { id: "mic:rtk", name: "Microphone Array (Realtek(R) Audio)", channels: 2, sampleRate: 48000 },
     ],

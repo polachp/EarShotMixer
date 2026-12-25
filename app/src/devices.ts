@@ -36,13 +36,27 @@ const MAIN = new RegExp(`^${OURS} \\(`, "i");
 export const findVirtualDevice = (devices: Device[]): Device | undefined =>
   devices.find((d) => MAIN.test(d.name)) ?? devices.find((d) => VIRTUAL.test(d.name) && !isOurName(d.name));
 
-/**
- * "Headphones (8- Arctis Nova Pro Wireless)" -> "Arctis Nova Pro Wireless": the bracketed part tells devices apart.
- * Except over HDMI and DisplayPort, where it is the graphics driver and the part before it is the monitor.
- */
-export const shortName = (name: string): string => {
+const MARKS = /\s*(?:\((?:R|TM|C)\)|[®™©])/gi;
+const VENDOR = /^(?:logitech|logi|steelseries|razer|corsair|hyperx|sennheiser|epos|jabra|sony|bose|jbl|asus|turtle beach|astro|elgato)\s+/i;
+/** What is left says nothing about the model: "Wireless Headset", "USB Audio". */
+const NO_MODEL = /^(?:(?:wireless|bluetooth|gaming|stereo|usb|digital|audio|sound|device|headset|headphones?|earphones?|earbuds|speakers?|microphone|mic|webcam|dongle|receiver)\s*)*$/i;
+
+const shorten = (name: string): string => {
   const [, before, inside] = name.match(/^(.*?) ?\((?:\d+- )?(.+)\)$/) ?? [];
-  return !inside ? name : before && /high definition audio|display audio/i.test(inside) ? before : inside;
+  const own = (!inside ? name : before && /high definition audio|display audio/i.test(inside) ? before : inside).replace(MARKS, "");
+  const model = own.replace(VENDOR, "").replace(/\s+gaming headset$/i, "");
+  return NO_MODEL.test(model) ? own : model;
+};
+
+/**
+ * "Headset Earphone (Logitech G535 Gaming Headset)" -> "G535": the bracketed part tells devices apart, and in it the
+ * model. Except over HDMI and DisplayPort, where it is the graphics driver and the part before it is the monitor.
+ * `among`: the devices listed with it; when two would read the same, both keep their Windows name.
+ * For showing only: match and search with the full name, and give it in the tooltip.
+ */
+export const shortName = (name: string, among: { name: string }[] = []): string => {
+  const short = shorten(name);
+  return among.some((d) => d.name !== name && shorten(d.name) === short) ? name.replace(MARKS, "") : short;
 };
 
 /** NVIDIA Broadcast has already removed the noise: RNNoise on top only adds its own artefacts. */

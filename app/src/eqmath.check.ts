@@ -340,8 +340,20 @@ for (const [full, short] of [
   ["DELL U2720Q (2- AMD High Definition Audio Device)", "DELL U2720Q"],
   ["LG TV (Intel(R) Display Audio)", "LG TV"],
   ["Headphones (8- Arctis Nova Pro Wireless)", "Arctis Nova Pro Wireless"],
-  ["Hoparlör (Realtek(R) Audio)", "Realtek(R) Audio"],
+  ["Hoparlör (Realtek(R) Audio)", "Realtek Audio"],
+  // Vendor and "Gaming Headset" go when a model is left, and stay when it isn't.
+  ["Headset Earphone (Logitech G535 Gaming Headset)", "G535"],
+  ["Headset Earphone (3- Logitech PRO X Wireless Gaming Headset)", "PRO X Wireless"],
+  ["Microphone (Logitech BRIO)", "BRIO"],
+  ["Headphones (SteelSeries Arctis 7)", "Arctis 7"],
+  ["Headset (Logitech Wireless Gaming Headset)", "Logitech Wireless Gaming Headset"],
+  ["Speakers (Focusrite USB Audio)", "Focusrite USB Audio"],
+  ["Microphone (NVIDIA Broadcast)", "NVIDIA Broadcast"],
+  ["Unknown device", "Unknown device"],
 ]) if (shortName(full) !== short) throw new Error(`shortName("${full}") = "${shortName(full)}"`);
+// Two that would read the same keep the part that tells them apart; the device itself in the list is no clash.
+const twins = [{ name: "Speakers (Realtek(R) Audio)" }, { name: "Realtek Digital Output (Realtek(R) Audio)" }, { name: "Headphones (Arctis 7)" }];
+if (twins.map((d) => shortName(d.name, twins)).join() !== "Speakers (Realtek Audio),Realtek Digital Output (Realtek Audio),Arctis 7") throw new Error(`twins: ${twins.map((d) => shortName(d.name, twins))}`);
 // The mic in use: the first one that is there, the pinned one before the order, a switched-off headset's
 // mic skipped although Windows still lists it, and the preferred one (so it is retried) when none is there.
 const arctisMic = { id: "a", name: "Microphone (7- Arctis Nova Pro Wireless)" };
@@ -527,7 +539,7 @@ console.log("mic setup ok");
 
 // Device icons (issue #3): a guess from the whole Windows name, first match wins; the sidebar's row keeps the
 // saved order, shows up to four, and from five on three and a "+N" with the one in use always among them.
-import { guessIcon, iconOf, railItems } from "./deviceicons.ts";
+import { fitLabels, guessIcon, iconOf, railItems } from "./deviceicons.ts";
 for (const [name, kind, icon] of [
   ["Microphone (Logitech BRIO)", "mic", "webcam"],
   ["Headphones (AirPods Pro)", "output", "earbuds"],
@@ -557,6 +569,9 @@ for (const [n, active, want] of [
 ] as const) {
   if (ids(railItems(devs(n), active)) !== want) throw new Error(`${n} devices, ${active} in use: ${ids(railItems(devs(n), active))}, expected ${want}`);
 }
+// Preset labels on a device's row: all when they fit, else what leaves room for "+N", never none.
+for (const [widths, room, want] of [[[50, 50], 112, 2], [[50, 50], 111, 1], [[50, 50, 50], 140, 2], [[50, 50, 50], 139, 1], [[130], 40, 1]] as const)
+  if (fitLabels([...widths], room) !== want) throw new Error(`fitLabels(${widths}, ${room}) = ${fitLabels([...widths], room)}`);
 // The icon stays with a device Windows gives a new id, and comes back with a removed output.
 const reId = adoptRenamed([{ id: "old", name: "Headphones (7- Arctis Nova Pro Wireless)", icon: "speaker" as const }], [{ id: "new", name: "Headphones (8- Arctis Nova Pro Wireless)", channels: 2, sampleRate: 48000 }]);
 if (reId[0].id !== "new" || reId[0].icon !== "speaker") throw new Error(`icon after a new id: ${JSON.stringify(reId)}`);
