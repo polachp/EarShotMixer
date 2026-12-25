@@ -123,6 +123,9 @@ export default function App(p: {
   const [agentToken, setAgentToken] = useState(saved.agentToken);
   const [agentUrl, setAgentUrl] = useState<string | null>(null);
   const [agentError, setAgentError] = useState<string>();
+  const [unreadable, setUnreadable] = useState(saved.unreadable);
+  /** What became of "Copy the old settings". */
+  const [oldCopied, setOldCopied] = useState<"Copied" | "Couldn't copy">();
   const [status, setStatus] = useState<Status>({ state: "stopped" });
   const [entries, setEntries] = useState<(LogEntry & { time: string })[]>([]);
 
@@ -146,8 +149,8 @@ export default function App(p: {
   }, [engine]);
 
   useEffect(
-    () => settings.save({ source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agent: agentOn, agentToken, mic }),
-    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agentOn, agentToken, mic],
+    () => settings.save({ source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agent: agentOn, agentToken, mic, unreadable }),
+    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, learned, checkHidden, lowTold, agentOn, agentToken, mic, unreadable],
   );
 
   // The mic path follows its settings; the backend keeps it open and reopens it by itself.
@@ -905,6 +908,20 @@ export default function App(p: {
             </button>
           </div>
         </header>
+
+        {unreadable && (
+          <p className="notice" role="status">
+            {unreadable.copied
+              ? "Your saved settings couldn't be read, so EarShotMixer started with new ones. A copy of the old ones is kept."
+              : "Your saved settings couldn't be read, and there was no room to keep a copy. They are left as they are, so changes you make now won't be saved."}
+            <button className="link" onClick={() => navigator.clipboard.writeText(settings.text(unreadable)).then(() => setOldCopied("Copied"), () => setOldCopied("Couldn't copy"))}>
+              {oldCopied ?? "Copy the old settings"}
+            </button>
+            <button className="link" onClick={() => setUnreadable(null)}>
+              Dismiss
+            </button>
+          </p>
+        )}
 
         {view === "channel" &&
           (editing && editingChannel && comparison?.channel === editingChannel.key && matchDb ? (

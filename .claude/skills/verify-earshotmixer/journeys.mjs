@@ -94,6 +94,12 @@ export const journeys = {
     "see .row::Windows drops it from its device list", "gone button::Use what was detected", "shot check-windows",
     "click button::Check again", "see .check-now h3::Leave it on", "click button::Stop the check", "see h2::You listen on"],
   // Issue #18: the PSense presets are gone from "Built in"; a channel that had one keeps the curve, unsaved, and its rule goes.
+  // Issue #54: settings that can't be read are copied, and a notice says so on every page, also after a restart, until it is dismissed.
+  "settings-unreadable": [...playing, "call localStorage.setItem('freeseries', '{\"outputs\":[{')", "go /", "see .main > .notice::A copy of the old ones is kept", "shot settings-unreadable",
+    "call document.body.dataset.kept = localStorage.getItem('freeseries.unreadable')", "see body[data-kept='{\"outputs\":[{']", "call navigator.clipboard.writeText = (text) => { document.body.dataset.copied = text; return Promise.resolve(); }", "click .notice button::Copy the old settings", "see .notice button::Copied", "see body[data-copied='{\"outputs\":[{']",
+    "go /", "see .main > .notice", "click button.nav::Everything", "see .main > .notice", "shot settings-unreadable-eq", "click button.nav::Mixer", "shot settings-unreadable-mixer", "click .notice button::Dismiss", "gone .main > .notice", "go /", "gone .main > .notice",
+    // Storage too full for a copy: the old settings stay, whatever is changed.
+    "call (() => { localStorage.clear(); localStorage.setItem('freeseries', '{'.repeat(3e6)); })()", "go /", "see .main > .notice::won't be saved", "shot settings-unreadable-full", "click button.link::Add", "wait 200", "call document.body.dataset.left = localStorage.getItem('freeseries').length", "see body[data-left=\"3000000\"]"],
   "psense-retired": [...playing, `call ${psenseSeed}`, "go /", "see button.status::Playing on", "click button.nav::Everything",
     "see .preset-trigger-name::PSense Game (edited)", "value input[aria-label=\"Band 1 gain\"] >> +4.5 dB", "click button.preset-trigger", "see button.preset-row::Late night", "gone .popover ul.preset-list:first-of-type button::PSense", "shot psense-picker",
     "click button.preset-row::Footsteps", "see .preset-trigger-name::Footsteps", "click button.preset-trigger", "see button.preset-row::PSense Game (unsaved)", "shot psense-kept", "key Escape",
