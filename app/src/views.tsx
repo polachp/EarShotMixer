@@ -695,7 +695,8 @@ export function PresetPicker(p: {
   sound: Preset;
   onLoad(named: NamedPreset): void;
   onFlat(): void;
-  onImport(name: string, text: string): Promise<void>;
+  /** Resolves to what to tell the person about filters that were left out, or null. */
+  onImport(name: string, text: string): Promise<string | null>;
   onSave(name: string): void;
   onDelete(name: string): void;
   /** The preset just deleted or replaced. `onLost(true)` brings it back, `onLost(false)` lets it go. */
@@ -715,6 +716,9 @@ export function PresetPicker(p: {
   const firstPick = all.find((n) => n.name === p.current.replace(/ \(edited\)$/, ""))?.name ?? "Flat";
   const [pair, setPair] = useState<[string, string]>([firstPick, all.find((n) => n.name !== firstPick)!.name]);
   const [error, setError] = useState<string>();
+  const errorNote = useRef<HTMLParagraphElement>(null);
+  // It stands last in a menu that scrolls, below the fold otherwise.
+  useEffect(() => void errorNote.current?.scrollIntoView({ block: "nearest" }), [error]);
   const [copied, setCopied] = useState(false);
   const [app, setApp] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -974,7 +978,7 @@ export function PresetPicker(p: {
                   e.target.value = ""; // so picking the same file again still fires
                   if (!file) return;
                   setError(undefined);
-                  file.text().then((text) => p.onImport(file.name.replace(/(\s*ParametricEQ)?\.txt$/i, ""), text)).then(() => close(), (err) => setError(String(err.message ?? err)));
+                  file.text().then((text) => p.onImport(file.name.replace(/(\s*ParametricEQ)?\.txt$/i, ""), text)).then((skipped) => (skipped ? setError(skipped) : close()), (err) => setError(String(err.message ?? err)));
                 }}
               />
             </label>
@@ -999,7 +1003,7 @@ export function PresetPicker(p: {
             .
           </p>
           </details>
-          {error && <p className="notice">{error}</p>}
+          {error && <p className="notice" role="status" ref={errorNote}>{error}</p>}
         </div>
       )}
     </div>

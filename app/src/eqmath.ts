@@ -74,6 +74,24 @@ export function formatPreset(preset: Preset): string {
   return [`Preamp: ${preset.preampDb.toFixed(1)} dB`, ...lines].join("\n") + "\n";
 }
 
+/** Equalizer APO's codes in words. The supported ones are only ever skipped for a missing or unreadable value. */
+const SKIPPED: Record<string, string> = {
+  HP: "high-pass", HPQ: "high-pass", LP: "low-pass", LPQ: "low-pass", BP: "band-pass", NO: "notch", AP: "all-pass",
+  PK: "incomplete peak", LS: "incomplete low shelf", LSC: "incomplete low shelf", HS: "incomplete high shelf", HSC: "incomplete high shelf",
+};
+
+/** What an import tells the person about the filters it left out, or null when it took them all. */
+export function skippedText(name: string, codes: string[]): string | null {
+  if (!codes.length) return null;
+  const counts = new Map<string, number>();
+  for (const code of codes) {
+    const type = SKIPPED[code] ?? code;
+    counts.set(type, (counts.get(type) ?? 0) + 1);
+  }
+  const types = [...counts].map(([type, n]) => `${n} ${type}`).join(", ");
+  return `Imported “${name}” without ${codes.length} ${codes.length === 1 ? "filter" : "filters"} EarShotMixer can't use: ${types}. It will sound different from the file.`;
+}
+
 /**
  * How loud a curve makes pink noise, in dB against no EQ: roughly what music does, weighted the way
  * BS.1770 (LUFS) weights it: a gentle high-pass below 100 Hz and +4 dB above 2 kHz. `loud`: the

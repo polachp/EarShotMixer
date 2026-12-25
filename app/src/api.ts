@@ -50,7 +50,8 @@ export interface EngineApi {
   channelReduction(channel: string): Promise<number>;
   /** Peak level per channel key, and "out" for the mix, since the last call. Linear: 1 is full scale. */
   levels(): Promise<Record<string, number>>;
-  parsePreset(text: string): Promise<Preset>;
+  /** `skipped`: the type codes ("HP", "NO") of the filters in the text that couldn't be used. */
+  parsePreset(text: string): Promise<{ preset: Preset; skipped: string[] }>;
 }
 
 export interface WindowApi {
@@ -538,13 +539,18 @@ export function mockEngine(): EngineApi {
     },
     parsePreset: async (text) => {
       const preset: Preset = { preampDb: 0, bands: [] };
+      const skipped: string[] = [];
       for (const line of text.split("\n")) {
         const pre = line.match(/^Preamp:\s*(-?[\d.]+)/i);
         if (pre) preset.preampDb = Number(pre[1]);
         const f = line.match(/^Filter.*?ON\s+(\w+)\s+Fc\s+([\d.]+)\s+Hz\s+Gain\s+(-?[\d.]+)\s+dB(?:\s+Q\s+([\d.]+))?/i);
         if (f && kinds[f[1]]) preset.bands.push({ kind: kinds[f[1]], fc: Number(f[2]), gainDb: Number(f[3]), q: Number(f[4] ?? 0.707) });
+        else {
+          const code = line.match(/^Filter.*?\bON\s+(\w+)/i)?.[1];
+          if (code && !/^none$/i.test(code)) skipped.push(code);
+        }
       }
-      return preset;
+      return { preset, skipped };
     },
   };
 }

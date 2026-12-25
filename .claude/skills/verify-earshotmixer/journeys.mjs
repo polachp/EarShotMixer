@@ -24,6 +24,9 @@ const quickRows = (rows) => ["call document.body.dataset.rows = [...document.que
 // Settings from before issue #18: PSense Game on the channel and in the first output's rule.
 const psenseSeed = `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.channels = { ...s.channels, main: { volume: 1, muted: false, presetName: "PSense Game", preset: { preampDb: -4.5, bands: [{ kind: "peak", fc: 62, gainDb: 4.5, q: 1.41 }] } } }; s.outputs[0].presets = { main: "PSense Game" }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
 
+// Puts a preset file with these lines into the Import field of the open preset menu.
+const importFile = (name, ...lines) => `call (() => { const files = new DataTransfer(); files.items.add(new File([${JSON.stringify(lines.join("\n"))}], ${JSON.stringify(name)}, { type: "text/plain" })); const field = document.querySelector(".popover input[type=file]"); field.files = files.files; field.dispatchEvent(new Event("change", { bubbles: true })); })()`;
+
 // Presets the first output loads, and the heights of the device rows (with the 1 px between them) on <body>.
 const loads = (presets) => `(() => { const s = JSON.parse(localStorage.getItem("freeseries")); s.outputs[0].presets = ${JSON.stringify(presets)}; localStorage.setItem("freeseries", JSON.stringify(s)); })()`;
 const rowHeights = "call document.body.dataset.rows = [...document.querySelectorAll('.row-device')].map((r) => Math.round(r.getBoundingClientRect().height)).join()";
@@ -158,6 +161,14 @@ export const journeys = {
     "click button[aria-label=\"Delete Mine\"]", "see .popover .notice::Deleted “Mine”", "gone button.preset-row::Mine", "shot preset-deleted",
     "key Enter", "see button.preset-row::Mine",
     "click button[aria-label=\"Delete Mine\"]", "key Escape", "click button.nav::Devices", "gone .preset-labels"],
+  // Issue #52: an import left out high-pass and notch filters without a word. One it takes whole closes the menu as before.
+  "preset-import": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click .popover summary::Import or copy",
+    importFile("Peace ParametricEQ.txt", "Preamp: -3 dB", "Filter 1: ON HP Fc 30 Hz", "Filter 2: ON PK Fc 2500 Hz Gain -2.5 dB Q 1.41", "Filter 3: ON NO Fc 50 Hz Q 30", "Filter 4: ON NO Fc 100 Hz Q 30"),
+    "see .popover .notice::Imported “Peace” without 3 filters EarShotMixer can't use: 1 high-pass, 2 notch.", "inview .popover .notice", "see .preset-trigger-name::Peace", "see button.preset-row.is-current::1 band", "shot import-skipped", "key Escape", "gone .popover",
+    "click button.preset-trigger", "see .popover", "gone .popover .notice", "click .popover summary::Import or copy",
+    importFile("Whole.txt", "Filter 1: ON PK Fc 2500 Hz Gain -2.5 dB Q 1.41", "Filter 2: ON None"), "gone .popover", "see .preset-trigger-name::Whole",
+    "click button.nav::Mixer", "click .preset-trigger", "click .popover summary::Import or copy", importFile("Strip.txt", "Filter 1: ON HP Fc 30 Hz"),
+    "see .popover .notice::without 1 filter EarShotMixer can't use: 1 high-pass.", "inview .popover .notice", "shot import-skipped-mixer"],
   "preset-own": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Bass boost", "click button.preset-trigger",
     "click input[aria-label=\"Preset name\"]", "type A name nobody should type but somebody will anyway, 60 lo", "click .row-form button::Save", "inview .row-form button", "inview .popover .icon-button", "shot long-name",
     "key Escape", "click button.nav::Mixer", "inview .strip-out", "shot long-mixer", "click button.nav::Everything",

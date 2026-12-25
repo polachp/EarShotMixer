@@ -27,10 +27,23 @@ pub struct Preset {
     pub bands: Vec<Band>,
 }
 
-/// Parses lines like `Preamp: -6.2 dB` and
-/// `Filter 1: ON PK Fc 105 Hz Gain -2.5 dB Q 0.70`. Unknown lines and OFF filters are skipped.
+/// A preset read from text, and the type codes ("HP", "NO") of the filters that are on but couldn't be used.
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize)]
+pub struct Import {
+    pub preset: Preset,
+    pub skipped: Vec<String>,
+}
+
+/// `import` for a caller that has nobody to tell about skipped filters.
 pub fn parse(text: &str) -> Preset {
+    import(text).preset
+}
+
+/// Parses lines like `Preamp: -6.2 dB` and
+/// `Filter 1: ON PK Fc 105 Hz Gain -2.5 dB Q 0.70` (the number is optional). Unknown lines and OFF filters are ignored.
+pub fn import(text: &str) -> Import {
     let mut preset = Preset::default();
+    let mut skipped = Vec::new();
     for line in text.lines() {
         let t: Vec<&str> = line.split_whitespace().collect();
         let after = |key: &str| {
@@ -41,20 +54,28 @@ pub fn parse(text: &str) -> Preset {
         };
         if t.first().is_some_and(|w| w.eq_ignore_ascii_case("Preamp:")) {
             preset.preamp_db = t.get(1).and_then(|v| v.parse().ok()).unwrap_or(0.0);
-        } else if t.first().is_some_and(|w| w.eq_ignore_ascii_case("Filter")) && t.contains(&"ON") {
+        } else if t.first().is_some_and(|w| w.trim_end_matches(':').eq_ignore_ascii_case("Filter")) && t.contains(&"ON") {
+            let code = t.iter().skip_while(|w| **w != "ON").nth(1).copied().unwrap_or("?");
             let kind = match t.iter().find(|w| ["PK", "LSC", "HSC", "LS", "HS"].contains(w)) {
                 Some(&"PK") => Kind::Peak,
                 Some(&"LSC") | Some(&"LS") => Kind::LowShelf,
                 Some(&"HSC") | Some(&"HS") => Kind::HighShelf,
-                _ => continue,
+                // Room EQ Wizard writes its empty slots as "ON None".
+                _ if code.eq_ignore_ascii_case("None") => continue,
+                _ => {
+                    skipped.push(code.to_string());
+                    continue;
+                }
             };
             if let (Some(fc), Some(gain_db)) = (after("Fc"), after("Gain")) {
                 let q = after("Q").unwrap_or(std::f64::consts::FRAC_1_SQRT_2);
                 preset.bands.push(Band { kind, fc, gain_db, q });
+            } else {
+                skipped.push(code.to_string());
             }
         }
     }
-    preset
+    Import { preset, skipped }
 }
 
 /// Normalised biquad coefficients (a0 = 1).
@@ -229,6 +250,23 @@ mod tests {
         assert_eq!(p.bands.len(), 3);
         assert_eq!(p.bands[1], Band { kind: Kind::Peak, fc: 2500.0, gain_db: -2.5, q: 1.41 });
         assert_eq!(p.bands[2].kind, Kind::HighShelf);
+    }
+
+    #[test]
+    fn import_names_the_filters_it_skips_and_keeps_the_rest() {
+        let i = import(
+            "Preamp: -3 dB\n\
+             Filter 1: ON HP Fc 30 Hz\n\
+             Filter 2: ON PK Fc 2500 Hz Gain -2.5 dB Q 1.41\n\
+             Filter: ON NO Fc 50 Hz Q 30\n\
+             Filter: ON LSC Fc 105 Hz Gain 2 dB Q 0.7\n\
+             Filter 5: OFF NO Fc 60 Hz\n\
+             Filter 6: ON None\n\
+             Filter 7: ON PK Fc 100 Hz\n",
+        );
+        assert_eq!(i.skipped, ["HP", "NO", "PK"], "OFF and empty slots don't count, a peak without a gain does");
+        assert_eq!(i.preset.preamp_db, -3.0);
+        assert_eq!(i.preset.bands.iter().map(|b| b.kind).collect::<Vec<_>>(), [Kind::Peak, Kind::LowShelf]);
     }
 
     /// Steady-state gain of a sine through the EQ, in dB.

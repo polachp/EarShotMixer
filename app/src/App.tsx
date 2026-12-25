@@ -15,7 +15,7 @@ import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
 import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, plannedNoiseRemoval, pushUndo } from "./store";
 import type { NamedPreset, SavedMic, SavedOutput, SettingsStore, UndoStep } from "./store";
-import { levelMatch } from "./eqmath";
+import { levelMatch, skippedText } from "./eqmath";
 import { BatteryChip, BlindTest, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PresetPicker, Settings, Setup, StatusBlock, channelColor } from "./views";
 
 /** Game and Media on the headset display: "GAME + MEDIA" is 96 px in its bold 13 px, beside "CHAT" (35 px) on 124 px it would overlap (measured in Chromium, 2026-12-24). */
@@ -627,7 +627,7 @@ export default function App(p: {
       if (!editing) return false;
       if (name === null) return applyCorrection(editing.id, null), true;
       const entry = (await p.autoEq.index()).find((e) => e.name === name);
-      if (entry) applyCorrection(editing.id, { name: entry.name, source: entry.source, path: entry.path, preset: await engine.parsePreset(await p.autoEq.fetchPreset(entry)) });
+      if (entry) applyCorrection(editing.id, { name: entry.name, source: entry.source, path: entry.path, preset: (await engine.parsePreset(await p.autoEq.fetchPreset(entry))).preset });
       return !!entry;
     },
     mic: async () => {
@@ -689,10 +689,11 @@ export default function App(p: {
         onLoad={(named) => loadPreset(key, named)}
         onFlat={() => loadPreset(key, { name: "Flat", preset: FLAT })}
         onImport={async (name, text) => {
-          const preset = await engine.parsePreset(text);
+          const { preset, skipped } = await engine.parsePreset(text);
           const named = { name: freeName(library, name), preset };
           loadPreset(key, named);
           setLibrary((old) => [...old, named]); // a file someone went to get is theirs to keep
+          return skippedText(named.name, skipped);
         }}
         onSave={(name) => {
           const old = library.find((n) => n.name === name);
@@ -1105,7 +1106,7 @@ export default function App(p: {
             setup={p.setup}
             autoEq={p.autoEq}
             onCorrection={applyCorrection}
-            onLoadAutoEq={async (id, entry) => applyCorrection(id, { name: entry.name, source: entry.source, path: entry.path, preset: await engine.parsePreset(await p.autoEq.fetchPreset(entry)) })}
+            onLoadAutoEq={async (id, entry) => applyCorrection(id, { name: entry.name, source: entry.source, path: entry.path, preset: (await engine.parsePreset(await p.autoEq.fetchPreset(entry))).preset })}
             openCorrection={openCorrection}
             onRule={(id, key) => setRule(id, key, null)}
             onEarTest={() => setView("ear")}
