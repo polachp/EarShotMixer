@@ -1,7 +1,7 @@
 import type { ExtraChannel } from "./devices";
-import type { TrayItem } from "./tray";
+import type { QuickState } from "./tray";
+import type { WidgetPlace } from "./store";
 import { curve } from "./micsetup";
-export type { TrayItem } from "./tray";
 // Everything the UI needs from outside the webview goes through these interfaces. The Tauri
 // implementations are built in main.tsx; a browser preview (plain `npm run dev`) gets the mocks.
 
@@ -57,6 +57,8 @@ export interface WindowApi {
   minimize(): void;
   toggleMaximize(): void;
   close(): void;
+  /** Ends the app; `close` only hides it. */
+  quit(): void;
   /** Called when the window goes to the tray (closed, not minimized). Resolves to the unsubscribe. */
   onHidden(callback: () => void): Promise<() => void>;
 }
@@ -128,21 +130,38 @@ export interface AgentApi {
   subscribe(answer: (message: string) => Promise<string | null>): Promise<() => void>;
 }
 
-export type HotkeyAction = "previous-sound" | "next-sound" | "bypass";
+/** "quick" opens the quick controls; the shell does that itself, so it never arrives here. */
+export type HotkeyAction = "previous-sound" | "next-sound" | "bypass" | "mic" | "quick";
 
 export interface HotkeyApi {
-  /** Turns the global shortcuts on or off. Resolves to the ones another program already owns. */
-  setEnabled(enabled: boolean): Promise<string[]>;
+  /** Replaces the global shortcuts; none switches them off. Resolves to the keys another program already owns. */
+  set(keys: [action: HotkeyAction, keys: string][]): Promise<string[]>;
   /** Calls `onAction` when a shortcut is pressed, in any app. Resolves to the unsubscribe function. */
   subscribe(onAction: (action: HotkeyAction) => void): Promise<() => void>;
 }
 
-/** The tray icon's right-click menu. The UI owns it: see `tray.ts` for what goes in. */
+/** The quick controls' windows. The UI owns what they show: see `tray.ts`. */
 export interface TrayApi {
-  /** Replaces the items between Open and Quit. */
-  setMenu(items: TrayItem[]): Promise<void>;
-  /** Calls `onPick` with the id of the item clicked. Resolves to the unsubscribe function. */
+  /** Calls `onPick` with the id of what was clicked. "hello": the quick controls opened and want the state. */
   subscribe(onPick: (id: string) => void): Promise<() => void>;
+  /** What the flyout and the desktop widget show. */
+  setQuick(state: QuickState): Promise<void>;
+  /** Puts the widget on the desktop, at the latest of `places` whose monitor is there, or takes it away. */
+  setWidget(on: boolean, places: WidgetPlace[]): Promise<void>;
+  /** The user dragged the widget somewhere. */
+  onWidgetMoved(callback: (place: WidgetPlace) => void): Promise<() => void>;
+}
+
+/** What the quick controls' own window needs (Quick.tsx). */
+export interface QuickApi {
+  subscribe(onState: (state: QuickState) => void): Promise<() => void>;
+  /** An id for `trayPick`. */
+  pick(id: string): void;
+  openApp(): void;
+  /** Closes the flyout. The widget stays. */
+  close(): void;
+  /** The size of the content, for the window to take. */
+  fit(width: number, height: number): void;
 }
 
 /** An app with an audio session. `device` is where it is pinned; null means it follows the Windows default. */
@@ -286,7 +305,7 @@ export async function tauriHotkeys(): Promise<HotkeyApi> {
   const { invoke } = await import("@tauri-apps/api/core");
   const { listen } = await import("@tauri-apps/api/event");
   return {
-    setEnabled: (enabled) => invoke("set_hotkeys", { enabled }),
+    set: (keys) => invoke("set_hotkeys", { keys }),
     subscribe: (onAction) => listen<HotkeyAction>("hotkey", (e) => onAction(e.payload)),
   };
 }
@@ -349,11 +368,12 @@ export async function tauriWindow(): Promise<WindowApi> {
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   const w = getCurrentWindow();
   const { listen } = await import("@tauri-apps/api/event");
-  return { minimize: () => void w.minimize(), toggleMaximize: () => void w.toggleMaximize(), close: () => void w.close(), onHidden: (callback) => listen("window-hidden", () => callback()) };
+  const { invoke } = await import("@tauri-apps/api/core");
+  return { minimize: () => void w.minimize(), toggleMaximize: () => void w.toggleMaximize(), close: () => void w.close(), quit: () => void invoke("quit"), onHidden: (callback) => listen("window-hidden", () => callback()) };
 }
 
-// Browser preview state. `?fresh` previews a PC where nothing is set up yet.
-const preview = { installed: !location.search.includes("fresh"), isDefault: !location.search.includes("fresh"), media: location.search.includes("media"), chat: location.search.includes("chat"), chat44: location.search.includes("chat44") };
+// Browser preview state. `?fresh` previews a PC where nothing is set up yet, `?away` a headset that is switched off, `?micfail` a mic that won't open.
+const preview = { installed: !location.search.includes("fresh"), isDefault: !location.search.includes("fresh"), media: location.search.includes("media"), chat: location.search.includes("chat"), chat44: location.search.includes("chat44"), away: location.search.includes("away"), micfail: location.search.includes("micfail") };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const mockSetup = (): SetupApi => ({
@@ -396,7 +416,8 @@ export function mockEngine(): EngineApi {
     snapshot: async () => state,
     setPlan: async (plan) => {
       (window as any).plan = plan; // what the engine would get, for the journeys
-      state = { ...state, status: plan?.outputs.length ? { state: "running", output: plan.outputs[0].id } : { state: "stopped" } };
+      const on = plan?.outputs.find((o) => !(preview.away && o.id === "wasapi:arctis"));
+      state = { ...state, status: on ? { state: "running", output: on.id } : plan?.outputs.length ? { state: "reconnecting", error: "none of your outputs is switched on" } : { state: "stopped" } };
     },
     setPreset: async () => {},
     setBypass: async (bypass) => void (state = { ...state, bypass }),
@@ -450,7 +471,7 @@ export const mockInfo = (): InfoApi => ({ about: async () => ({ version: "0.0.0"
 
 /** A Nova Pro at 75 %. `window.dial(game, chat)` turns its dial in the preview. */
 export const mockHeadset = (): HeadsetApi => {
-  let state: HeadsetState = { model: "Arctis Nova Pro Wireless", online: true, battery: 0.75, micMuted: false, volume: null, dial: null, activity: 0 };
+  let state: HeadsetState = { model: "Arctis Nova Pro Wireless", online: !preview.away, battery: 0.75, micMuted: false, volume: null, dial: null, activity: 0 };
   const listeners = new Set<{ onChange(state: HeadsetState): void }>(); // wrapped: React subscribes the same function twice in dev
   (window as any).volume = (volume: number) => listeners.forEach((l) => l.onChange((state = { ...state, volume })));
   (window as any).touch = () => listeners.forEach((l) => l.onChange((state = { ...state, activity: state.activity + 1 }))); // a button on the device
@@ -490,18 +511,92 @@ export const mockAgent = (): AgentApi => ({
   },
 });
 
-export const mockHotkeys = (): HotkeyApi => ({ setEnabled: async () => [], subscribe: async () => () => {} });
+/** `window.hotkeys` holds what is registered; `window.hotkey("mic")` presses one. */
+export const mockHotkeys = (): HotkeyApi => ({
+  set: async (keys) => ((window as any).hotkeys = keys.map(String), []),
+  subscribe: async (onAction) => {
+    (window as any).hotkey = onAction;
+    return () => {};
+  },
+});
 
 export async function tauriTray(): Promise<TrayApi> {
   const { invoke } = await import("@tauri-apps/api/core");
-  const { listen } = await import("@tauri-apps/api/event");
+  const { emit, listen } = await import("@tauri-apps/api/event");
   return {
-    setMenu: (items) => invoke("set_tray_menu", { items }),
     subscribe: (onPick) => listen<string>("tray", (e) => onPick(e.payload)),
+    setQuick: (state) => emit("quick", state),
+    setWidget: (on, places) => invoke("set_widget", { on, places }),
+    onWidgetMoved: (callback) => {
+      let settled = 0; // a drag reports every step; only where it ends matters
+      return listen<WidgetPlace>("widget-moved", (e) => {
+        clearTimeout(settled);
+        settled = window.setTimeout(() => callback(e.payload), 300);
+      });
+    },
   };
 }
 
-export const mockTray = (): TrayApi => ({ setMenu: async () => {}, subscribe: async () => () => {} });
+export async function tauriQuick(): Promise<QuickApi> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  const { emit, listen } = await import("@tauri-apps/api/event");
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  return {
+    subscribe: async (onState) => {
+      const stop = await listen<QuickState>("quick", (e) => onState(e.payload));
+      void emit("tray", "hello");
+      return stop;
+    },
+    pick: (id) => void emit("tray", id),
+    openApp: () => void invoke("open_app"),
+    close: () => void getCurrentWindow().close(),
+    fit: (width, height) => void invoke("fit_quick", { width, height }),
+  };
+}
+
+/** One message between the preview's windows: the state one way, a pick the other. */
+type QuickMessage = { state: QuickState } | { pick: string };
+const listenChannel = (onMessage: (message: QuickMessage) => void) => {
+  const channel = new BroadcastChannel("quick");
+  channel.onmessage = (e) => onMessage(e.data);
+  return () => channel.close();
+};
+const sendChannel = (message: QuickMessage) => {
+  const channel = new BroadcastChannel("quick");
+  channel.postMessage(message);
+  channel.close();
+};
+
+/** `window.widget` is what the shell was told; `window.moveWidget(place)` drags it. */
+export const mockTray = (): TrayApi => ({
+  subscribe: async (onPick) => listenChannel((m) => "pick" in m && onPick(m.pick)),
+  setQuick: async (state) => sendChannel({ state }),
+  setWidget: async (on, places) => void ((window as any).widget = { on, places }),
+  onWidgetMoved: async (callback) => {
+    (window as any).moveWidget = callback;
+    return () => {};
+  },
+});
+
+/** `/?flyout` and `/?widget` in the preview: the real app runs in a frame out of sight and answers. */
+export function mockQuick(): QuickApi {
+  const app = document.createElement("iframe");
+  app.src = `/${location.search.replace(/flyout|widget/, "")}`;
+  app.title = "EarShotMixer";
+  app.style.cssText = "position:fixed;left:-2000px;width:1040px;height:700px";
+  document.body.append(app);
+  return {
+    subscribe: async (onState) => {
+      const stop = listenChannel((m) => "state" in m && onState(m.state));
+      sendChannel({ pick: "hello" });
+      return stop;
+    },
+    pick: (pick) => sendChannel({ pick }),
+    openApp: () => void (document.body.dataset.quick = "app"),
+    close: () => void (document.body.dataset.quick = "closed"),
+    fit: (width, height) => void (document.body.dataset.fit = `${width}x${height}`),
+  };
+}
 
 export function mockApps(): AppsApi {
   const apps: AudioApp[] = [
@@ -528,7 +623,7 @@ export const mockLog = (): LogApi => ({
   openFolder: async () => {},
 });
 
-export const mockWindow = (): WindowApi => ({ minimize() {}, toggleMaximize() {}, close() {}, onHidden: async () => () => {} });
+export const mockWindow = (): WindowApi => ({ minimize() {}, toggleMaximize() {}, close() {}, quit: () => void (document.body.dataset.quit = "yes"), onHidden: async () => () => {} });
 
 export async function tauriMic(): Promise<MicApi> {
   const { invoke } = await import("@tauri-apps/api/core");
@@ -580,7 +675,7 @@ export function mockMic(): MicApi {
     setAnalysing: async () => {},
     // A voice: energy from 100 Hz to 4 kHz, a room below and hiss above.
     spectrum: async (bands) => (running ? Array.from({ length: bands }, (_, i) => -70 + 30 * Math.exp(-(((i / bands) * 10 - 4) ** 2) / 4) + 6 * Math.sin(i * 1.3 + performance.now() / 150)) : null),
-    snapshot: async () => ({ running, error: null }),
+    snapshot: async () => (preview.micfail && running ? { running: false, error: "the microphone isn't plugged in (0x88890004)" } : { running, error: null }),
     level: async () => (!running ? 0 : voiceDb === null ? moving() : out(held())),
     inputLevel: async () => (!running ? 0 : voiceDb === null ? moving() : 10 ** (held() / 20)),
     reduction: async () => (running ? 8 * Math.abs(Math.sin(performance.now() / 500)) : 0),

@@ -3,6 +3,7 @@ import { BUILTIN } from "./builtin.ts";
 import { isBroadcast, sameDevice } from "./devices.ts";
 import type { EarPoint } from "./eartest.ts";
 import type { DeviceIcon } from "./deviceicons.ts";
+import type { HotkeyKeys } from "./hotkeys.ts";
 import { DEFAULT_SCREEN } from "./screen.ts";
 import type { ScreenSettings } from "./screen.ts";
 
@@ -64,6 +65,12 @@ export interface SavedChannel {
   agent?: true;
 }
 
+/** Where the desktop widget was left on one monitor: from the monitor's corner, in pixels at 100 % scaling. */
+export interface WidgetPlace { monitor: string; x: number; y: number }
+
+/** The places with this one as the latest, one per monitor. */
+export const keepPlace = (places: WidgetPlace[], place: WidgetPlace) => [...places.filter((p) => p.monitor !== place.monitor), place];
+
 export const FLAT: Preset = { preampDb: 0, bands: [] };
 /** Off, but set to something you can hear when it is switched on. */
 export const DEFAULT_PITCH: MicPitch = { on: false, cents: -50 };
@@ -116,6 +123,10 @@ export interface Saved {
   chosen: string | null;
   /** Global keyboard shortcuts for bypass and switching the sound preset. */
   hotkeys: boolean;
+  /** The keys picked for a shortcut in Settings; missing is its default (hotkeys.ts). */
+  hotkeyKeys: HotkeyKeys;
+  /** The desktop widget, and where it was left, the latest last. */
+  widget: { on: boolean; places: WidgetPlace[] };
   /** Mixer settings by channel key ("main", "chat", ...). */
   channels: Record<string, SavedChannel>;
   /** Game and Media against Chat, -1 to 1: towards +1 Game and Media get quieter, towards -1 Chat (devices.ts). */
@@ -149,7 +160,7 @@ export interface SettingsStore {
   save(saved: Saved): void;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, channels: {}, balance: 0, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT } };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT } };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {

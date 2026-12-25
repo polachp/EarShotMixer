@@ -456,3 +456,19 @@ Checked on the mock backend: the `device-active` journey and its screenshots at 
 The header showed the name over one coloured stripe per channel, which did not read as a logo. It is now the app icon (`app/src-tauri/icons/128x128.png`, 28 px) left of the name, centred in a 56 px band level with the toolbar. The stripes are gone; the squares in the list below already carry the channel colours. In the 176 px sidebar the "dev" tag of a dev build sits under the name.
 
 Checked on the mock backend: all journeys and screenshots at 1040x700 and 860x600. The README screenshots are re-shot. Not checked: dragging the window by the icon and the name in the real app.
+
+## Quick controls, a desktop widget and a mic shortcut (2026-12-25, issue #35)
+
+A second small window of the same app (`app/src-tauri/src/quick.rs`, `app/src/Quick.tsx`): your outputs and microphones as icons, the one in use in green with a tick, a fault in red with a "!", names and what is wrong in the tooltips, and a button that opens the app. 148 x 149 px with two devices a row, 192 wide with three. A right-click on the tray icon or Ctrl+Shift+F7 opens it over the icon, and it closes when it loses the focus. Next to Open is the mic on / off, the same switch as on the Mic page: off is a struck-through icon on amber, and no mic is marked.
+
+The tray icon has no menu any more. What it had besides the devices and the mic is where it was in the app: the Game preset and the EQ on the channel's page (and on their shortcuts), Stop in Devices. Quit is a button in Settings, under "Closing and quitting", in sight without scrolling. A "More" menu in the flyout with those was tried and taken out: its switches were hard to understand.
+
+"Show desktop widget" in Settings (off by default) puts the same panel on the desktop, below the other windows. Its place is kept per monitor, and it stays whole on the work area: while it is dragged, when it is put back, and by a look once a second after a monitor, resolution or taskbar change. The owner tried a first version, 264 x 292 px with names, green pills, the mic switch and "Follow the order", and wanted all of that gone; an icon strip of 122 x 67 px was tried for the widget too, and the owner preferred the flyout's look.
+
+Ctrl+Shift+F8 is the mic on / off. Both new shortcuts can be changed in Settings; the three old ones are fixed as before.
+
+`App` stays the only controller: it sends the state to the small windows by Tauri event, and a click comes back with an id. The shortcuts' keys moved from Rust to `hotkeys.ts`. Settings gained `hotkeyKeys` and `widget`; older ones load with the defaults. The mics are now listed at every start, also with the mic off, and with the widget on the devices are looked up every 30 s, so that "offline" is true there too. What that lookup costs is not measured.
+
+Checked on the mock backend: the `flyout`, `flyout-faults`, `widget`, `hotkeys` and `quit` journeys. Checked with the first version in a development build on Windows 11, one 3440x1440 monitor at 100 %, audio stopped: the flyout opens above the taskbar with the focus, and closes on the shortcut, on Escape and when another window gets the focus; the widget starts without taking the focus, stays right above the desktop and returns to its saved place. Checked in the installed app: a right-click message to the tray icon opens the flyout over it, and the widget comes back whole when it is pushed over the left, right or bottom edge. Each small window adds a WebView2 renderer of about 40 MB private memory; the flyout's is made the first time it opens and then kept.
+
+**Not checked:** the Quit button in the installed app, the icon in the tray's overflow, several monitors or scaling other than 100 %, a taskbar that hides itself or sits elsewhere, Win+D (Windows may hide the widget with the rest), and a game in exclusive fullscreen. The widget is probably listed in Alt+Tab.

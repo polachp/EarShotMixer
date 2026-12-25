@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { About, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, InfoApi, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
+import type { About, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, InfoApi, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
 import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, totalGainDb } from "./eqmath";
@@ -14,6 +14,8 @@ import { CLIP_DB, SOFTEN_DEFAULT, STEPS, correct, curve, outOfOrder, quietLevel,
 import type { Levels, Soften, Tuned } from "./micsetup";
 import type { Correction, NamedPreset, SavedChannel, SavedMic, SavedOutput } from "./store";
 import type { ScreenMode, ScreenSettings } from "./screen";
+import { shortcutOf } from "./hotkeys";
+import type { Hotkey } from "./hotkeys";
 
 const KINDS: { kind: Kind; label: string }[] = [
   { kind: "lowShelf", label: "Low shelf" },
@@ -1057,7 +1059,7 @@ function CorrectionPicker(p: { autoEq: AutoEqApi; current: Correction | null; /*
 }
 
 /** A device's icon, line art from deviceicons.ts. */
-function DeviceIconSvg(p: { icon: DeviceIcon }) {
+export function DeviceIconSvg(p: { icon: DeviceIcon }) {
   return (
     <svg className="device-icon" viewBox="0 0 16 16" aria-hidden="true">
       <path d={iconPath(p.icon)} />
@@ -1405,7 +1407,7 @@ export function Devices(p: {
           </ul>
           <p className="hint hint-below">
             Everything plays into this device and EarShotMixer passes it on to what you listen on. Turn spatial sound on for it if you use Atmos or DTS.
-            Stop, or Quit in the tray, gives Windows back the output it had before.
+            Stop or Quit gives Windows back the output it had before.
             {extras.length > 0 && ` ${extras.join(" and ")} ${extras.length === 1 ? "is a channel" : "are channels"} for the Mixer, not a default to pick.`}
           </p>
         </>
@@ -1597,11 +1599,18 @@ export function Settings(p: {
   startup: StartupApi;
   info: InfoApi;
   problems: number;
-  hotkeys: boolean;
+  hotkeysOn: boolean;
+  hotkeys: Hotkey[];
   refusedHotkeys: string[];
   onHotkeys(enabled: boolean): void;
+  /** While new keys are pressed the shortcuts must be off. */
+  onRecording(on: boolean): void;
+  onHotkey(action: HotkeyAction, keys: string): void;
+  widget: boolean;
+  onWidget(on: boolean): void;
   agent: { on: boolean; url: string | null; token: string; error: string | undefined };
   onAgent(enabled: boolean): void;
+  onQuit(): void;
   onSetup(): void;
   onLog(): void;
   onOpenLogFolder(): void;
@@ -1611,6 +1620,18 @@ export function Settings(p: {
   useEffect(() => void p.info.about().then(setAbout, () => {}), [p.info]);
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
+  /** The shortcut whose new keys are awaited, and why the last press wasn't taken. */
+  const [recording, setRecording] = useState<HotkeyAction | null>(null);
+  const [clash, setClash] = useState<string>();
+  const record = (action: HotkeyAction | null) => {
+    setClash(undefined);
+    setRecording(action);
+  };
+  const { onRecording } = p;
+  useEffect(() => {
+    onRecording(recording !== null);
+    return () => onRecording(false);
+  }, [onRecording, recording]);
   const connect = p.agent.url && `claude mcp add --transport http earshotmixer ${p.agent.url} --header "Authorization: Bearer ${p.agent.token}"`;
   useEffect(() => {
     p.startup.startsWithWindows().then(setEnabled, (e) => setError(String(e)));
@@ -1640,26 +1661,72 @@ export function Settings(p: {
       <p className="hint hint-below">Starts in the tray and picks up your devices and EQ from last time, so your audio works before you open anything.</p>
       {error && <p className="notice">{error}</p>}
 
+      <h2>Closing and quitting</h2>
+      <ul className="group">
+        <li className="row">
+          <span className="row-title">Closing the window leaves your audio running, in the tray</span>
+          <button className="button" onClick={p.onQuit}>
+            Quit EarShotMixer
+          </button>
+        </li>
+      </ul>
+      <p className="hint hint-below">
+        Quit ends EarShotMixer: sound goes straight to your output and EarShotMixer Mic falls silent. While it runs, left-click the tray icon for this window,
+        right-click it for the quick controls: your outputs and microphones as icons, and the mic switch.
+      </p>
+
       <h2>Keyboard shortcuts</h2>
       <ul className="group">
         <li>
           <label className="row">
             <span className="row-title">Work in any app, including games</span>
-            <input type="checkbox" role="switch" className="switch" checked={p.hotkeys} onChange={(e) => p.onHotkeys(e.target.checked)} />
+            <input type="checkbox" role="switch" className="switch" checked={p.hotkeysOn} onChange={(e) => p.onHotkeys(e.target.checked)} />
           </label>
         </li>
-        {[
-          ["Next Game preset", "Ctrl+Shift+F10"],
-          ["Previous Game preset", "Ctrl+Shift+F9"],
-          ["EQ on / off", "Ctrl+Shift+F11"],
-        ].map(([what, keys]) => (
-          <li key={keys} className={`row${p.hotkeys ? "" : " is-unused"}`}>
-            <span className="row-title">{what}</span>
-            {p.refusedHotkeys.includes(keys) && <span className="row-detail">Taken by another app</span>}
-            <kbd>{keys}</kbd>
+        {p.hotkeys.map((h) => (
+          <li key={h.action} className={`row${p.hotkeysOn ? "" : " is-unused"}`}>
+            <span className="row-title">{h.label}</span>
+            {p.refusedHotkeys.includes(h.keys) && <span className="row-detail">Taken by another app</span>}
+            {h.custom && (
+              <button
+                className="link"
+                aria-label={recording === h.action ? "Cancel" : `Change the keys for ${h.label}`}
+                onClick={() => record(recording === h.action ? null : h.action)}
+                onBlur={() => record(null)}
+                onKeyDown={(e) => {
+                  if (recording !== h.action || e.key === "Tab") return;
+                  e.preventDefault();
+                  if (e.key === "Escape") return record(null);
+                  const keys = shortcutOf(e);
+                  if (!keys) return;
+                  const other = p.hotkeys.find((o) => o.keys === keys && o !== h);
+                  if (other) return setClash(`${keys} is already “${other.label}”. Press other keys.`);
+                  p.onHotkey(h.action, keys);
+                  record(null);
+                }}
+              >
+                {recording === h.action ? "Cancel" : "Change"}
+              </button>
+            )}
+            <kbd>{recording === h.action ? "Press the new keys" : h.keys}</kbd>
           </li>
         ))}
       </ul>
+      <p className="hint hint-below">New keys need Ctrl or Alt, with a letter, a digit or an F-key.</p>
+      {clash && <p className="notice" role="alert">{clash}</p>}
+
+      <h2>Desktop widget</h2>
+      <ul className="group">
+        <li>
+          <label className="row">
+            <span className="row-title">Show desktop widget</span>
+            <input type="checkbox" role="switch" className="switch" checked={p.widget} onChange={(e) => p.onWidget(e.target.checked)} />
+          </label>
+        </li>
+      </ul>
+      <p className="hint hint-below">
+        The quick controls on the desktop, below your other windows: your outputs and microphones as icons, and the mic switch. Point at one for its name. Drag it by any free spot; each monitor remembers its place.
+      </p>
 
       <h2>AI agents</h2>
       <ul className="group">
@@ -1702,15 +1769,9 @@ export function Settings(p: {
 
       <h2>Removing EarShotMixer</h2>
       <p className="hint">
-        Quit from the tray first: Windows gets back the output it had before. Then uninstall EarShotMixer under Installed apps in Windows Settings. The audio device
+        Quit first (above, under Closing and quitting): Windows gets back the output it had before. Then uninstall EarShotMixer under Installed apps in Windows Settings. The audio device
         stays until you remove it too: in Device Manager, under Sound, video and game controllers, uninstall each “FxSound Audio Enhancer”. That is the driver behind
         the EarShotMixer device and its channels.
-      </p>
-
-      <h2>Closing the window</h2>
-      <p className="hint">
-        Closing EarShotMixer hides it in the tray next to the clock and your audio keeps running. Right-click the tray icon to switch the output,
-        the Game preset, the EQ or the mic without opening the window. To stop it completely, choose Quit there.
       </p>
 
       <h2>Log</h2>

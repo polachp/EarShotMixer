@@ -1,7 +1,8 @@
 // Runnable check that the drawn curve matches the engine's filters: `npm run check`.
 import { bandGainDb, combine, formatPreset, levelMatch, loudnessDb, totalGainDb, parseValue } from "./eqmath.ts";
-import { FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
-import { trayMenu, trayPick } from "./tray.ts";
+import { FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepPlace, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
+import { quickRow, trayPick } from "./tray.ts";
+import { hotkeysWith, shortcutOf } from "./hotkeys.ts";
 import { adoptRenamed, balanceLeft, balancePull, balanceWords, hasBalance, pickMic, pullDb, tickAt, sameDevice, shortName, straysInto, virtualChannels } from "./devices.ts";
 import { DEFAULT_COMPRESSOR, DEFAULT_PITCH, migrateMic, plannedNoiseRemoval } from "./store.ts";
 
@@ -296,18 +297,28 @@ if (before.error || before.stage !== "before_eq" || before.bands[0].db !== -30 |
 if (!(await tool("listen", { stage: "after_eq" })).error || !(await tool("listen", { channel: "main", stage: "raw" })).error) throw new Error("listen refuses a stage without a channel, and an unknown stage");
 console.log("agent ok");
 
-// The tray menu: the output in use is ticked, an edited preset still ticks the one it came from,
-// no mic item without a cable, and a device id with colons in it survives the round trip.
-const tray = trayMenu({ outputs: [{ id: "wasapi:{a}", name: "Arctis" }, { id: "wasapi:{b}", name: "Odyssey" }], listening: "wasapi:{b}", sounds: ["Flat", "Footsteps"], sound: "Footsteps (edited)", bypass: false, running: true, mics: [], micOn: null });
-const plays = tray.find((i) => i.id === "outputs")!.items!;
-if (plays[0].checked || !plays[1].checked) throw new Error(`the output in use is ticked: ${JSON.stringify(plays)}`);
-if (trayPick(plays[0].id).join("|") !== "output|wasapi:{a}") throw new Error(`device id round trip: ${trayPick(plays[0].id)}`);
-if (!tray.find((i) => i.id === "sounds")!.items![1].checked) throw new Error("an edited preset ticks the one it came from");
-if (tray.some((i) => i.id === "mic")) throw new Error("no mic item without a cable");
-if (!tray.find((i) => i.id === "bypass")!.checked) throw new Error("EQ on is ticked while not bypassed");
-const micTray = trayMenu({ outputs: [], sounds: [], sound: "Flat", bypass: false, running: true, mics: [{ id: "a:1", name: "Arctis" }, { id: "r", name: "Array" }], micInUse: "a:1", micOn: true }).find((i) => i.id === "mics");
-if (!micTray?.items![0].checked || micTray.items![1].checked || trayPick(micTray.items![0].id).join("|") !== "usemic|a:1") throw new Error(`mics in the tray: ${JSON.stringify(micTray)}`);
+// A device id with colons in it survives the round trip.
+if (trayPick("output:wasapi:{a}").join("|") !== "output|wasapi:{a}") throw new Error("device id round trip");
 console.log("tray ok");
+
+// The quick controls: the device in use by name, and a missing one ahead of it said.
+const tiles = [{ id: "a", name: "Arctis", icon: "headset", online: false }, { id: "b", name: "Odyssey", icon: "monitor", online: true }] as const;
+const row = (current: string | null, chosen: string | null, state: "active" | "fault" | "idle", error?: string) => quickRow([...tiles], current, chosen, { state, word: "x", error });
+if (row("b", null, "active").note !== "Arctis is offline") throw new Error(`the first in the order is missing: ${JSON.stringify(row("b", null, "active"))}`);
+if (row("b", "b", "active").note !== null) throw new Error("a device picked by hand misses nothing");
+if (row("a", null, "idle").note !== null || row("a", null, "fault", "boom").note !== "boom") throw new Error("off says nothing, a fault says what");
+if (quickRow([], null, null, { state: "active", word: "Active" }).note !== null) throw new Error("nothing set up");
+if (JSON.stringify(keepPlace([{ monitor: "1", x: 1, y: 1 }, { monitor: "2", x: 2, y: 2 }], { monitor: "1", x: 5, y: 5 })) !== '[{"monitor":"2","x":2,"y":2},{"monitor":"1","x":5,"y":5}]') throw new Error("one place per monitor, the latest last");
+console.log("quick controls ok");
+
+// Shortcuts: only presses that leave typing and games alone, and only the two new ones can be changed.
+const press = (keyCode: number, held = "") => shortcutOf({ keyCode, ctrlKey: held.includes("c"), altKey: held.includes("a"), shiftKey: held.includes("s") });
+if (press(119, "cs") !== "Ctrl+Shift+F8" || press(77, "ca") !== "Ctrl+Alt+M" || press(49, "a") !== "Alt+1") throw new Error("shortcut names");
+if (press(77) || press(77, "s") || press(119) || press(17, "c") || press(13, "c")) throw new Error("a bare key, Shift alone, a modifier alone and Enter are no shortcuts");
+const picked = hotkeysWith({ mic: "Ctrl+Alt+M", bypass: "Ctrl+B" });
+if (picked.find((h) => h.action === "mic")!.keys !== "Ctrl+Alt+M" || picked.find((h) => h.action === "bypass")!.keys !== "Ctrl+Shift+F11") throw new Error("picked keys");
+if (new Set(picked.map((h) => h.keys)).size !== picked.length) throw new Error("two shortcuts on the same keys");
+console.log("hotkeys ok");
 
 // A monitor back under a new endpoint id is adopted by its saved entry (correction and all); a
 // device that is already saved is not stolen; nothing moved returns the same array.

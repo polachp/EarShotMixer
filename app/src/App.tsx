@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import appIcon from "../src-tauri/icons/128x128.png";
 import type { AgentApi, HeadsetApi, HeadsetFeatures, HeadsetState, AppsApi, AutoEqApi, Device, EngineApi, HotkeyApi, InfoApi, LogApi, LogEntry, MicApi, MicSnapshot, Preset, SetupApi, StartupApi, Status, TrayApi, WindowApi } from "./api";
-import { trayMenu, trayPick } from "./tray";
+import { quickRow, trayPick } from "./tray";
+import type { QuickState } from "./tray";
+import { hotkeysWith } from "./hotkeys";
 import { unchanged } from "./api";
 import { iconOf } from "./deviceicons";
 import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as balanceExists, findVirtualDevice, isBroadcast, isCable, isCableInput, isCableUnnamed, isOldName, isVirtualDevice, lostNames, pickMic, shortName, virtualChannels } from "./devices";
@@ -9,7 +11,7 @@ import { BUILTIN } from "./builtin";
 import { createAgent } from "./agent";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
-import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepUnsaved, plannedNoiseRemoval, pushUndo } from "./store";
+import { DEFAULT_CHANNEL, DEFAULT_COMPRESSOR, FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, freeName, keepPlace, keepUnsaved, plannedNoiseRemoval, pushUndo } from "./store";
 import type { NamedPreset, SavedMic, SavedOutput, SettingsStore, UndoStep } from "./store";
 import { levelMatch } from "./eqmath";
 import { BlindTest, Devices, EarTest, Equalizer, Log, Mic, Mixer, Plugins, PresetPicker, Settings, Setup, StatusBlock, channelColor } from "./views";
@@ -64,6 +66,10 @@ export default function App(p: {
   const [micStatus, setMicStatus] = useState<MicSnapshot>({ running: false, error: null });
   const [mics, setMics] = useState<Device[]>([]);
   const [hotkeysOn, setHotkeysOn] = useState(saved.hotkeys);
+  const [hotkeyKeys, setHotkeyKeys] = useState(saved.hotkeyKeys);
+  /** New keys are being pressed in Settings: the shortcuts are off meanwhile, or Windows would keep the presses. */
+  const [recording, setRecording] = useState(false);
+  const [widget, setWidget] = useState(saved.widget);
   const [mixer, setMixer] = useState(saved.channels);
   const [balance, setBalance] = useState(saved.balance);
   const [editingKey, setEditingKey] = useState("main");
@@ -130,8 +136,8 @@ export default function App(p: {
   }, [engine]);
 
   useEffect(
-    () => settings.save({ source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, channels: mixer, balance, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, agent: agentOn, agentToken, mic }),
-    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, mixer, balance, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, agentOn, agentToken, mic],
+    () => settings.save({ source, outputs, removed, running, autoSwitch, chosen: chosenOutput, hotkeys: hotkeysOn, hotkeyKeys, widget, channels: mixer, balance, bypass, loud, library, assignments, appPresets, held, dial: dialOn, display: displayOn, screen, headsetSettings, agent: agentOn, agentToken, mic }),
+    [source, outputs, removed, running, autoSwitch, chosenOutput, hotkeysOn, hotkeyKeys, widget, mixer, balance, bypass, loud, library, assignments, appPresets, held, dialOn, displayOn, screen, headsetSettings, agentOn, agentToken, mic],
   );
 
   // The mic path follows its settings; the backend keeps it open and reopens it by itself.
@@ -203,11 +209,12 @@ export default function App(p: {
     const poll = setInterval(check, 1000);
     return () => clearInterval(poll);
   }, [p.mic, mic.on]);
-  // At the start too: which mics are there decides which one is used.
-  useEffect(() => {
-    if (view === "mic" || mic.on) p.mic.listMics().then(setMics, () => {});
-  }, [p.mic, view, mic.on]);
-  useEffect(() => void p.hotkeys.setEnabled(hotkeysOn).then(setRefused, () => {}), [p.hotkeys, hotkeysOn]);
+  // At the start too, on or off: which mics are there decides which one is used, and the quick controls show them.
+  const onMicPage = view === "mic";
+  useEffect(() => void p.mic.listMics().then(setMics, () => {}), [p.mic, onMicPage, mic.on]);
+  const hotkeys = hotkeysWith(hotkeyKeys);
+  const hotkeysKey = JSON.stringify(hotkeysOn && !recording ? hotkeys.map((h) => [h.action, h.keys]) : []);
+  useEffect(() => void p.hotkeys.set(JSON.parse(hotkeysKey)).then(setRefused, () => {}), [p.hotkeys, hotkeysKey]);
 
   // The virtual device is found by name; `source` only matters when that fails and the user picked one.
   const virtual = findVirtualDevice(devices)?.id ?? source;
@@ -225,7 +232,7 @@ export default function App(p: {
     return c.muted ? 0 : (c.volume * (1 - balancePull(channelKeys, balance, key))) ** 2;
   };
   const sounds = [...BUILTIN, ...library];
-  // What the tray, the hotkeys and the rules choose from.
+  // What the hotkeys and the rules choose from.
   const loadable: NamedPreset[] = [{ name: "Flat", preset: FLAT }, ...sounds];
   const matchDb = comparison ? levelMatch(comparison.presets[0].preset, comparison.presets[1].preset, loud) : null;
   const plannedChannels = channels.map((c) => {
@@ -251,14 +258,17 @@ export default function App(p: {
   // id, which only a fresh list shows. Looked for every 5 s until it is back, not only on a change
   // of error (2026-11-16 council: the first error came before the new id was listed, then none).
   const searching = (running && !!ordered[0] && activeNow !== ordered[0].id) || (mic.on && (!!micStatus.error || (mic.autoSwitch && micInUse !== (mic.chosen ?? mic.list[0]?.id))));
+  const relist = useCallback(() => {
+    engine.listOutputs().then((d) => setDevices(unchanged(d)), () => {});
+    p.mic.listMics().then((m) => setMics(unchanged(m)), () => {});
+  }, [engine, p.mic]);
+  // The desktop widget shows which devices are offline all day, so with it on they are looked at now and then too.
+  const lookEvery = searching ? 5000 : widget.on ? 30000 : null;
   useEffect(() => {
-    if (!searching) return;
-    const look = setInterval(() => {
-      engine.listOutputs().then((d) => setDevices(unchanged(d)), () => {});
-      p.mic.listMics().then((m) => setMics(unchanged(m)), () => {});
-    }, 5000);
+    if (!lookEvery) return;
+    const look = setInterval(relist, lookEvery);
     return () => clearInterval(look);
-  }, [searching, engine, p.mic]);
+  }, [lookEvery, relist]);
   const idle = planned.filter((o) => o.id !== activeNow).map((o) => o.correction?.preset);
   const shape = running && plannedChannels.length && planned.length ? `${JSON.stringify(plannedChannels)}|${planned.map((o) => o.id).join("|")}|${JSON.stringify(idle)}` : null;
   useEffect(() => {
@@ -354,6 +364,7 @@ export default function App(p: {
   const micSpectrum = useCallback(() => (micLive ? p.mic.spectrum(96) : Promise.resolve(null)), [p.mic, micLive]);
   const setMicAnalysing = useCallback((on: boolean) => void p.mic.setAnalysing(on).catch(() => {}), [p.mic]);
 
+  const nameOf = (id: string) => shortName(devices.find((d) => d.id === id)?.name ?? outputs.find((o) => o.id === id)?.name ?? "Unknown device");
   // The output whose correction is shown and changed: the one that is playing, or the preferred one while stopped.
   const activeId = status.state === "running" ? status.output : undefined;
   const editing = outputs.find((o) => o.id === activeId) ?? outputs[0];
@@ -457,9 +468,11 @@ export default function App(p: {
 
   // Shortcuts arrive while a game has the screen, so they act on the latest state without the
   // subscription being torn down and rebuilt on every render.
+  const toggleMic = () => cable && micInUse && setMicSettings((m) => ({ ...m, on: !m.on }));
   const onHotkey = useRef<(action: string) => void>(() => {});
   onHotkey.current = (action) => {
     if (action === "bypass") toggleBypass();
+    else if (action === "mic") toggleMic();
     else if (channels[0] && !testing) {
       const at = loadable.findIndex((n) => n.name === mainSound.presetName.replace(/ \(edited\)$/, "")); // -1: an agent's curve, "next" starts at Flat
       loadPreset(channels[0].key, loadable[action === "next-sound" ? (at + 1) % loadable.length : (Math.max(at, 0) + loadable.length - 1) % loadable.length]);
@@ -470,31 +483,36 @@ export default function App(p: {
     return () => void stop.then((unsubscribe) => unsubscribe());
   }, [p.hotkeys]);
 
-  // The tray's right-click menu shows the same state as the pages and acts through the same setters.
-  const trayItems = trayMenu({
-    outputs: outputs.map((o) => ({ id: o.id, name: shortName(o.name) })),
-    listening,
-    sounds: loadable.map((n) => n.name),
-    sound: mainSound.presetName,
-    bypass,
-    running,
-    mics: mic.list.map((m) => ({ id: m.id, name: shortName(m.name) })),
-    micInUse,
-    micOn: cable && micInUse ? mic.on : null,
+  const outputRail = outputs.map((o) => ({ id: o.id, name: nameOf(o.id), icon: iconOf({ name: devices.find((d) => d.id === o.id)?.name ?? o.name, icon: o.icon }, "output"), online: deviceOnline(o, devices, headsetAway) }));
+  const micRail = mic.list.map((m) => {
+    const name = mics.find((d) => d.id === m.id)?.name ?? m.name;
+    return { id: m.id, name: shortName(name), icon: iconOf({ name, icon: m.icon }, "mic"), online: deviceOnline(m, mics.filter((d) => !isCable(d)), headsetAway) };
   });
-  const trayKey = JSON.stringify(trayItems);
-  useEffect(() => void p.tray.setMenu(JSON.parse(trayKey)).catch(() => {}), [p.tray, trayKey]);
+
+  // The quick controls, over the tray icon and on the desktop, show the same state as the pages and act through the same setters.
+  const quick: QuickState = {
+    output: quickRow(virtual ? outputRail : [], listening, chosenOutput, status.state === "running" ? { state: "active", word: "Active" } : status.state === "reconnecting" ? { state: "fault", word: "No sound", error: status.error } : { state: "idle", word: "Stopped" }),
+    mic: quickRow(cable ? micRail : [], micInUse, mic.chosen, !mic.on ? { state: "idle", word: "Off" } : micStatus.error ? { state: "fault", word: "Mic failed", error: micStatus.error } : micLive ? { state: "active", word: "Active" } : { state: "idle", word: "Starting" }),
+    micOn: cable && micInUse ? mic.on : null,
+  };
+  const quickKey = JSON.stringify(quick);
+  useEffect(() => void p.tray.setQuick(JSON.parse(quickKey)).catch(() => {}), [p.tray, quickKey]);
+  const places = useRef(widget.places);
+  places.current = widget.places;
+  useEffect(() => void p.tray.setWidget(widget.on, places.current).catch(() => {}), [p.tray, widget.on]);
+  useEffect(() => {
+    const stop = p.tray.onWidgetMoved((place) => setWidget((w) => ({ ...w, places: keepPlace(w.places, place) })));
+    return () => void stop.then((unsubscribe) => unsubscribe());
+  }, [p.tray]);
   const onTray = useRef<(id: string) => void>(() => {});
   onTray.current = (id) => {
     const [kind, value] = trayPick(id);
-    if (kind === "output") setChosenOutput(value);
-    else if (kind === "sound") {
-      const named = loadable.find((n) => n.name === value);
-      if (named && channels[0] && !testing) loadPreset(channels[0].key, named);
-    } else if (kind === "bypass") toggleBypass();
+    if (kind === "hello") {
+      p.tray.setQuick(quick).catch(() => {});
+      relist();
+    } else if (kind === "output") setChosenOutput(value);
     else if (kind === "usemic") setMicSettings((m) => ({ ...m, chosen: value }));
-    else if (kind === "mic") setMicSettings((m) => ({ ...m, on: !m.on }));
-    else if (kind === "running") setRunning(!running);
+    else if (kind === "mic") toggleMic();
   };
   useEffect(() => {
     const stop = p.tray.subscribe((id) => onTray.current(id));
@@ -587,7 +605,6 @@ export default function App(p: {
     p.agent.setEnabled(agentOn && !!agentToken, agentToken).then(setAgentUrl, (e) => (setAgentUrl(null), setAgentError(String(e))));
   }, [p.agent, agentOn, agentToken]);
 
-  const nameOf = (id: string) => shortName(devices.find((d) => d.id === id)?.name ?? outputs.find((o) => o.id === id)?.name ?? "Unknown device");
   const statusHead = status.state === "running" ? (eqOff ? "Playing, EQ off" : "Playing on") : status.state === "reconnecting" ? "Reconnecting" : "Playback stopped";
   const statusLine = status.state === "running" ? nameOf(status.output) : status.state === "reconnecting" ? status.error : !virtual ? "Finish setup" : outputs.length ? "Press Start in Devices" : "Pick your outputs to start";
   const battery = status.state === "running" && headset?.online && headset.battery !== null && headset.model && nameOf(status.output).includes(headset.model.replace(/ Wireless$/, "")) ? `Battery ${Math.round(headset.battery * 100)} %` : null;
@@ -725,7 +742,7 @@ export default function App(p: {
         <StatusBlock
           title={statusLine}
           onOpen={() => setView(virtual ? "devices" : "setup")}
-          devices={virtual ? outputs.map((o) => ({ id: o.id, name: nameOf(o.id), icon: iconOf({ name: devices.find((d) => d.id === o.id)?.name ?? o.name, icon: o.icon }, "output"), online: deviceOnline(o, devices, headsetAway) })) : null}
+          devices={virtual ? outputRail : null}
           active={listening}
           activeWord="Playing"
           what="Outputs"
@@ -749,10 +766,7 @@ export default function App(p: {
             className={micStatus.error ? "status-alert" : undefined}
             title={micStatus.error ?? `Going out as EarShotMixer Mic: ${micName}`}
             onOpen={() => setView("mic")}
-            devices={mic.list.map((m) => {
-              const name = mics.find((d) => d.id === m.id)?.name ?? m.name;
-              return { id: m.id, name: shortName(name), icon: iconOf({ name, icon: m.icon }, "mic"), online: deviceOnline(m, mics.filter((d) => !isCable(d)), headsetAway) };
-            })}
+            devices={micRail}
             active={micInUse}
             activeWord="In use"
             what="Microphones"
@@ -941,14 +955,20 @@ export default function App(p: {
             startup={p.startup}
             info={p.info}
             problems={entries.filter((e) => e.level !== "info").length}
-            hotkeys={hotkeysOn}
+            hotkeysOn={hotkeysOn}
+            hotkeys={hotkeys}
             refusedHotkeys={refused}
             onHotkeys={setHotkeysOn}
+            onRecording={setRecording}
+            onHotkey={(action, keys) => setHotkeyKeys({ ...hotkeyKeys, [action]: keys })}
+            widget={widget.on}
+            onWidget={(on) => setWidget({ ...widget, on })}
             agent={{ on: agentOn, url: agentUrl, token: agentToken, error: agentError }}
             onAgent={(on) => {
               if (on && !agentToken) setAgentToken(crypto.randomUUID().replace(/-/g, ""));
               setAgentOn(on);
             }}
+            onQuit={p.win.quit}
             onSetup={() => setView("setup")}
             onLog={() => setView("log")}
             onOpenLogFolder={p.log.openFolder}

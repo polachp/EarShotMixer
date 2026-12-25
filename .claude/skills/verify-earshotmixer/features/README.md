@@ -6,5 +6,6 @@ Baseline for every recipe: a fresh profile (the driver clears storage), mock bac
 - [Presets and EQ](./eq.md)
 - [Mixer](./mixer.md)
 - [Microphone](./mic.md)
+- [Quick controls and shortcuts](./quick.md)
 
 Not mapped yet: blind A/B, ear test, headset plugins, settings, setup on a fresh PC (`?fresh`).

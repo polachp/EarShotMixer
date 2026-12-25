@@ -1,39 +1,30 @@
-// The tray icon's right-click menu: the same switches as the pages, for when the window is away.
+// What the quick controls (Quick.tsx) show: the same state as the pages, for when the window is away. A click there
+// comes back as an id that `trayPick` reads.
+import type { RailDevice } from "./views";
 
-/** One entry. `items` makes a submenu, `checked` a check item, a label of "-" a separator. */
-export interface TrayItem {
-  id: string;
-  label: string;
-  checked?: boolean;
-  items?: TrayItem[];
+/** One row of the quick controls: the devices as icons, and the one in use (or that would be). */
+export interface QuickRow {
+  devices: RailDevice[];
+  current: string | null;
+  /** "active" marks the current one, "fault" marks it in red. */
+  state: "active" | "fault" | "idle";
+  /** The state in a word, and what went wrong or which device is missing: for the tooltip. */
+  word: string;
+  note: string | null;
 }
 
-export interface TrayState {
-  outputs: { id: string; name: string }[];
-  /** The output in use, or the one that would be. */
-  listening?: string;
-  sounds: string[];
-  /** The main channel's preset, "(edited)" and all. */
-  sound: string;
-  bypass: boolean;
-  running: boolean;
-  /** The mics to choose from, in order, and the one in use. */
-  mics: { id: string; name: string }[];
-  micInUse?: string | null;
+export interface QuickState {
+  output: QuickRow;
+  mic: QuickRow;
   /** null when there is no cable or no microphone picked: nothing to switch on. */
   micOn: boolean | null;
 }
 
-/** The items between Open and Quit. A click comes back as the id; `trayPick` reads it. */
-export function trayMenu(s: TrayState): TrayItem[] {
-  const items: TrayItem[] = [];
-  if (s.outputs.length) items.push({ id: "outputs", label: "Play on", items: s.outputs.map((o) => ({ id: `output:${o.id}`, label: o.name, checked: o.id === s.listening })) });
-  if (s.sounds.length) items.push({ id: "sounds", label: "Game preset", items: s.sounds.map((n) => ({ id: `sound:${n}`, label: n, checked: n === s.sound.replace(/ \(edited\)$/, "") })) });
-  items.push({ id: "bypass", label: "EQ on", checked: !s.bypass });
-  if (s.micOn !== null && s.mics.length > 1) items.push({ id: "mics", label: "Talk into", items: s.mics.map((m) => ({ id: `usemic:${m.id}`, label: m.name, checked: m.id === s.micInUse })) });
-  if (s.micOn !== null) items.push({ id: "mic", label: "Mic on", checked: s.micOn });
-  items.push({ id: "running", label: "Audio processing", checked: s.running });
-  return items;
+/** `chosen` and then the order say which device should be in use; when that one is offline, the row says so. */
+export function quickRow(devices: RailDevice[], current: string | null | undefined, chosen: string | null, now: { state: QuickRow["state"]; word: string; error?: string | null }): QuickRow {
+  const wanted = devices.find((d) => d.id === chosen) ?? devices[0];
+  const missing = now.state === "active" && wanted && wanted.id !== current && !wanted.online ? `${wanted.name} is offline` : null;
+  return { devices, current: current ?? null, state: now.state, word: now.word, note: now.error ?? missing };
 }
 
 /** "output:wasapi:{...}" is kind "output", value "wasapi:{...}": only the first colon splits. */

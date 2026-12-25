@@ -2,6 +2,7 @@ mod agent;
 mod autostart;
 mod handback;
 mod legacy;
+mod quick;
 mod setup;
 
 use autostart::{Autostart, TaskScheduler};
@@ -13,10 +14,9 @@ use freeseries::routing::{AppRouting, AudioApp, Icon, WindowsRouting};
 use freeseries::native::Native;
 use freeseries::wasapi::Wasapi;
 use std::os::windows::process::CommandExt;
-use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, State, WindowEvent};
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 use tauri_plugin_opener::OpenerExt;
 
@@ -256,26 +256,26 @@ fn open_sound_settings(app: tauri::AppHandle) -> Result<(), String> {
     app.opener().open_url("ms-settings:sound", None::<&str>).map_err(|e| e.to_string())
 }
 
-/// Work while a game has the keyboard. Ctrl+Shift+F-keys on purpose: Ctrl+Alt is AltGr on most
-/// European layouts, and plain F-keys belong to the game.
-const HOTKEYS: [(Code, &str, &str); 3] = [
-    (Code::F9, "previous-sound", "Ctrl+Shift+F9"),
-    (Code::F10, "next-sound", "Ctrl+Shift+F10"),
-    (Code::F11, "bypass", "Ctrl+Shift+F11"),
-];
-const HOTKEY_MODIFIERS: Modifiers = Modifiers::CONTROL.union(Modifiers::SHIFT);
+/// What each registered global shortcut does, by the shortcut's id. The keys are the UI's (`hotkeys.ts`).
+#[derive(Default)]
+struct Hotkeys(std::sync::Mutex<std::collections::HashMap<u32, String>>);
 
-/// Turns the global shortcuts on or off. Returns the ones that couldn't be taken, usually because
-/// another program already owns them: that must never stop the app from starting.
+/// Replaces the global shortcuts, (action, "Ctrl+Shift+F9") each. Returns the keys that couldn't be taken,
+/// usually because another program already owns them: that must never stop the app from starting.
 #[tauri::command]
-fn set_hotkeys(app: tauri::AppHandle, enabled: bool) -> Vec<&'static str> {
+fn set_hotkeys(app: tauri::AppHandle, hotkeys: State<Hotkeys>, keys: Vec<(String, String)>) -> Vec<String> {
+    let shortcuts = app.global_shortcut();
+    let _ = shortcuts.unregister_all();
+    let mut actions = hotkeys.0.lock().unwrap();
+    actions.clear();
     let mut refused = Vec::new();
-    for (code, _, label) in HOTKEYS {
-        let shortcut = Shortcut::new(Some(HOTKEY_MODIFIERS), code);
-        let keys = app.global_shortcut();
-        let _ = keys.unregister(shortcut);
-        if enabled {
-            if let Err(e) = keys.register(shortcut) {
+    for (action, label) in keys {
+        let taken = label.parse::<Shortcut>().map_err(|e| e.to_string()).and_then(|s| shortcuts.register(s).map(|_| s).map_err(|e| e.to_string()));
+        match taken {
+            Ok(shortcut) => {
+                actions.insert(shortcut.id(), action);
+            }
+            Err(e) => {
                 log::warn!("shortcut {label} is not available: {e}");
                 refused.push(label);
             }
@@ -478,11 +478,22 @@ const OLD_TASK: &str = "freeseries";
 
 fn show_main(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        let webview: &tauri::Webview<_> = window.as_ref();
-        let _ = webview.show();
         let _ = window.unminimize();
-        let _ = window.show();
+        set_shown(&window, true);
         let _ = window.set_focus();
+    }
+}
+
+fn hide_main(app: &tauri::AppHandle) {
+    let _ = app.emit("window-hidden", ()); // the UI stops things only worth doing while you look, like "Test mic"
+    if let Some(window) = app.get_webview_window("main") {
+        set_shown(&window, false);
+    }
+}
+
+fn hide_flyout(app: &tauri::AppHandle) {
+    if let Some(flyout) = app.get_webview_window(quick::FLYOUT) {
+        set_shown(&flyout, false);
     }
 }
 
@@ -492,13 +503,9 @@ fn show_main(app: &tauri::AppHandle) {
 /// running, but Chromium slows a hidden page's timers to one a minute, and the UI places apps
 /// and looks for lost devices on timers. `IntensiveWakeUpThrottling` is switched off in
 /// `additionalBrowserArgs` for that; those args replace wry's defaults, so they repeat them.
-fn hide_main(app: &tauri::AppHandle) {
-    let _ = app.emit("window-hidden", ()); // the UI stops things only worth doing while you look, like "Test mic"
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.hide();
-        let webview: &tauri::Webview<_> = window.as_ref();
-        let _ = webview.hide();
-    }
+fn set_shown(window: &tauri::WebviewWindow, shown: bool) {
+    let webview: &tauri::Webview<_> = window.as_ref();
+    let _ = if shown { webview.show().and(window.show()) } else { window.hide().and(webview.hide()) };
 }
 
 #[tauri::command]
@@ -635,6 +642,7 @@ fn follow_engine(app: tauri::AppHandle, state_file: std::path::PathBuf) {
                 }
                 tooltip = text;
             }
+            quick::keep_on_screen(&app);
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
     });
@@ -664,87 +672,31 @@ fn release_apps(routing: &dyn AppRouting) {
 
 const TRAY: &str = "main";
 
-/// An entry of the tray's right-click menu. The UI owns what the menu shows (outputs, presets, the
-/// switches) and sends the whole list whenever that changes; a click comes back as a "tray" event
-/// carrying the id.
-#[derive(serde::Deserialize)]
-struct TrayItem {
-    id: String,
-    /// "-" is a separator.
-    label: String,
-    /// Set for a check item.
-    checked: Option<bool>,
-    /// Set for a submenu.
-    items: Option<Vec<TrayItem>>,
-}
-
-type MenuEntry = Box<dyn IsMenuItem<tauri::Wry>>;
-
-fn tray_items<M: Manager<tauri::Wry>>(app: &M, items: &[TrayItem]) -> tauri::Result<Vec<MenuEntry>> {
-    items
-        .iter()
-        .map(|item| -> tauri::Result<MenuEntry> {
-            Ok(if item.label == "-" {
-                Box::new(PredefinedMenuItem::separator(app)?)
-            } else if let Some(sub) = &item.items {
-                let inner = tray_items(app, sub)?;
-                Box::new(Submenu::with_id_and_items(app, &item.id, &item.label, true, &inner.iter().map(|i| i.as_ref()).collect::<Vec<_>>())?)
-            } else if let Some(checked) = item.checked {
-                Box::new(CheckMenuItem::with_id(app, &item.id, &item.label, true, checked, None::<&str>)?)
-            } else {
-                Box::new(MenuItem::with_id(app, &item.id, &item.label, true, None::<&str>)?)
-            })
-        })
-        .collect()
-}
-
-/// Open on top, Quit at the bottom, the UI's items between.
-fn tray_menu<M: Manager<tauri::Wry>>(app: &M, items: &[TrayItem]) -> tauri::Result<Menu<tauri::Wry>> {
-    // "EarShotMixer", or "EarShotMixer dev" for a development build running next to the installed app.
-    let name = app.config().product_name.clone().unwrap_or_else(|| "EarShotMixer".into());
-    let mut all: Vec<MenuEntry> = vec![Box::new(MenuItem::with_id(app, "open", format!("Open {name}"), true, None::<&str>)?)];
-    if !items.is_empty() {
-        all.push(Box::new(PredefinedMenuItem::separator(app)?));
-        all.extend(tray_items(app, items)?);
-    }
-    all.push(Box::new(PredefinedMenuItem::separator(app)?));
-    all.push(Box::new(MenuItem::with_id(app, "quit", "Quit (stops audio processing)", true, None::<&str>)?));
-    Menu::with_items(app, &all.iter().map(|i| i.as_ref()).collect::<Vec<_>>())
-}
-
+/// Ends the app. The tray icon has no menu, so this is behind a button in Settings.
 #[tauri::command]
-fn set_tray_menu(app: tauri::AppHandle, items: Vec<TrayItem>) -> Result<(), String> {
-    let tray = app.tray_by_id(TRAY).ok_or("no tray icon")?;
-    tray.set_menu(Some(tray_menu(&app, &items).map_err(|e| e.to_string())?)).map_err(|e| e.to_string())
+fn quit(app: tauri::AppHandle) {
+    release_apps(app.state::<Box<dyn AppRouting>>().inner().as_ref());
+    if !cfg!(debug_assertions) {
+        if let Ok(dir) = app.path().app_data_dir() {
+            let ours: Vec<String> = virtual_devices().into_iter().map(|d| d.id).collect();
+            WindowsHandback { defaults: freeseries::default_output::WindowsDefaults, store: handback::FileStore(dir.join(HANDBACK_FILE)) }.away(&ours);
+        }
+    }
+    app.state::<Headset>().stop(); // gives the dial back to the hardware
+    app.exit(0);
 }
 
 fn tray(app: &tauri::App) -> tauri::Result<()> {
     let name = app.config().product_name.clone().unwrap_or_else(|| "EarShotMixer".into());
     let mut tray = TrayIconBuilder::with_id(TRAY)
         .tooltip(&name)
-        .menu(&tray_menu(app, &[])?)
-        .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "open" => show_main(app),
-            "quit" => {
-                release_apps(app.state::<Box<dyn AppRouting>>().inner().as_ref());
-                if !cfg!(debug_assertions) {
-                    if let Ok(dir) = app.path().app_data_dir() {
-                        let ours: Vec<String> = virtual_devices().into_iter().map(|d| d.id).collect();
-                        WindowsHandback { defaults: freeseries::default_output::WindowsDefaults, store: handback::FileStore(dir.join(HANDBACK_FILE)) }.away(&ours);
-                    }
-                }
-                app.state::<Headset>().stop(); // gives the dial back to the hardware
-                app.exit(0);
-            }
-            // The UI's items: it knows what they mean.
-            id => {
-                let _ = app.emit("tray", id);
-            }
-        })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                show_main(tray.app_handle());
+            if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, .. } = event {
+                match button {
+                    MouseButton::Left => show_main(tray.app_handle()),
+                    MouseButton::Right => quick::tray_clicked(tray.app_handle()),
+                    _ => {}
+                }
             }
         });
     if let Some(icon) = app.default_window_icon() {
@@ -795,8 +747,13 @@ pub fn run() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
                     if event.state == ShortcutState::Pressed {
-                        if let Some((_, action, _)) = HOTKEYS.iter().find(|(code, _, _)| shortcut.matches(HOTKEY_MODIFIERS, *code)) {
-                            let _ = app.emit("hotkey", action);
+                        let action = app.state::<Hotkeys>().0.lock().unwrap().get(&shortcut.id()).cloned();
+                        match action.as_deref() {
+                            Some("quick") => quick::toggle(app),
+                            Some(action) => {
+                                let _ = app.emit("hotkey", action);
+                            }
+                            None => {}
                         }
                     }
                 })
@@ -818,6 +775,7 @@ pub fn run() {
         .manage(App { engine: Engine::start(Native, headset.clone()), autostart: Box::new(TaskScheduler { task: TASK, args: MINIMIZED }), agent: Default::default() })
         .manage(headset)
         .manage(Mic::default())
+        .manage(Hotkeys::default())
         .invoke_handler(tauri::generate_handler![
             list_outputs,
             snapshot,
@@ -844,7 +802,7 @@ pub fn run() {
             open_sound_settings,
             about,
             set_hotkeys,
-            set_tray_menu,
+            quit,
             set_agent,
             headset_state,
             headset_features,
@@ -868,7 +826,10 @@ pub fn run() {
             mic_snapshot,
             mic_level,
             mic_input_level,
-            open_cable_site
+            open_cable_site,
+            quick::fit_quick,
+            quick::open_app,
+            quick::set_widget
         ])
         .setup(move |app| {
             let _ = events.set(app.handle().clone());
@@ -902,12 +863,20 @@ pub fn run() {
             }
             Ok(())
         })
-        // Closing the window must not stop the audio: hide to the tray, quit only from its menu.
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        // Closing the window must not stop the audio: hide to the tray, quit only from Settings.
+        // The widget stays: Settings is where it is switched off.
+        .on_window_event(|window, event| match (window.label(), event) {
+            (label, WindowEvent::CloseRequested { api, .. }) => {
                 api.prevent_close();
-                hide_main(window.app_handle());
+                match label {
+                    "main" => hide_main(window.app_handle()),
+                    quick::FLYOUT => hide_flyout(window.app_handle()),
+                    _ => {}
+                }
             }
+            (quick::FLYOUT, WindowEvent::Focused(false)) => quick::blurred(window.app_handle()),
+            (quick::WIDGET, WindowEvent::Moved(to)) => quick::widget_moved(window.app_handle(), *to),
+            _ => {}
         })
         .run(context)
         .expect("error while running tauri application");
@@ -927,5 +896,13 @@ mod tests {
         assert_eq!(f.update(gone(), t + HICCUP * 2), (gone(), false), "told once");
         assert_eq!(f.update(None, t + HICCUP * 3), (None, false));
         assert_eq!(f.update(gone(), t + HICCUP * 3 + Duration::from_secs(1)), (None, false), "a new failure starts over");
+    }
+
+    /// The names the UI makes (`hotkeys.ts`), one of each kind.
+    #[test]
+    fn the_ui_s_shortcut_names_parse() {
+        for keys in ["Ctrl+Shift+F8", "Ctrl+Alt+M", "Alt+1", "Ctrl+F24"] {
+            assert!(keys.parse::<super::Shortcut>().is_ok(), "{keys}");
+        }
     }
 }

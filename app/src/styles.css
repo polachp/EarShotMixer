@@ -3166,3 +3166,138 @@ li.row > .row-title:has(> small) {
 .info-bars b {
   background: var(--ink);
 }
+
+/* Quick controls: the flyout over the tray icon and the desktop widget (Quick.tsx), each a window of exactly this size. Icons only; the device in use looks as its row does in Devices and Mic. */
+.quick {
+  width: max-content;
+  border: 1px solid var(--line-2);
+  border-radius: 8px; /* what Windows 11 cuts the window to */
+  background: var(--surface);
+}
+
+.quick-rows {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+}
+
+.quick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quick-label {
+  flex: none;
+  width: 38px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.quick-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  max-width: 172px; /* four in a row */
+  min-height: 40px;
+}
+
+.quick-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--raise);
+  color: var(--dim);
+  transition: color 0.15s, background 0.15s;
+}
+
+.quick-tile .device-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.quick-tile:hover:not(:disabled, [aria-pressed="true"]) {
+  border-color: var(--line-3);
+  color: var(--ink);
+}
+
+.quick-tile[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--green) 35%, transparent);
+  background: linear-gradient(90deg, var(--green) 3px, color-mix(in srgb, var(--green) 9%, transparent) 3px) border-box;
+  color: var(--green);
+}
+
+.quick-tile:disabled {
+  opacity: 0.4;
+}
+
+.quick-tile.is-fault {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+/* The mark that is there without the colour: a tick on the one in use, "!" on a fault. */
+.quick-tile[aria-pressed="true"]::after,
+.quick-tile.is-fault::after {
+  content: "\2713" / "";
+  position: absolute;
+  top: 1px;
+  right: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.quick-tile.is-fault::after {
+  content: "!" / "";
+  font-size: 11px;
+}
+
+.quick-none {
+  color: var(--faint);
+}
+
+.quick-foot {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.quick-foot .button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+}
+
+/* Off is a struck-through icon on amber, as Mute in the Mixer. */
+.quick-foot .quick-mic {
+  flex: none;
+  width: 40px;
+  padding: 0;
+}
+
+.quick-mic .device-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.quick-mic[aria-checked="false"]:not(:disabled) {
+  border-color: var(--amber);
+  background: var(--amber);
+  color: var(--ground);
+}
+
+.quick img {
+  width: 18px;
+  height: 18px;
+}
