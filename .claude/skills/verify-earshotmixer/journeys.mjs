@@ -58,7 +58,7 @@ const checking = (kind = "") => [`go /?x200${kind}`, "click .group-below li:last
 const didIt = (button) => [`click .check-now button::${button}`, "see .check-now button:disabled", later(9)];
 const offAndOn = [later(11), "see .check-now h3::Switch the headset off", ...didIt("It is off"), "see .check-now h3::Switch it on", ...didIt("It is on"), "see .check-now h3::Switch it off again", ...didIt("It is off"), "see .check-now h3::Switch it on again", ...didIt("It is on"), "see .check-now h3::Plug the charger in"];
 const charger = ["see .check-now h3::Plug the charger in", ...didIt("It is plugged in"), "see .check-now h3::Unplug the charger", ...didIt("It is unplugged"), "see .check-now h3::Plug it in again", ...didIt("It is plugged in"), "see .check-now h3::Unplug it again", ...didIt("It is unplugged")];
-const startCheck = ["click .hint button.link::Check what it can report", "click button.button-primary::Start", "see .check-now h3::Leave it on"];
+const startCheck = ["click .hint button.link::Detect its features", "click button.button-primary::Start", "see .check-now h3::Leave it on"];
 
 /** Asks the agent's get_state and leaves the answer on <body>. */
 const agentState = [`call window.agent(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_state" } })).then((reply) => {
@@ -68,13 +68,13 @@ const agentState = [`call window.agent(JSON.stringify({ jsonrpc: "2.0", id: 1, m
 
 export const journeys = {
   // Issue #41: a headset without a table. The check learns on and off, offers it, and the output then moves with it, also after a restart.
-  "headset-check": [...checking(), "shot check-offer", "click .hint button.link::Check what it can report", "see h2.toolbar-title::Check Wireless Headset X200", "shot check-start",
+  "headset-check": [...checking(), "shot check-offer", "click .hint button.link::Detect its features", "see h2.toolbar-title::Check Wireless Headset X200", "shot check-start",
     "click button.button-primary::Start", "see .check-now h3::Leave it on", "gone .check-now button::Restart", later(6), "see .check-ready::Switch the headset off in", "shot check-ready", later(5),
     "see .check-now h3::Switch the headset off", "wait 1200", "see .check-seen::The receiver sent a new message", "wait 1200", "see .check-seen::The microphone went completely silent", "inview .check-now .actions", "shot check-step",
     "click .check-now button::Restart this step", "see .check-seen::Nothing has changed yet",
     ...didIt("It is off"), "see .check-now h3::Switch it on", ...didIt("It is on"), "see .check-now h3::Switch it off again", ...didIt("It is off"), "see .check-now h3::Switch it on again", ...didIt("It is on"),
     "see .check-now h3::Plug the charger in", "inview .check-now .actions", "shot check-charger", "wait 1500", ...charger,
-    "see h2::What Wireless Headset X200 tells", "see .row:nth-child(1)::Sound and mic move to your next device", "see .row:nth-child(2)::A charging mark", "see .row:nth-child(3)::one notification at 20 %", "gone .row::Not detected", "shot check-found",
+    "see h2::What Wireless Headset X200 tells", "see .row:nth-child(1)::Sound and mic move to your next device", "see .row:nth-child(2)::A charging mark", "see .row:nth-child(3)::one notification at 20 %", "gone .row::Not compatible", "shot check-found",
     "click button::Prepare a report", "see .check-report::vendor 1234, product 5678", "see .check-report::aa 01 01 4f", "see .check-report::ab..., byte 1 is 01", "shot check-report",
     "call navigator.clipboard.writeText = async (text) => void (window.copied = text)", "click button::Copy and open GitHub", "see .hint::Copied. Paste it into the issue.",
     "call document.body.dataset.sent = String(window.issueOpened && window.copied === document.querySelector('.check-report').textContent)", "see body[data-sent=true]", "shot check-copied",
@@ -85,20 +85,31 @@ export const journeys = {
     "call heard({ battery: 0.18 })", "see button.status .battery.is-low::18 %", "call document.body.dataset.told = window.notified.join('|')", "see body[data-told=\"Wireless Headset X200 has 20 % left.\"]",
     "call heard({ online: false, charging: null, battery: null })", "see button.status::Headset off", "click button.nav::Plugins", "gone .page .battery", "see .row::Tells: off and on, charging, battery level", "see .row::Switched off", "see .row .alert-levels", "shot check-plugins",
     "go /?x200", "click button.nav::Plugins", "see .row::Not heard from yet", "click button.link::Stop using", "gone h2::Learned from a check", "click button.nav::Devices", "see .hint::EarShotMixer doesn't know whether"],
+  // Issue #84: the check started from Plugins, for an output that was never added; it goes back there, and a second check of it can replace the first.
+  "detect-features": ["go /?x200&many", "click button.nav::Plugins", "see h2::Headset not listed?", "shot detect-page", "click button::Detect headset features", "see .detect .rail-item::Realtek", "see .detect .rail-item::Has a plugin", "gone .detect .rail-item::EarShotMixer", "shot detect-list",
+    "key Escape", "gone .detect .rail-item", "click button::Detect headset features", "click .detect .rail-item::X200", "see h2.toolbar-title::Check Wireless Headset X200", "gone .notice", "see .nav[aria-current=page]::Plugins", "click button::Cancel", "see h2::Headset not listed?",
+    "click button::Detect headset features", "click .detect .rail-item::X200", "click button.button-primary::Start", "see .check-now h3::Leave it on", ...offAndOn, "click button::Skip the charger", "click button.button-primary::Use what was detected", "see .hint::In use.", "click button::Close",
+    "see .row::Tells: off and on, battery level", "shot detect-learned", "click button::Detect headset features", "see .detect .rail-item::Learned", "click .detect .rail-item::X200", "click button.button-primary::Start", "see .check-now h3::Leave it on", ...offAndOn, ...charger,
+    "see .hint::differs from the earlier check", "shot detect-replace", "click button.button-primary::Use what was detected", "see .hint::In use.", "click button::Close", "see .row::Tells: off and on, charging, battery level"],
+  // A headset with a plugin: the check runs, and there is nothing to turn on.
+  "detect-plugin": ["go /?g535&x200", "click button.nav::Plugins", "click button::Detect headset features", "click .detect .rail-item::G535", "see .notice::has a plugin for this headset", "shot detect-plugin-start", "click button.button-primary::Start", "see .check-now h3::Leave it on", ...offAndOn, ...charger,
+    "see .hint::has a plugin for this headset", "gone button::Use what was detected", "see button.button-primary::Prepare a report", "shot detect-plugin-result"],
+  // Nothing recognised: Plugins is there all the same.
+  "detect-no-plugin": ["go /?noplugin&x200", "click button.nav::Plugins", "see .hint::Nothing EarShotMixer has a plugin for", "shot detect-no-plugin", "click button::Detect headset features", "see .detect .rail-item::X200"],
   // A headset that tells one thing gets that one thing: on and off without a battery mark, or the charging mark without on and off.
-  "headset-check-power": [...checking("=power"), ...startCheck, ...offAndOn, ...charger, "see .row:nth-child(1)::Sound and mic move", "see .row:nth-child(2)::Not detected", "see .row:nth-child(3)::Not detected", "shot check-power",
+  "headset-check-power": [...checking("=power"), ...startCheck, ...offAndOn, ...charger, "see .row:nth-child(1)::Sound and mic move", "see .row:nth-child(2)::Not compatible", "see .row:nth-child(3)::Not compatible", "see .hint::if you missed one, check again", "see button::Check again", "shot check-power",
     "click button::Use what was detected", "click button.nav::Plugins", "see .row::Tells: off and on", "gone .alert-levels", "gone .row::charging", "call heard({ online: true })", "see .row::Switched on", "gone .battery", "shot check-power-plugins",
     "call heard({ online: false })", "see .row::Switched off", "click button.nav::Devices", "see .row-draggable .status-dot.is-offline", "shot check-switched-off"],
-  "headset-check-charging": [...checking("=charging"), ...startCheck, ...offAndOn, ...charger, "see .row:nth-child(1)::Not detected", "see .row:nth-child(2)::A charging mark", "see .row:nth-child(3)::Not detected", "shot check-charging-only",
+  "headset-check-charging": [...checking("=charging"), ...startCheck, ...offAndOn, ...charger, "see .row:nth-child(1)::Not compatible", "see .row:nth-child(2)::A charging mark", "see .row:nth-child(3)::Not compatible", "shot check-charging-only",
     "click button::Use what was detected", "click button.nav::Plugins", "see .row::Tells: charging", "see .row::Not heard from yet", "call heard({ charging: true })", "see .row .battery", "gone .row::Switched", "gone .row::Not heard", "shot check-charging-plugins",
     "call heard({ charging: false })", "gone .battery"],
   // Nothing learned: says so, and why. The charger can be skipped. Hide is remembered, until the headset is taken off the list and added again.
-  "headset-check-nothing": [...checking("=quiet"), "click .hint button.link::Check what it can report", "click button.button-primary::Start", "see .check-now h3::Leave it on", ...offAndOn,
-    "click button::Skip the charger", "see h2::Nothing EarShotMixer can use", "see .row::Not detected", "see .row::Skipped", "gone button::Use what was detected", "shot check-nothing", "click button::Close",
+  "headset-check-nothing": [...checking("=quiet"), "click .hint button.link::Detect its features", "click button.button-primary::Start", "see .check-now h3::Leave it on", ...offAndOn,
+    "click button::Skip the charger", "see h2::Nothing EarShotMixer can use", "see .row::Not compatible", "see .row::Skipped", "gone button::Use what was detected", "shot check-nothing", "click button::Close",
     "click .hint button.link::Hide", "gone .hint::EarShotMixer doesn't know whether", "go /?x200=quiet", "click button.nav::Devices", "gone .hint::EarShotMixer doesn't know whether",
     "click button[aria-label^=\"Remove Wireless Headset X200\"]", "click .group-below li:last-child button.link::Add", "see .hint::EarShotMixer doesn't know whether"],
   // Windows drops it from the list by itself: found, with nothing to turn on. Without a press a step ends with its timer, and Stop goes back.
-  "headset-check-windows": [...checking("=windows"), "click .hint button.link::Check what it can report", "click button.button-primary::Start", "see .check-now h3::Leave it on", later(11),
+  "headset-check-windows": [...checking("=windows"), "click .hint button.link::Detect its features", "click button.button-primary::Start", "see .check-now h3::Leave it on", later(11),
     ...["Switch the headset off", "Switch it on", "Switch it off again", "Switch it on again"].flatMap((title) => [`see .check-now h3::${title}`, later(21)]), "see .check-now h3::Plug the charger in", "click button::Skip the charger",
     "see .row::Windows drops it from its device list", "gone button::Use what was detected", "shot check-windows",
     "click button::Check again", "see .check-now h3::Leave it on", "click button::Stop the check", "see h2::You listen on"],
@@ -330,7 +341,7 @@ export const journeys = {
     "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", "see button.status::Mic live", "see .status-device::G535", rowHeights, "see body[data-rows=\"56,56\"]", "click .row button.link::Use this", "see .hint::You picked Arctis Nova Pro Wireless by hand", "shot rows-mic"],
   // Issue #40: the battery chip beside "Playing on", in the device rows, the Mixer and the flyout, in each of its states.
   battery: ["go /?g535&media&chat", ...playing.slice(1), "click button.nav::Mic", "click button.link::Add", "click button.link::Add", "click input[aria-label=\"Mic on\"]", `call ${loads({ main: "Footsteps", media: "Flat" })}`,
-    "go /?g535&media&chat&battery=72", "see button.status .battery.is-level:not(.is-low)::72 %", "see section[aria-label=Output] .battery::72 %", "shot battery-mixer", "click button.nav::Devices", "see .row-device:nth-child(1) .battery::72 %", "gone .row-device:nth-child(2) .battery", rowHeights, "see body[data-rows=\"56,56\"]", "gone button::Check what it can report", "shot battery-devices",
+    "go /?g535&media&chat&battery=72", "see button.status .battery.is-level:not(.is-low)::72 %", "see section[aria-label=Output] .battery::72 %", "shot battery-mixer", "click button.nav::Devices", "see .row-device:nth-child(1) .battery::72 %", "gone .row-device:nth-child(2) .battery", rowHeights, "see body[data-rows=\"56,56\"]", "gone button::Detect its features", "shot battery-devices",
     "go /?g535&media&chat&battery=18", "see button.status .battery.is-low[aria-label=\"G535, battery: 18 %, low\"]", "shot battery-low-mixer", "click button.nav::Mic", "see .row-device:nth-child(1) .battery.is-low::18 %", rowHeights, "see body[data-rows=\"56,56\"]", "shot battery-low-mic", "click button.nav::Devices", "see .row-device .battery.is-low", "shot battery-low",
     "go /?g535&media&chat&charging", "see button.status .battery.is-charging::Charging", "gone .battery::%", "shot battery-charging-mixer", "click button.nav::Devices", "see .row-device .battery.is-charging::Charging", "shot battery-charging",
     "click button.nav::Game", "click button[role=radio]::EQ off", "see button.status::Playing, EQ off", "shot battery-charging-eq-off", "click button[role=radio]::EQ on", "click button.nav::Devices",

@@ -636,3 +636,13 @@ The Arctis reports its battery in eighths, so near the end there is only 25, 13 
 Saved and exported as `batteryAlerts`, by the headset's name. `lowTold` holds the lowest level said per headset instead of a list of names; the old list is read as "said at 20 %". The agent's `get_state` has no notification settings and got none.
 
 Checked: `npm run check` (the rule, old settings, damaged files), `cargo test` (the steps come from the table) and the `battery-alerts` and `headset-check` journeys on the mock backend. **Not checked:** the real notification and its titles, a real discharge past 10 and 5 %, whether an Arctis still says 0 % before it switches off, and a screen reader.
+
+## The headset check starts from Plugins, for any output (2026-12-25, issue #84)
+
+The guided check was offered only in Devices, for a headset that was neither known, learned nor hidden. Plugins now has "Detect headset features" (variant A of the mockup), which lists every output that is plugged in, added or not, and marks the ones with a plugin and the learned ones. Plugins stays in the sidebar when nothing was recognised, because that is when the button is needed. The check closes to the page it came from. The link in Devices reads "Detect its features".
+
+A headset with a plugin can be checked for a report. The page says so and offers nothing to turn on: the engine leaves those to their plugin, whether or not it is the one plugged in that the app follows. Checking a learned headset again compares the result with the one in use; a different one replaces it only when the user picks it.
+
+What wasn't found reads "Not compatible" instead of "Not detected". A missed step ends the same way, so the page says that and keeps "Check again", which starts the whole check over; a single step can be restarted only while it runs.
+
+Checked: `npm run check` and the journeys `detect-features`, `detect-plugin`, `detect-no-plugin` and `headset-check*` on the mock backend, the first three also at 860x600. **Not checked:** the real app, a check of a real G535 or Arctis while its plugin reads the same receiver, a second check of a real learned headset, and a screen reader.

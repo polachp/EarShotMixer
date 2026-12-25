@@ -833,7 +833,7 @@ import { checkReport, checkResults, messageHex } from "./checksteps.ts";
   const charging = { kind: { from, bytes: [0xab] }, at: 1, value: 1 };
   const nothing = { recording, rule: null, windowsFollows: false, micFollows: false };
   const states = (f: Parameters<typeof checkResults>[0]) => checkResults(f).map((r) => `${r.state}${r.gives ? "+" : ""}`).join();
-  const D = "Detected+", N = "Not detected";
+  const D = "Detected+", N = "Not compatible";
   for (const [p, c, b] of [[1, 1, 1], [1, 0, 0], [0, 1, 0], [0, 0, 1]]) {
     const got = states({ ...nothing, rule: { outputName: "X200", power: p ? power : null, charging: c ? charging : null, battery: b ? level : null } });
     if (got !== [p, c, b].map((x) => (x ? D : N)).join()) throw new Error(`capabilities ${[p, c, b]}: ${got}`);

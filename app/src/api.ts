@@ -171,6 +171,8 @@ export interface CheckFindings {
 
 /** The guided check of a headset we can't read, and the headsets it taught us to follow. It only ever listens. */
 export interface CheckApi {
+  /** Part of the output's name of every headset with a plugin, plugged in or not. Those are left to their plugin. */
+  plugins(): Promise<string[]>;
   /** `output` and `mic` are device ids, `name` what both their names contain. */
   start(output: string, name: string, mic: string | null): Promise<void>;
   /** The next step (`CHECK_STEPS`). The same one again starts it over. */
@@ -401,6 +403,7 @@ export async function tauriCheck(): Promise<CheckApi> {
   const { invoke } = await import("@tauri-apps/api/core");
   const { listen } = await import("@tauri-apps/api/event");
   return {
+    plugins: () => invoke("check_plugins"),
     start: (output, name, mic) => invoke("check_start", { output, name, mic }),
     step: (id) => invoke("check_step", { id }),
     pressed: () => invoke("check_pressed"),
@@ -610,13 +613,14 @@ const mockSaveExport = async (name: string, text: string) => {
 export const mockInfo = (): InfoApi => ({ notify: async (_title, text) => void ((window as any).notified = [...((window as any).notified ?? []), text]), about: async () => ({ version: "0.0.0", commit: "preview", dev: true }), latestVersion: mockLatest, openRelease: async () => void ((window as any).releaseOpened = true), saveExport: mockSaveExport, openDownloads: async () => void (document.body.dataset.downloads = "open"), idleSeconds: async () => (window as any).idleSeconds ?? 0 });
 
 /**
- * A Nova Pro at 75 %, or with `?g535` a G535; `&battery=18`, `&charging` and `&away` say how it is.
+ * A Nova Pro at 75 %, with `?g535` a G535, with `?noplugin` neither; `&battery=18`, `&charging` and `&away` say how it is.
  * `window.headset({ online: true })` changes that later, `window.dial(game, chat)` turns the Nova's dial.
  */
 export const mockHeadset = (): HeadsetApi => {
+  const noPlugin = location.search.includes("noplugin");
   const charging = location.search.includes("charging");
   let state: HeadsetState = {
-    model: g535() ? "Logitech G535" : "Arctis Nova Pro Wireless",
+    model: noPlugin ? null : g535() ? "Logitech G535" : "Arctis Nova Pro Wireless",
     online: !preview.away,
     battery: charging ? null : Number(location.search.match(/battery=(\d+)/)?.[1] ?? 75) / 100,
     charging: g535() ? charging : null,
@@ -639,7 +643,7 @@ export const mockHeadset = (): HeadsetApi => {
   };
   return {
     state: async () => state,
-    features: async () => g535() ? { model: "Logitech G535", dial: false, settings: [], display: null, batterySteps: null } : ({
+    features: async () => noPlugin ? null : g535() ? { model: "Logitech G535", dial: false, settings: [], display: null, batterySteps: null } : ({
       model: "Arctis Nova Pro Wireless",
       dial: true,
       settings: [
@@ -688,6 +692,7 @@ export const mockCheck = (): CheckApi => {
     return [off ? message(1.1, 0xaa, 0x01) : message(1.6, 0xaa, 0x01, 0x01, 0x4f), { at: 2.3, kind: "mic", silent: off }];
   };
   return {
+    plugins: async () => ["Arctis Nova Pro", "Logitech G535"],
     start: async (_output, name, mic) => {
       (window as any).checked = { name, mic }; // what the backend would get, for the journeys
       steps = [];

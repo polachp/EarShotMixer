@@ -133,8 +133,12 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const [checkHidden, setCheckHidden] = useState(saved.checkHidden);
   const [batteryAlerts, setBatteryAlerts] = useState(saved.batteryAlerts);
   const [lowTold, setLowTold] = useState(saved.lowTold);
-  /** The output being checked. */
-  const [checking, setChecking] = useState<{ id: string; name: string; hardware: string } | null>(null);
+  /** The output being checked, and the page the check was opened from. */
+  const [checking, setChecking] = useState<{ id: string; name: string; hardware: string; from: View } | null>(null);
+  /** The headsets with a plugin, by part of their output's name. */
+  const [withPlugin, setWithPlugin] = useState<string[]>([]);
+  useEffect(() => void p.check.plugins().then(setWithPlugin, () => {}), [p.check]);
+  const hasPlugin = (name: string) => withPlugin.some((w) => name.includes(w));
   const [agentOn, setAgentOn] = useState(saved.agent);
   const [agentToken, setAgentToken] = useState(saved.agentToken);
   const [updates, setUpdates] = useState(saved.updates);
@@ -347,8 +351,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
     const look = setInterval(relist, lookEvery);
     return () => clearInterval(look);
   }, [lookEvery, relist]);
-  // The two pages that list the devices follow what is plugged in and out while they are open; in the tray nobody looks at them.
-  const listing = view === "devices" || view === "mic";
+  // The pages that list the devices follow what is plugged in and out while they are open; in the tray nobody looks at them.
+  const listing = view === "devices" || view === "mic" || view === "plugins";
   useEffect(() => {
     if (!listing) return;
     relist();
@@ -839,8 +843,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
           )}
           {navButton("mic", "Mic", { detail: !cable ? undefined : micState !== "on" ? micState : micStatus.running ? shortName(micName ?? "on", mics) : "starting", color: channelColor("mic") })}
           <span className="nav-rule" aria-hidden="true" />
-          {navButton("devices", "Devices", { icon: "devices", current: view === "devices" || view === "ear" || view === "check" })}
-          {(features || heard.length > 0) && navButton("plugins", "Plugins", { icon: "plugins" })}
+          {navButton("devices", "Devices", { icon: "devices", current: view === "devices" || view === "ear" || (view === "check" && checking?.from === "devices") })}
+          {navButton("plugins", "Plugins", { icon: "plugins", current: view === "plugins" || (view === "check" && checking?.from === "plugins") })}
         </nav>
         <nav className="nav-secondary" aria-label="App">
           {navButton("settings", "Settings", { icon: "settings", alert: newVersion ? `EarShotMixer ${newVersion} is out` : undefined, current: view === "settings" || UNDER_SETTINGS.has(view) })}
@@ -1071,6 +1075,19 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
               return { ...h, tellsBattery: !!rule?.battery, tells: [rule?.power && "off and on", rule?.charging && "charging", rule?.battery && "battery level"].filter(Boolean).join(", ") };
             })}
             onForget={(name) => setLearned(learned.filter((l) => l.outputName !== name))}
+            detectable={devices
+              .filter((d) => d.id !== virtual && !isVirtualDevice(d) && !isCable(d))
+              .map((d) => ({
+                id: d.id,
+                name: nameOf(d.id),
+                hardware: hardwareName(d.name),
+                icon: iconOf({ name: d.name, icon: outputs.find((o) => o.id === d.id)?.icon }, "output"),
+                state: hasPlugin(d.name) ? "Has a plugin" : learned.some((l) => d.name.includes(l.outputName)) ? "Learned" : "",
+              }))}
+            onDetect={(device) => {
+              setChecking({ ...device, from: "plugins" });
+              setView("check");
+            }}
             batteryAlerts={batteryAlerts}
             onBatteryAlerts={setBatteryAlerts}
             headsetSettings={headsetSettings}
@@ -1196,7 +1213,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             onEarTest={() => setView("ear")}
             unread={unread.map((o) => ({ id: o.id, name: nameOf(o.id), hardware: hardwareName(fullNameOf(o.id)) }))}
             onCheck={(headset) => {
-              setChecking(headset);
+              setChecking({ ...headset, from: "devices" });
               setView("check");
             }}
             onHideCheck={(headset) => setCheckHidden([...checkHidden, headset.hardware])}
@@ -1210,9 +1227,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             output={checking.id}
             mic={() => p.mic.listMics().then((found) => found.find((d) => d.name.includes(checking.hardware))?.id ?? null, () => null)}
             version={() => p.info.about().then((a) => `${a.version} (${a.commit})`)}
-            inUse={learned.some((l) => l.outputName === checking.hardware)}
+            hasPlugin={hasPlugin(checking.hardware)}
+            used={learned.find((l) => l.outputName === checking.hardware)}
             onUse={(rule) => setLearned([...learned.filter((l) => l.outputName !== rule.outputName), rule])}
-            onClose={() => setView("devices")}
+            onClose={() => setView(checking.from)}
           />
         )}
         {view === "ear" && editing && (

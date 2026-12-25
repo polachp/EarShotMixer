@@ -116,6 +116,10 @@ table. There is a third collection, `mi_03` (consumer control), that we don't us
 
 ## A headset without a table: the guided check (2026-12-25, issue #41)
 
+It starts from Plugins ("Detect headset features") for any output, or from Devices for a headset nobody can read yet.
+A headset with a table can be checked too, for a report; its result can't be turned on, because `set_rules`
+leaves it to its table. The plugin keeps polling meanwhile, so its answers can be in the report.
+
 `src/learned.rs`. The user switches the headset off and on twice and, if they can, the charger in and
 out twice, while the app listens: input reports of every collection of the receiver (found by the USB ids
 behind the audio endpoint; keyboards and mice are left alone), whether Windows lists the endpoint, and
@@ -186,8 +190,8 @@ it, only while the headset is plugged in. Someone without an Arctis never sees a
 
 ### Plugins in the app, and the display (2026-09-21)
 
-The sidebar gets a Plugins tab while a known device is plugged in; it lists the plugin with its
-status, and the plugin's page (Controls, Display, Burn-in protection) is built from the table.
+Plugins in the sidebar lists the plugin with its status while a known device is plugged in (the tab
+itself is always there since issue #84, for the guided check), and the plugin's page (Controls, Display, Burn-in protection) is built from the table.
 A plugin is compiled in and arrives with an app update. There is deliberately no in-app
 "search and install": a headset table is a list of raw USB commands sent to someone's hardware,
 and a pull request reviewed by a person is the safety net for that. What could be downloaded

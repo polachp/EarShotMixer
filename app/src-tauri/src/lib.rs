@@ -266,6 +266,12 @@ impl Check {
     }
 }
 
+/// Part of the output's name of every headset with a table, plugged in or not: a rule for one of these is never followed.
+#[tauri::command]
+fn check_plugins() -> Vec<&'static str> {
+    freeseries::headsets::ALL.iter().map(|m| m.output_name).collect()
+}
+
 /// `output` and `mic` are device ids, `name` what the names of both contain.
 #[tauri::command]
 fn check_start(check: State<Check>, output: String, name: String, mic: Option<String>) {
@@ -956,6 +962,7 @@ pub fn run() {
             idle_seconds,
             notify,
             set_dial,
+            check_plugins,
             check_start,
             check_step,
             check_pressed,

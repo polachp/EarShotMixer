@@ -1635,7 +1635,7 @@ export function Devices(p: {
         <p key={h.id} className="hint">
           EarShotMixer doesn't know whether {h.name} says when it is switched off. If it doesn't, sound stays on it until you pick another device.{" "}
           <button className="link" onClick={() => p.onCheck(h)}>
-            Check what it can report
+            Detect its features
           </button>{" "}
           <button className="link" onClick={() => p.onHideCheck(h)} aria-label={`Hide this for ${h.name}`}>
             Hide
@@ -2716,6 +2716,37 @@ function AlertsRow(p: { name: string; alerts: BatteryAlerts; onAlerts(next: Batt
   );
 }
 
+/** An output the guided check can be started for. `state`: "Has a plugin", "Learned" or nothing. */
+export interface Detectable { id: string; name: string; hardware: string; icon: DeviceIcon; state: string }
+
+/** Starts the guided check for any output: a headset EarShotMixer doesn't recognise, or one to check again. */
+function DetectFeatures(p: { devices: Detectable[]; onDetect(device: Detectable): void }) {
+  const [open, setOpen] = useState(false);
+  const { box, trigger } = usePopover(open, () => setOpen(false));
+  return (
+    <>
+      <h2>Headset not listed?</h2>
+      <div className="actions actions-tight detect">
+        <button ref={trigger} className="button" aria-expanded={open} disabled={p.devices.length === 0} onClick={() => setOpen(!open)}>
+          Detect headset features
+        </button>
+        <span className="hint">Finds out whether a headset reports its battery, charging and when it is switched off.</span>
+        {open && (
+          <div ref={box} className="rail-list" role="group" aria-label="Device to check">
+            {p.devices.map((d) => (
+              <button key={d.id} className="rail-item" onClick={() => p.onDetect(d)}>
+                <DeviceIconSvg icon={d.icon} />
+                <span className="row-title">{d.name}</span>
+                <small>{d.state}</small>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
 /**
  * Plugins are what EarShotMixer knows about particular hardware. One shows up here while its device
  * is plugged in, and its page is built from what that device's table says it can do.
@@ -2741,8 +2772,12 @@ export function Plugins(p: {
   /** Headsets the guided check learned to read. */
   learned: (LearnedHeadset & { tells: string; tellsBattery: boolean })[];
   onForget(name: string): void;
+  /** Every output a check can be started for. */
+  detectable: Detectable[];
+  onDetect(device: Detectable): void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const detect = <DetectFeatures devices={p.detectable} onDetect={p.onDetect} />;
   const learned = p.learned.length > 0 && (
     <>
       <h2>Learned from a check</h2>
@@ -2777,11 +2812,18 @@ export function Plugins(p: {
       </p>
     </>
   );
-  if (!p.headset && learned) return <div className="page">{learned}</div>;
+  if (!p.headset && learned)
+    return (
+      <div className="page">
+        {detect}
+        {learned}
+      </div>
+    );
   if (!p.headset) {
     return (
       <div className="page">
         <p className="hint">Nothing EarShotMixer has a plugin for is plugged in right now.</p>
+        {detect}
       </div>
     );
   }
@@ -2806,9 +2848,9 @@ export function Plugins(p: {
           </li>
         </ul>
         <p className="hint hint-below">
-          Each plugin is a small table describing a device, written by someone who owns it and shipped with EarShotMixer. A headset you'd like to
-          see here can be added on GitHub.
+          Each plugin is a small table describing a device, written by someone who owns it and shipped with EarShotMixer.
         </p>
+        {detect}
         {learned}
       </div>
     );
