@@ -3,7 +3,7 @@ import appIcon from "../src-tauri/icons/128x128.png";
 import type { QuickApi } from "./api";
 import { iconPath, railItems } from "./deviceicons";
 import type { QuickRow, QuickState } from "./tray";
-import { batteryBeside, batteryWords } from "./headset";
+import { batteryBeside, batteryInFull, isOff } from "./headset";
 import { BatteryChip, DeviceIconSvg } from "./views";
 
 /**
@@ -59,7 +59,7 @@ export default function Quick(p: { api: QuickApi; widget: boolean }) {
     />
   );
   // On is what the user chose; "live" is only said when the mic is.
-  const mic = !state?.micOn ? "Mic off" : state.mic.state === "active" ? "Mic live" : state.mic.state === "fault" ? state.mic.word : "Mic starting";
+  const mic = !state?.micOn ? "Mic off" : state.mic.state === "active" ? "Mic live" : state.mic.word;
 
   return (
     <div ref={box} className="quick" data-tauri-drag-region={p.widget ? "deep" : undefined}>
@@ -111,10 +111,11 @@ function Row(p: { label: string; row: QuickRow; open: boolean; onOpen(): void; o
     const current = d.id === row.current;
     const fault = current && row.state === "fault";
     const active = current && row.state === "active";
-    const says = (name: string) => [d.online ? name : `${name} (offline)`, current && row.word, current && row.note, d.battery && d.battery.kind !== "off" && `Battery: ${batteryWords(d.battery)}`].filter(Boolean).join(". ");
+    const says = (name: string) => [d.online ? name : `${name} (offline)`, current && row.word, current && row.note, d.battery && d.battery.kind !== "off" && `Battery: ${batteryInFull(d.battery)}`].filter(Boolean).join(". ");
     return { fault, active, button: { "aria-pressed": active, "aria-label": says(d.name), title: says(d.fullName), disabled: !d.online && !fault, onClick: () => p.onPick(d.id) } };
   };
-  const beside = batteryBeside(row.devices, row.current);
+  const beside = p.label === "Output" ? batteryBeside(row.devices, row.current) : null; // the mic's is the same battery
+  const off = isOff(row.devices, row.current);
   return (
     <div role="group" aria-label={p.label}>
       <span className="quick-label">
@@ -125,8 +126,8 @@ function Row(p: { label: string; row: QuickRow; open: boolean; onOpen(): void; o
         {rail.shown.map((d) => {
           const { fault, button } = look(d);
           return (
-            <button key={d.id} className={`quick-tile${fault ? " is-fault" : ""}`} data-icon={d.icon} {...button}>
-              <DeviceIconSvg icon={d.icon} />
+            <button key={d.id} className={`quick-tile${fault ? " is-fault" : ""}${off && d.id === row.current ? " is-selected" : ""}`} data-icon={d.icon} {...button}>
+              <DeviceIconSvg icon={d.icon} battery={d.battery} />
             </button>
           );
         })}
@@ -143,7 +144,7 @@ function Row(p: { label: string; row: QuickRow; open: boolean; onOpen(): void; o
             const { fault, active, button } = look(d);
             return (
               <button key={d.id} className={`rail-item${fault ? " is-fault" : ""}`} {...button}>
-                <DeviceIconSvg icon={d.icon} />
+                <DeviceIconSvg icon={d.icon} battery={d.battery} />
                 <span className="row-title">{d.name}</span>
                 <small>{fault ? "!" : active ? "\u2713" : d.online ? "" : "Offline"}</small>
               </button>

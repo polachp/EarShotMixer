@@ -6,7 +6,7 @@ import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPrese
 import { EXTRA_CHANNELS, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullDb, tickAt, isBroadcast, isCable, isCableInput, isOurName, isVirtualDevice, shortName, straysInto } from "./devices";
 import { DEVICE_ICONS, fitLabels, iconOf, iconPath, railItems } from "./deviceicons";
 import type { DeviceIcon, DeviceKind } from "./deviceicons";
-import { batteryOf, batteryWords } from "./headset";
+import { batteryLabel, batteryOf, batteryWords } from "./headset";
 import type { Battery } from "./headset";
 import type { ExtraChannel } from "./devices";
 import { EAR_BANDS, REFERENCE_DB, answer, earPreset, startEar } from "./eartest";
@@ -1067,7 +1067,7 @@ function CorrectionPicker(p: { autoEq: AutoEqApi; current: Correction | null; /*
 export function BatteryChip(p: { battery: Battery; device: string; away?: boolean }) {
   const b = p.battery;
   const words = batteryWords(b);
-  const title = b.kind === "off" ? `${p.device} is switched off` : `${p.device}, battery: ${words}${b.kind === "charging" && b.percent !== null ? ", charging" : ""}${b.kind === "level" && b.low ? ", low" : ""}`;
+  const title = batteryLabel(p.device, b);
   return (
     <span className={`battery is-${b.kind}${b.kind === "level" && b.low ? " is-low" : ""}${p.away ? " battery-away" : ""}`} role="img" aria-label={title} title={title}>
       <svg viewBox="0 0 20 12" aria-hidden="true">
@@ -1081,12 +1081,31 @@ export function BatteryChip(p: { battery: Battery; device: string; away?: boolea
   );
 }
 
-/** A device's icon, line art from deviceicons.ts. */
-export function DeviceIconSvg(p: { icon: DeviceIcon }) {
-  return (
+/**
+ * A device's icon, line art from deviceicons.ts. Under a headset's a bar as long as its battery is full, or a bolt while
+ * it charges; struck out when it is off. The words are in the label of the button around it.
+ */
+export function DeviceIconSvg(p: { icon: DeviceIcon; battery?: Battery | null }) {
+  const b = p.battery;
+  const icon = (
     <svg className="device-icon" viewBox="0 0 16 16" aria-hidden="true">
-      <path d={iconPath(p.icon)} />
+      <path d={b?.kind === "off" ? `${iconPath(p.icon)}M2 2l12 12` : iconPath(p.icon)} />
     </svg>
+  );
+  if (!b || b.kind === "off") return icon;
+  return (
+    <span className="device-mark">
+      {icon}
+      <span className={`battery-bar is-${b.kind}${b.kind === "level" && b.low ? " is-low" : ""}`} aria-hidden="true">
+        {b.kind === "level" ? (
+          <i style={{ width: `${b.percent}%` }} />
+        ) : (
+          <svg viewBox="0 0 8 9">
+            <path d="M5 0 1 5.2h2.4L2.6 9 7 3.6H4.4z" />
+          </svg>
+        )}
+      </span>
+    </span>
   );
 }
 
@@ -1124,12 +1143,12 @@ function usePopover(open: boolean, onClose: () => void) {
 }
 
 /** The icon button in a DeviceOrder row, and its 6 x 2 grid of icons. */
-function IconPick(p: { name: string; icon: DeviceIcon; open: boolean; onOpen(open: boolean): void; onPick(icon: DeviceIcon): void }) {
+function IconPick(p: { name: string; icon: DeviceIcon; battery: Battery | null; open: boolean; onOpen(open: boolean): void; onPick(icon: DeviceIcon): void }) {
   const { box, trigger, done } = usePopover(p.open, () => p.onOpen(false));
   return (
     <span className="icon-pick">
       <button ref={trigger} className="device-button" data-icon={p.icon} aria-label={`Change the icon of ${p.name}`} aria-expanded={p.open} title="Change the icon" onClick={() => p.onOpen(!p.open)}>
-        <DeviceIconSvg icon={p.icon} />
+        <DeviceIconSvg icon={p.icon} battery={p.battery} />
       </button>
       {p.open && (
         // Not part of the row's drag: a press in here must not start moving the row.
@@ -1163,7 +1182,7 @@ export interface RailDevice {
   fullName: string;
   icon: DeviceIcon;
   online: boolean;
-  /** Set for outputs only: the headset's mic is on the same battery. */
+  /** The headset's, on its output and its mic. */
   battery?: Battery | null;
 }
 
@@ -1190,18 +1209,19 @@ export function StatusBlock(p: {
   const [more, setMore] = useState(false);
   const { box, trigger, done } = usePopover(more, () => setMore(false));
   const rail = p.devices && p.devices.length > 0 ? railItems(p.devices, p.active) : null;
+  const stateWord = (d: RailDevice) => (d.battery?.kind === "off" ? "Off" : d.id === p.active ? p.activeWord : d.online ? "" : "Offline");
   const button = (d: RailDevice) => (
     <button
       key={d.id}
       className="device-button"
       data-icon={d.icon}
-      aria-label={d.name}
+      aria-label={batteryLabel(d.name, d.battery)}
       aria-pressed={d.id === p.active}
-      title={d.online ? d.fullName : `${d.fullName} (offline)`}
+      title={d.online || d.battery ? batteryLabel(d.fullName, d.battery) : `${d.fullName} (offline)`}
       disabled={!d.online}
       onClick={() => p.onPick(d.id)}
     >
-      <DeviceIconSvg icon={d.icon} />
+      <DeviceIconSvg icon={d.icon} battery={d.battery} />
     </button>
   );
   return (
@@ -1223,6 +1243,7 @@ export function StatusBlock(p: {
                 <button
                   key={d.id}
                   className="rail-item"
+                  aria-label={[batteryLabel(d.name, d.battery), stateWord(d)].filter(Boolean).join(", ")}
                   aria-pressed={d.id === p.active}
                   disabled={!d.online}
                   onClick={() => {
@@ -1230,9 +1251,9 @@ export function StatusBlock(p: {
                     done();
                   }}
                 >
-                  <DeviceIconSvg icon={d.icon} />
+                  <DeviceIconSvg icon={d.icon} battery={d.battery} />
                   <span className="row-title" title={d.fullName}>{d.name}</span>
-                  <small>{d.id === p.active ? p.activeWord : d.online ? "" : "Offline"}</small>
+                  <small>{stateWord(d)}</small>
                 </button>
               ))}
               <button
@@ -1338,6 +1359,8 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
   stateOf(item: T): "active" | "online" | "offline";
   onItems(items: T[]): void;
   chosen: string | null;
+  /** The one in use, or that would be: a headset that is off says so there. */
+  selected: string | null | undefined;
   /** Greyed: it won't be used, because switching is off. */
   unused(item: T): boolean;
   /** The button that pins another. */
@@ -1359,16 +1382,18 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
   return (
     <ol className="group" onDragLeave={(e) => e.currentTarget.contains(e.relatedTarget as Node) || setOver(null)}>
       {p.items.map((o, i) => {
-        const state = p.stateOf(o);
-        const word = { active: "Active", online: "Online", offline: "Offline" }[state];
         const fullName = p.nameOf(o);
+        const battery = batteryOf(p.headsets, fullName);
+        // Windows still lists a headset that is off, and the mic can be open on it: nothing is heard there.
+        const state = battery?.kind === "off" ? "offline" : p.stateOf(o);
+        const selectedOff = battery?.kind === "off" && o.id === p.selected;
+        const word = { active: "Active", online: "Online", offline: "Offline" }[state];
         const name = shortName(fullName, p.devices);
         const detail = p.detail?.(o, name);
-        const battery = batteryOf(p.headsets, fullName);
         return (
           <li
             key={o.id}
-            className={`row row-device row-draggable${drag === i ? " is-dragging" : ""}${over === i && drag !== null && drag !== i ? (drag < i ? " is-over-below" : " is-over-above") : ""}${state === "active" ? " is-active" : ""}${p.unused(o) ? " is-unused" : ""}`}
+            className={`row row-device row-draggable${drag === i ? " is-dragging" : ""}${over === i && drag !== null && drag !== i ? (drag < i ? " is-over-below" : " is-over-above") : ""}${state === "active" ? " is-active" : ""}${selectedOff ? " is-selected" : ""}${p.unused(o) ? " is-unused" : ""}`}
             draggable={picking !== o.id}
             onDragStart={(e) => {
               setDrag(i);
@@ -1397,6 +1422,7 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
             <IconPick
               name={name}
               icon={iconOf(o, p.kind)}
+              battery={battery}
               open={picking === o.id}
               onOpen={(open) => setPicking(open ? o.id : null)}
               onPick={(icon) => p.onItems(p.items.map((x) => (x.id === o.id ? { ...x, icon } : x)))}
@@ -1416,6 +1442,7 @@ function DeviceOrder<T extends { id: string; name: string; icon?: DeviceIcon }>(
                 {word}
               </span>
             )}
+            {selectedOff && <span className="badge">Headset off</span>}
             {o.id !== p.chosen && state === "online" && p.canUse && (
               <button className="link" onClick={() => (focusNext(null, ".follow-order"), p.onUse(o))} title={p.useTitle}>
                 {p.use}
@@ -1559,6 +1586,7 @@ export function Devices(p: {
           stateOf={(o) => (o.id === p.activeId ? "active" : online(o) ? "online" : "offline")}
           onItems={p.onOutputs}
           chosen={p.chosen}
+          selected={p.running ? (p.activeId ?? first) : null}
           unused={(o) => !p.autoSwitch && o.id !== first}
           use="Play here"
           useTitle="Play on this one now, whatever the order says"
@@ -3278,6 +3306,7 @@ export function Mic(p: {
           stateOf={(m) => (m.id === p.inUse && running ? "active" : online(m) ? "online" : "offline")}
           onItems={(list) => p.onMic({ ...p.mic, list, chosen: list.some((m) => m.id === p.mic.chosen) ? p.mic.chosen : null, on: p.mic.on && list.length > 0 })}
           chosen={p.mic.chosen}
+          selected={p.mic.on ? p.inUse : null}
           unused={(m) => !p.mic.autoSwitch && m.id !== p.inUse}
           use="Use this"
           useTitle="Talk into this one now, whatever the order says"

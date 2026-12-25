@@ -2014,21 +2014,30 @@ li.row > .row-title:has(> small) {
 
 /* The device in use, in Devices and Mic: out to the panel's edges, with a green bar on the left. The bar
    is a background, so the drop line (a box-shadow) can still show and the panel's corners cut it. */
-.row.is-active {
+.row.is-active,
+.row.is-selected {
   margin: 0 -16px;
   padding-inline: 16px;
+}
+
+.row.is-active {
   background: linear-gradient(90deg, var(--green) 3px, color-mix(in srgb, var(--green) 9%, transparent) 3px);
 }
 
-.row.is-active:first-child {
+/* In use, but a headset that is switched off. */
+.row.is-selected {
+  background: linear-gradient(90deg, var(--faint) 3px, transparent 3px);
+}
+
+.row:is(.is-active, .is-selected):first-child {
   border-radius: 9px 9px 0 0;
 }
 
-.row.is-active:last-child {
+.row:is(.is-active, .is-selected):last-child {
   border-radius: 0 0 9px 9px;
 }
 
-.row.is-active:only-child {
+.row:is(.is-active, .is-selected):only-child {
   border-radius: 9px;
 }
 
@@ -3020,6 +3029,50 @@ li.row > .row-title:has(> small) {
   stroke-linejoin: round;
 }
 
+/* A headset's battery under its icon: the length is the level. Not green: green is the device in use. */
+.device-mark {
+  position: relative;
+  flex: none;
+  display: grid;
+  transform: translateY(-2px);
+}
+
+.battery-bar {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  bottom: -4px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--line-3);
+}
+
+.battery-bar i {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  border-radius: 1px;
+  background: var(--ink);
+}
+
+.battery-bar.is-low i {
+  background: var(--amber);
+}
+
+/* The bolt splits the bar: no level while it charges. */
+.battery-bar.is-charging {
+  background: linear-gradient(90deg, var(--faint) 6px, transparent 6px calc(100% - 6px), var(--faint) calc(100% - 6px));
+}
+
+.battery-bar svg {
+  position: absolute;
+  top: -3px;
+  left: calc(50% - 3.5px);
+  width: 7px;
+  height: 8px;
+  fill: var(--ink);
+}
+
 .device-button {
   flex: 0 1 36px;
   min-width: 0;
@@ -3456,6 +3509,17 @@ li.row > .row-title:has(> small) {
 
 .quick-tile:disabled {
   opacity: 0.4;
+}
+
+/* In use, but a headset that is switched off. */
+.quick-tile.is-selected {
+  border-color: var(--line-3);
+  background: linear-gradient(90deg, var(--faint) 3px, var(--raise) 3px) border-box;
+  opacity: 1;
+}
+
+.quick-tile.is-selected .device-icon {
+  opacity: 0.45;
 }
 
 .quick-tile.is-fault {

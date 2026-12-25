@@ -524,3 +524,11 @@ Checked: `cargo test` with the captured bytes, including a run of the watcher an
 Checked in the installed app on the owner's PC: the G535 is found, its level stands in the sidebar and in Devices, and with the headset off the sound is on the speakers, the mic on the camera and the app says "G535 is off". The log also shows the output moving away and back twice; what set that off was not recorded.
 
 **Not checked:** the real notification, the 60 s (a guess: 27 s after unplugging it still read some 5 % too high), the percent beyond one comparison with G HUB (78 %), running without G HUB, out of range, auto-sleep, an empty battery, and charging while the headset is off. The percent wavers by a few points, since the voltage does; it is shown as it is. With a Nova Pro base station plugged in as well, only the Nova Pro is followed.
+
+## The battery under the icon, and "Headset off" (2026-12-25, issue #49)
+
+A headset's icon has a 2 px bar under it, as long as its battery is full: in the sidebar, in the rows of Devices and Mic, in the flyout and the widget, and in the lists behind "+N" (option B of the owner's mockup). The bar is amber at 20 % or less, otherwise white; the mockup's pale amber under 50 % and amber icon are left out, as the issue asks. While it charges there is a bolt and no level, also for a headset that does know its percent then. It is drawn by `DeviceIconSvg` from the same `Battery` as the chip, so a learned headset that reports a level has it too. The mic rows know the battery now as well; the chip in the quick controls stays on the Output row only.
+
+A headset that is off and still the one in use, because switching is off or there is nothing else, was green on its mic (Windows keeps that open), and its output said "Reconnecting" or a red "No sound". Both now say "Headset off" and nothing about them is green: sidebar, Devices, Mic, flyout and widget. Audio that was stopped by hand still says so.
+
+Checked on the mock backend: `battery-bar` and `headset-off-selected` at 1040x700 and 860x600, and all journeys. The README screenshots are re-shot. **Not checked:** the installed app with a real headset, the real flyout and widget windows, a real charger, a screen reader, and display scaling other than 100 %.
