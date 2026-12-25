@@ -89,6 +89,9 @@ export interface InfoApi {
   latestVersion(): Promise<string>;
   /** The newest release in the browser. */
   openRelease(): Promise<void>;
+  /** Saves a text file to Downloads. Resolves to the name it got: a taken one gets " (1)". */
+  saveExport(name: string, text: string): Promise<string>;
+  openDownloads(): Promise<void>;
   /** Seconds since the keyboard or mouse was last touched. */
   idleSeconds(): Promise<number>;
 }
@@ -363,7 +366,7 @@ async function githubLatest(): Promise<string> {
 
 export async function tauriInfo(): Promise<InfoApi> {
   const { invoke } = await import("@tauri-apps/api/core");
-  return { notify: (title, text) => invoke("notify", { title, text }), about: () => invoke("about"), latestVersion: githubLatest, openRelease: () => invoke("open_release"), idleSeconds: () => invoke("idle_seconds") };
+  return { notify: (title, text) => invoke("notify", { title, text }), about: () => invoke("about"), latestVersion: githubLatest, openRelease: () => invoke("open_release"), saveExport: (name, text) => invoke("save_export", { name, text }), openDownloads: () => invoke("open_downloads"), idleSeconds: () => invoke("idle_seconds") };
 }
 
 export async function tauriHotkeys(): Promise<HotkeyApi> {
@@ -587,7 +590,18 @@ async function mockLatest(): Promise<string> {
   return versionOf(w.latestVersion ?? "v0.0.0");
 }
 
-export const mockInfo = (): InfoApi => ({ notify: async (_title, text) => void ((window as any).notified = [...((window as any).notified ?? []), text]), about: async () => ({ version: "0.0.0", commit: "preview", dev: true }), latestVersion: mockLatest, openRelease: async () => void ((window as any).releaseOpened = true), idleSeconds: async () => (window as any).idleSeconds ?? 0 });
+/** `window.exportError` makes it fail with that text. */
+const mockSaveExport = async (name: string, text: string) => {
+  if ((window as any).exportError) throw (window as any).exportError;
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  return name;
+};
+
+export const mockInfo = (): InfoApi => ({ notify: async (_title, text) => void ((window as any).notified = [...((window as any).notified ?? []), text]), about: async () => ({ version: "0.0.0", commit: "preview", dev: true }), latestVersion: mockLatest, openRelease: async () => void ((window as any).releaseOpened = true), saveExport: mockSaveExport, openDownloads: async () => void (document.body.dataset.downloads = "open"), idleSeconds: async () => (window as any).idleSeconds ?? 0 });
 
 /**
  * A Nova Pro at 75 %, or with `?g535` a G535; `&battery=18`, `&charging` and `&away` say how it is.

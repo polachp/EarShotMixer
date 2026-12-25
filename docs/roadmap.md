@@ -574,3 +574,9 @@ Step 2 of setup sent people to Sound settings. Now it happens by itself, right a
 Whoever made EarShotMixer the default and quit before the first Start was left with a silent PC, because the hand-back only knew outputs the engine had played on. The output Windows had is now written to `handback.json` before the install (Windows may move its default to a new device by itself), so Quit and the watchdog give it back, and the first Start takes the default again. A development build never takes the default: it has no hand-back, so its setup shows the notice.
 
 Checked: `cargo test --lib` in the shell (claim, quit, first Start, a default that moved during the install, on a fake Windows) and the `setup` journey on the mock backend. **Not checked:** a real first install in the installed app, a real quit or crash before the first Start, whether Windows moves the default during the install, a Windows that refuses, and a screen reader.
+
+## The export says where it went (2026-12-25, issue #68)
+
+After an export, Settings says "Saved to Downloads as" the file's name, with "Open folder", until the next export or import or until the page is left. The same line replaces "Export it first" in the import question. The shell now writes the file itself (`save_export`) instead of WebView2's download, which couldn't tell the page the name it used: a taken name gets " (1)" and the message shows that name. A file that can't be written says why; before, the button said "Exported" either way.
+
+Checked: `cargo test --lib` in the shell (taken names, a name that is a path, a missing folder), the `settings-file` journey at 1040x700 and 860x600, and the development build: with three exports of that day in Downloads it saved " (3)", said so, and "Open folder" opened Downloads. **Not checked:** the installed app, a Downloads folder moved elsewhere or one Windows refuses to write to, a full disk, and a screen reader.

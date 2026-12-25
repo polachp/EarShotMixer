@@ -1746,24 +1746,34 @@ export function Log(p: { entries: (LogEntry & { time: string })[]; onOpenFolder(
 }
 
 /** Export and import of all settings (issue #60). Picking a file changes nothing until "Replace settings". */
-function SettingsFile(p: { settings: Saved; imported: string | undefined; onImport(next: Saved, file: string): Promise<void> }) {
+function SettingsFile(p: Pick<Parameters<typeof Settings>[0], "settings" | "imported" | "onImport" | "onExport" | "onOpenDownloads">) {
   const [picked, setPicked] = useState<{ file: string; next: Saved } | null>(null);
   const [error, setError] = useState<string>();
-  const [exported, setExported] = useState(false);
+  /** The name the last export got. Shown until the next export or import. */
+  const [exported, setExported] = useState<string>();
   const field = useRef<HTMLInputElement>(null);
   const { box, trigger, done } = usePopover(picked !== null, () => setPicked(null));
   useEffect(() => void box.current?.scrollIntoView({ block: "nearest" }), [box, picked]);
   // After an import the app has started over: back to where the button was pressed.
   useEffect(() => void (p.imported && (trigger.current?.focus({ preventScroll: true }), trigger.current?.scrollIntoView({ block: "center" }))), [p.imported, trigger]);
   const save = () => {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([exportSettings(p.settings)], { type: "application/json" }));
-    link.download = `EarShotMixer settings ${new Date().toLocaleDateString("sv")}.json`; // Swedish dates are 2026-12-25
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-    setExported(true);
-    setTimeout(() => setExported(false), 2000);
+    setError(undefined);
+    // Swedish dates are 2026-12-25
+    p.onExport(`EarShotMixer settings ${new Date().toLocaleDateString("sv")}.json`, exportSettings(p.settings)).then(setExported, (e) => {
+      setExported(undefined);
+      setPicked(null);
+      setError(`Couldn't save the settings to Downloads (${e.message ?? e}).`);
+    });
   };
+  const savedAs = exported && (
+    <>
+      Saved to Downloads as {exported}.{" "}
+      {/* Same key as "Export it first": one becomes the other in place and keeps the focus. */}
+      <button key="link" className="link" onClick={p.onOpenDownloads}>
+        Open folder
+      </button>
+    </>
+  );
   return (
     <>
       <h2>Export and import</h2>
@@ -1787,6 +1797,7 @@ function SettingsFile(p: { settings: Saved; imported: string | undefined; onImpo
                 e.target.value = ""; // so picking the same file again still fires
                 if (!file) return;
                 setError(undefined);
+                setExported(undefined);
                 file.text().then((text) => setPicked({ file: file.name, next: importSettings(text) })).catch(() => {
                   setPicked(null);
                   setError(`“${file.name}” isn't an EarShotMixer settings file, or it is damaged. Nothing was changed.`);
@@ -1798,11 +1809,15 @@ function SettingsFile(p: { settings: Saved; imported: string | undefined; onImpo
                 <h3>Replace all settings?</h3>
                 <p className="hint">{picked.file}</p>
                 <p>{settingsSummary(picked.next)}</p>
-                <p className="hint">
-                  What you have now is not kept.{" "}
-                  <button className="link" onClick={save}>
-                    {exported ? "Exported" : "Export it first"}
-                  </button>
+                <p className="hint" role="status">
+                  {savedAs || (
+                    <>
+                      What you have now is not kept.{" "}
+                      <button key="link" className="link" onClick={save}>
+                        Export it first
+                      </button>
+                    </>
+                  )}
                 </p>
                 <div className="popover-actions">
                   <button className="button button-quiet" onClick={done}>
@@ -1824,11 +1839,12 @@ function SettingsFile(p: { settings: Saved; imported: string | undefined; onImpo
             )}
           </span>
           <button className="button" onClick={save}>
-            {exported && !picked ? "Exported" : "Export"}
+            Export
           </button>
         </li>
       </ul>
-      {p.imported && !error && <p className="hint hint-below" role="status">Imported {p.imported}.</p>}
+      {savedAs && !picked && <p className="hint hint-below" role="status">{savedAs}</p>}
+      {p.imported && !error && !exported && <p className="hint hint-below" role="status">Imported {p.imported}.</p>}
       <p className="hint hint-below">For a new PC, or to keep a copy. The key AI agents connect with stays out of the file.</p>
       {error && <p className="notice" role="alert">{error}</p>}
     </>
@@ -1858,6 +1874,9 @@ export function Settings(p: {
   /** The file the settings were just imported from. */
   imported: string | undefined;
   onImport(next: Saved, file: string): Promise<void>;
+  /** Saves the file to Downloads. Resolves to the name it got. */
+  onExport(name: string, text: string): Promise<string>;
+  onOpenDownloads(): void;
   onQuit(): void;
   onSetup(): void;
   onLog(): void;
@@ -2013,7 +2032,7 @@ export function Settings(p: {
         </li>
       </ul>
 
-      <SettingsFile settings={p.settings} imported={p.imported} onImport={p.onImport} />
+      <SettingsFile settings={p.settings} imported={p.imported} onImport={p.onImport} onExport={p.onExport} onOpenDownloads={p.onOpenDownloads} />
 
       <h2>Removing EarShotMixer</h2>
       <p className="hint">
