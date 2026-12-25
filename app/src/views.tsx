@@ -2085,7 +2085,7 @@ export function Setup(p: { setup: SetupApi; detected: Device | undefined; hasOut
   const [error, setError] = useState<string>();
   const [defaultId, setDefaultId] = useState<string | null>(null);
 
-  // The second step happens in Windows' own settings, so watch for it rather than ask.
+  // If Windows refuses the second step, the user does it in Windows' own settings: watch for it rather than ask.
   useEffect(() => {
     const check = () => p.setup.defaultOutput().then(setDefaultId, () => {});
     check();
@@ -2100,7 +2100,14 @@ export function Setup(p: { setup: SetupApi; detected: Device | undefined; hasOut
     setError(undefined);
     p.setup
       .installDevice()
-      .then(p.onRefresh, (e) => setError(String(e)))
+      .then(
+        async () => {
+          await p.setup.makeDefault().catch(() => {}); // refused: the second step says what to do
+          await p.setup.defaultOutput().then(setDefaultId, () => {});
+          p.onRefresh();
+        },
+        (e) => setError(String(e)),
+      )
       .finally(() => setInstalling(false));
   };
 
@@ -2148,13 +2155,25 @@ export function Setup(p: { setup: SetupApi; detected: Device | undefined; hasOut
           isDefault,
           "Make it your default output",
           <>
-            <p className="hint">In Sound settings, under Output, choose the EarShotMixer device. This page notices when you've done it. You do this once: from then on EarShotMixer gives the default back when it stops and takes it again when it starts. Sound pauses until you press Start in step 3.</p>
+            <p className="hint">
+              Happens by itself after step 1. Windows then plays everything into EarShotMixer, and sound pauses until you press Start in step 3.
+              From then on EarShotMixer gives the default back when it stops and takes it again when it starts.
+            </p>
             {isDefault ? (
               <p className="step-state">Windows is playing into EarShotMixer</p>
             ) : (
-              <button className="button" onClick={() => p.setup.openSoundSettings()} disabled={!installed}>
-                Open Sound settings
-              </button>
+              installed &&
+              !installing && (
+                <p className="notice" role="alert">
+                  <span>
+                    Windows didn't change the default output. Choose EarShotMixer under Output in Sound settings; this page notices when you've
+                    done it.
+                  </span>
+                  <button className="link" onClick={() => p.setup.openSoundSettings()}>
+                    Open Sound settings
+                  </button>
+                </p>
+              )
             )}
           </>,
         )}

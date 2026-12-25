@@ -6,14 +6,14 @@
 //! crash, End task). For that one a second copy of our exe sits and waits for the first to exit:
 //! `--watchdog <pid> <state file>`. It shares nothing with the app but the state file.
 
-use freeseries::default_output::{hand_back, take_back, DefaultOutput, Role};
+use freeseries::default_output::{hand_back, take_back, DefaultOutput, Role, ROLES};
 use std::path::PathBuf;
 
 pub const WATCHDOG: &str = "--watchdog";
 
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Saved {
-    /// The output the engine is playing on right now: where the default goes if we vanish.
+    /// Where the default goes if we vanish: the output the engine plays on, or before its first Start the one Windows had.
     pub fallback: Option<String>,
     /// The roles we moved away from our device, and where to, so they can be taken back.
     pub moved: Vec<Role>,
@@ -55,6 +55,22 @@ impl<D: DefaultOutput, S: Store> Handback<D, S> {
         }
         saved.fallback = Some(output.to_string());
         self.store.save(&saved);
+    }
+
+    /// The output Windows has now is where the default goes if we quit before the first Start.
+    pub fn remember(&self, ours: &[String]) {
+        if let Some(before) = self.defaults.get(Role::Console).filter(|id| !ours.contains(id)) {
+            self.store.save(&Saved { fallback: Some(before), ..Saved::default() });
+        }
+    }
+
+    /// Setup: Windows plays into `main` from now on.
+    pub fn claim(&self, main: &str, ours: &[String]) -> Result<(), String> {
+        let before = self.defaults.get(Role::Console);
+        // A device picked for calls alone is the user's own choice and stays.
+        let follows: Vec<Role> = ROLES.into_iter().filter(|&role| self.defaults.get(role) == before).collect();
+        self.remember(ours);
+        follows.into_iter().try_for_each(|role| self.defaults.set(role, main))
     }
 
     /// The engine is gone or going. `ours`: every virtual device of ours.
@@ -120,5 +136,39 @@ mod tests {
         again.running("monitor", Some("virtual"));
         assert_eq!((&windows).get(Role::Console).as_deref(), Some("virtual"));
         assert_eq!(memory.0.borrow().clone(), Saved { fallback: Some("monitor".into()), moved: vec![], moved_to: None });
+    }
+
+    #[test]
+    fn quitting_before_the_first_start_gives_back_what_setup_took() {
+        let windows = Windows(RefCell::new(HashMap::from([("Console".into(), "speakers".into()), ("Multimedia".into(), "speakers".into()), ("Communications".into(), "call headset".into())])));
+        let memory = Memory::default();
+        let ours = ["virtual".to_string()];
+        let app = Handback { defaults: &windows, store: &memory };
+
+        app.claim("virtual", &ours).unwrap();
+        assert_eq!((&windows).get(Role::Console).as_deref(), Some("virtual"));
+        assert_eq!((&windows).get(Role::Multimedia).as_deref(), Some("virtual"));
+        assert_eq!((&windows).get(Role::Communications).as_deref(), Some("call headset"), "the user's own choice for calls stays");
+
+        app.away(&ours);
+        assert_eq!((&windows).get(Role::Console).as_deref(), Some("speakers"));
+        assert_eq!((&windows).get(Role::Multimedia).as_deref(), Some("speakers"));
+
+        app.running("headset", Some("virtual"));
+        assert_eq!((&windows).get(Role::Console).as_deref(), Some("virtual"), "the first Start takes it again");
+    }
+
+    #[test]
+    fn a_default_that_moved_during_the_install_is_still_given_back() {
+        let windows = Windows(RefCell::new(HashMap::from([("Console".into(), "speakers".into())])));
+        let memory = Memory::default();
+        let ours = ["virtual".to_string()];
+        let app = Handback { defaults: &windows, store: &memory };
+
+        app.remember(&[]);
+        (&windows).set(Role::Console, "virtual").unwrap(); // Windows picks the new device by itself
+        app.claim("virtual", &ours).unwrap();
+        app.away(&ours);
+        assert_eq!((&windows).get(Role::Console).as_deref(), Some("speakers"));
     }
 }

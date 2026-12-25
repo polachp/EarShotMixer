@@ -163,9 +163,24 @@ fn default_output() -> Option<String> {
     Wasapi.default_output_id()
 }
 
+/// Points Windows at the virtual device, right after setup installed it. The output it had is remembered for `quit` and the watchdog.
+#[tauri::command(async)]
+fn make_default(app: tauri::AppHandle) -> Result<(), String> {
+    if cfg!(debug_assertions) {
+        return Err("a development build leaves the Windows default alone".into()); // it has no hand-back either
+    }
+    let ours = virtual_devices();
+    let main = main_virtual_device(&ours).ok_or("the EarShotMixer audio device isn't installed")?;
+    handback(&app)?
+        .claim(&main, &ours.into_iter().map(|d| d.id).collect::<Vec<_>>())
+        .inspect_err(|e| log::warn!("couldn't make EarShotMixer the Windows default: {e}"))
+}
+
 /// Installs the virtual audio device. Shows a UAC prompt; blocks until setup is done.
 #[tauri::command(async)]
-fn install_device(setup: State<Box<dyn Setup>>) -> Result<Vec<String>, String> {
+fn install_device(app: tauri::AppHandle, setup: State<Box<dyn Setup>>) -> Result<Vec<String>, String> {
+    // Before the install: Windows may move its default to a new device by itself.
+    handback(&app)?.remember(&virtual_devices().into_iter().map(|d| d.id).collect::<Vec<_>>());
     setup.install_device()
 }
 
@@ -617,6 +632,11 @@ fn main_virtual_device(ours: &[DeviceInfo]) -> Option<String> {
 
 type WindowsHandback = handback::Handback<freeseries::default_output::WindowsDefaults, handback::FileStore>;
 
+fn handback(app: &tauri::AppHandle) -> Result<WindowsHandback, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    Ok(WindowsHandback { defaults: freeseries::default_output::WindowsDefaults, store: handback::FileStore(dir.join(HANDBACK_FILE)) })
+}
+
 /// How long a failure may last before it is more than a hiccup: the default is handed back, the
 /// tray says so, and Windows shows one notification.
 const HICCUP: std::time::Duration = std::time::Duration::from_secs(10);
@@ -749,9 +769,9 @@ const TRAY: &str = "main";
 fn quit(app: tauri::AppHandle) {
     release_apps(app.state::<Box<dyn AppRouting>>().inner().as_ref());
     if !cfg!(debug_assertions) {
-        if let Ok(dir) = app.path().app_data_dir() {
+        if let Ok(handback) = handback(&app) {
             let ours: Vec<String> = virtual_devices().into_iter().map(|d| d.id).collect();
-            WindowsHandback { defaults: freeseries::default_output::WindowsDefaults, store: handback::FileStore(dir.join(HANDBACK_FILE)) }.away(&ours);
+            handback.away(&ours);
         }
     }
     app.state::<Headset>().stop(); // gives the dial back to the hardware
@@ -868,6 +888,7 @@ pub fn run() {
             starts_with_windows,
             set_starts_with_windows,
             default_output,
+            make_default,
             install_device,
             name_device,
             add_channel_device,

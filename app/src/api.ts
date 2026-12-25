@@ -75,6 +75,8 @@ export interface SetupApi {
   openSoundSettings(): Promise<void>;
   /** Id of the output Windows plays to by default. */
   defaultOutput(): Promise<string | null>;
+  /** Makes the virtual device the Windows default; quitting gives back the output it had. Rejects when Windows refuses. */
+  makeDefault(): Promise<void>;
 }
 
 export interface About { version: string; commit: string; dev: boolean }
@@ -349,6 +351,7 @@ export async function tauriSetup(): Promise<SetupApi> {
     addChannelDevice: (channel) => invoke("add_channel_device", { channel }),
     openSoundSettings: () => invoke("open_sound_settings"),
     defaultOutput: () => invoke("default_output"),
+    makeDefault: () => invoke("make_default"),
   };
 }
 
@@ -450,7 +453,7 @@ export async function tauriWindow(): Promise<WindowApi> {
   return { minimize: () => void w.minimize(), toggleMaximize: () => void w.toggleMaximize(), close: () => void w.close(), quit: () => void invoke("quit"), onHidden: (callback) => listen("window-hidden", () => callback()) };
 }
 
-// Browser preview state. `?fresh` previews a PC where nothing is set up yet, `?away` a headset that is switched off, `?micfail` a mic that won't open.
+// Browser preview state. `?fresh` previews a PC where nothing is set up yet, `?away` a headset that is switched off, `?micfail` a mic that won't open, `?nodefault` a Windows that won't change its default output.
 const g535 = () => location.search.includes("g535"); // asked each time: a journey plugs it in later
 const preview = { installed: !location.search.includes("fresh"), isDefault: !location.search.includes("fresh"), media: location.search.includes("media"), chat: location.search.includes("chat"), chat44: location.search.includes("chat44"), away: location.search.includes("away"), micfail: location.search.includes("micfail") };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -469,6 +472,10 @@ export const mockSetup = (): SetupApi => ({
   },
   openSoundSettings: async () => void wait(2500).then(() => (preview.isDefault = true)), // "the user" picks it
   defaultOutput: async () => (preview.installed && preview.isDefault ? "wasapi:fx" : "wasapi:rtk"),
+  makeDefault: async () => {
+    if (location.search.includes("nodefault")) throw "Windows refused";
+    preview.isDefault = true;
+  },
 });
 
 /** Browser preview: a fake engine with the devices of a typical setup. */

@@ -18,7 +18,7 @@ This is also the robustness story: a missing headset must never mean silent audi
 
 Found on the way: renaming an endpoint (`PKEY_Device_DeviceDesc`) needs **no** admin rights, so it never prompts. The "(FxSound Audio Enhancer)" suffix is the driver's interface name and stays.
 
-Still open: a one-click "make it default" (needs the undocumented `IPolicyConfig` COM interface that EarTrumpet and SoundSwitch use; today the wizard deep-links to Sound settings and detects the result), and uninstall.
+Still open: uninstall. (Since 2026-12-25 setup makes the device the default itself, see the entry for issue #57.)
 
 ## 3. Editor and UI pass (first pass done 2026-09-20)
 
@@ -566,3 +566,11 @@ Settings has "Updates" above About (variant B of the mockup, moved down by the o
 The app went online only for headphone presets before, so nothing is asked without the button or the switch, and About says so. The switch and the last answer belong to this PC: they are not in an exported file, so an import can't switch the check on. With the switch on, an answer is good for 24 hours; without one it tries again every hour while the app runs. The link is a fixed address, not one from GitHub's answer.
 
 Checked: `npm run check` (comparing versions, odd tags, when a check is due) and the `updates` journey at 1040x700 and 860x600, on the mock backend. GitHub's answer was looked at with curl: it allows requests from the app's origin, and the latest release is v0.3.0. **Not checked:** the request and the link in the real app, a check after 24 hours of running, GitHub's limit of 60 requests an hour per address, and a screen reader.
+
+## Setup makes itself the Windows default (2026-12-25, issue #57)
+
+Step 2 of setup sent people to Sound settings. Now it happens by itself, right after the device is installed: whoever installs it wants to use it (the owner's decision, after a mockup with a button). "Open Sound settings" is offered only in a notice when Windows still plays elsewhere. It uses the same `IPolicyConfig` call as the hand-back. A device picked for calls alone stays where it is.
+
+Whoever made EarShotMixer the default and quit before the first Start was left with a silent PC, because the hand-back only knew outputs the engine had played on. The output Windows had is now written to `handback.json` before the install (Windows may move its default to a new device by itself), so Quit and the watchdog give it back, and the first Start takes the default again. A development build never takes the default: it has no hand-back, so its setup shows the notice.
+
+Checked: `cargo test --lib` in the shell (claim, quit, first Start, a default that moved during the install, on a fake Windows) and the `setup` journey on the mock backend. **Not checked:** a real first install in the installed app, a real quit or crash before the first Start, whether Windows moves the default during the install, a Windows that refuses, and a screen reader.
