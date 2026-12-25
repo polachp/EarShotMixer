@@ -6,6 +6,7 @@ Channels with their own volume and EQ, and apps sorted onto them.
 
 - `mixer-add` adds the Media or the Chat channel, in either order.
 - `mixer-balance` moves the balance (Game and Media against Chat), shows what it turned down on each channel, and Reset brings it back.
+- `output-volume` turns the Output card's fader down (the channels stay), reloads, mutes it, sees that said on the ear test and the channel's page, unmutes it there, and a double-click puts it back. The gain the engine would get is in `window.outputVolume`.
 - `advanced-channel` (on a channel's page): the same for the strip.
 - `reset-channel` (on a channel's page): the compressor's Reset puts its numbers back, leaves it on, and leaves Chat's alone.
 - `loudness-channel` (on a channel's page): "Loudness equalization (compressor)". Soften loud sounds moves Sensitivity and Ratio together, a hand-set Ratio reads "Custom" with "Advanced (changed)", Reset puts it back; the "i" opens on hover, on a click (the switch stays) and from the keyboard, and its numbers follow Boost.

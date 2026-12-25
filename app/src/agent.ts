@@ -25,6 +25,9 @@ export interface AgentHost {
       spatial: boolean | null;
       presets: Record<string, string>;
       earTest: { date: string; correction: string | null; points: { hz: number; deviationDb: number; limited: boolean }[] } | null;
+      /** The fader over everything EarShotMixer plays: its position, 0 to 1. */
+      volume: number;
+      muted: boolean;
     } | null;
     /** The EarShotMixer device apps play into. `spatial`: Windows spatial sound is on for it; null: unknown. */
     device: { name: string; spatial: boolean | null } | null;
@@ -147,11 +150,14 @@ const effect = (now: MicPitch | Compressor, args: EffectArgs) => ({
   ...Object.fromEntries(Object.entries(args).map(([name, { key }]) => [name, (now as unknown as Record<string, number>)[key]])),
 });
 
+/** A fader position in dB, gains being its square. */
+const volumeDb = (f: { volume: number; muted: boolean }) => (f.muted || f.volume <= 0 ? "muted" : tidy(round(40 * Math.log10(f.volume))));
+
 export const TOOLS = [
   {
     name: "get_state",
     title: "Read the current setup",
-    description: "Channels with their sound (bands, preamp, loudest point), compressor, Chat's noise removal and volume; the output device, its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarShotMixer device; the connected headset and what EarShotMixer set on it; the battery of every headset it can follow, or that it is switched off; whether the level is Headroom or Loud; the names of all presets.",
+    description: "Channels with their sound (bands, preamp, loudest point), compressor, Chat's noise removal and volume; the output device, the volume over everything EarShotMixer plays (volume_db; the Windows volume comes on top and is not shown), its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarShotMixer device; the connected headset and what EarShotMixer set on it; the battery of every headset it can follow, or that it is switched off; whether the level is Headroom or Loud; the names of all presets.",
     inputSchema: { type: "object", properties: {} },
   },
   {
@@ -404,9 +410,9 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
           loudest_point_db: headroom(c.preset),
           compressor: effect(c.compressor ?? DEFAULT_COMPRESSOR, COMPRESSOR_ARGS),
           ...(c.key === "chat" && chatNoiseRemoval(c)),
-          volume_db: c.muted || c.volume <= 0 ? "muted" : tidy(round(40 * Math.log10(c.volume))),
+          volume_db: volumeDb(c),
         })),
-        output: state.output ? { device: state.output.name, headphone_correction: state.output.correction?.name ?? null, spatial_sound: spatial(state.output.spatial), presets: state.output.presets } : null,
+        output: state.output ? { device: state.output.name, volume_db: volumeDb(state.output), headphone_correction: state.output.correction?.name ?? null, spatial_sound: spatial(state.output.spatial), presets: state.output.presets } : null,
         earshotmixer_device: state.device ? { device: state.device.name, spatial_sound: spatial(state.device.spatial) } : null,
         headset: state.headset
           ? { model: state.headset.model, battery: state.headset.battery, set_by_earshotmixer: state.headset.settings, own_eq: "unknown: EarShotMixer can't read the headset's onboard EQ. Ask the person whether it is flat; with a correction on top it should be." }
@@ -425,7 +431,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
       if (!averaged) throw new ToolError(`nothing is playing${one ? ` on ${one.label}` : ""}. Ask the person to start their game or music, then listen again.`);
       const note = one
         ? `dBFS of ${one.label} alone, ${one.afterEq ? "after its EQ" : "before its EQ"}, before its volume, the headphone correction and the limiter.`
-        : "dBFS of the whole mix after EQ. Shows the content, not the headphones.";
+        : "dBFS of the whole mix after EQ, before the output volume. Shows the content, not the headphones.";
       return { seconds: seconds(args), ...(one && { channel: one.key, stage: one.afterEq ? "after_eq" : "before_eq" }), note, bands: averaged.bands };
     }
     case "set_chat_noise_removal": {

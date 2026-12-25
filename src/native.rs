@@ -8,7 +8,7 @@
 #![allow(unsafe_op_in_unsafe_fn)] // whole functions are unsafe here, block by block would say nothing more
 
 use crate::denoise::{self, ChannelDenoise};
-use crate::engine::{AudioBackend, ChannelDsp, DeviceInfo, Dsp, Mix, CHAT};
+use crate::engine::{ramp, AudioBackend, ChannelDsp, DeviceInfo, Dsp, Mix, CHAT};
 use crate::effects::Compressor;
 use crate::eq::{Eq, Limiter};
 use crate::wasapi::{join_pro_audio, Cushion, Feed, Tuning, CUSHION_MS, SETTLED_AFTER_MS, SILENT_AFTER_MS};
@@ -197,15 +197,6 @@ unsafe fn windows_gain(v: &IAudioEndpointVolume) -> f32 {
         return 0.0;
     }
     v.GetMasterVolumeLevel().map_or(1.0, |db| 10f32.powf(db / 20.0))
-}
-
-/// Scales interleaved `samples`, moving from `from` to `to` across them so a change never clicks.
-pub(crate) fn ramp(samples: &mut [f32], frame: usize, from: f32, to: f32) {
-    let frames = (samples.len() / frame).max(1) as f32;
-    for (i, f) in samples.chunks_mut(frame).enumerate() {
-        let g = from + (to - from) * (i + 1) as f32 / frames;
-        f.iter_mut().for_each(|x| *x *= g);
-    }
 }
 
 /// A stream opening or closing on an idle EarShotMixer device (a notification sound, a Discord call
@@ -401,6 +392,7 @@ unsafe fn run(mut s: Running, dsp: &Arc<Dsp>, stop: &AtomicBool) -> Result<(), S
     let mut stats = (u32::MAX, 0u32, 0u64, 0u32); // padding at wake: min, max, sum, count, over the first seconds
     let (mut last_wake, mut late) = (Instant::now(), (0u32, 0f64)); // late wakes this second: how many, the worst
     let (mut cushion, mut dry) = (Cushion::new(s.tuning.per_ms), 0u32); // the cushion follows how often playback ran dry
+    let mut heard = dsp.volume();
     let result = loop {
         if stop.load(Relaxed) {
             break Ok(());
@@ -470,8 +462,9 @@ unsafe fn run(mut s: Running, dsp: &Arc<Dsp>, stop: &AtomicBool) -> Result<(), S
             s.master.process(data);
             s.limiter.process(data, s.out_ch);
         }
-        dsp.meter.feed(data);
         dsp.tap(data, s.out_ch, s.rate as f32);
+        dsp.apply_volume(data, s.out_ch, &mut heard);
+        dsp.meter.feed(data);
         if let Err(e) = s.writer.ReleaseBuffer(space, 0) {
             break Err(format!("output: {e}"));
         }

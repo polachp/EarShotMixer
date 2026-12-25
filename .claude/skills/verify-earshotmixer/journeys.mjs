@@ -270,6 +270,15 @@ export const journeys = {
   "output-back": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "click button.preset-trigger", "click .device-rule input", "key Escape",
     "click button.nav::Devices", "see .preset-labels::Footsteps", "click button[aria-label^=\"Remove Odyssey\"]", "gone .preset-labels",
     "click .group-below button.link::Add", "see .preset-labels::Footsteps", "shot output-back"],
+  // Issue #74: a volume over everything on the Output card. It leaves the channels alone, survives a reload, and a muted Output is said where the silence would puzzle.
+  "output-volume": [...playing, "click button.nav::Mixer", "see section[aria-label=Output] output::0.0 dB", "call document.querySelector('input[aria-label=\"Output volume\"]').focus()", ...Array(20).fill("key ArrowDown"),
+    "value input[aria-label=\"Output volume\"] >> 0.8", "see section[aria-label=Output] output::−3.9 dB", "see section[aria-label=\"Everything channel\"] output::0.0 dB",
+    "call document.body.dataset.gain = [window.outputVolume.toFixed(2), window.plan.channels[0].volume].join()", "see body[data-gain=\"0.64,1\"]", "shot output-volume",
+    "go /", "click button.nav::Mixer", "value input[aria-label=\"Output volume\"] >> 0.8", "click button[aria-label=\"Mute Output\"]", "see section[aria-label=Output].is-muted output::Muted",
+    "call document.body.dataset.gain = window.outputVolume", "see body[data-gain=\"0\"]", "shot output-muted",
+    "click button.nav::Devices", "click .row:has(.row-title) button.link::Start", "see .notice::The Output is muted", "see button:disabled::Start the test", "shot output-muted-ear",
+    "click button.nav::Everything", "see .eq-notice::Output is muted", "shot output-muted-channel", "click .eq-notice button::Unmute it", "gone .eq-notice .notice",
+    "click button.nav::Mixer", "see section[aria-label=Output] output::−3.9 dB", "dblclick input[aria-label=\"Output volume\"]", "see section[aria-label=Output] output::0.0 dB"],
   muted: [...playing, "click button[aria-label=\"Mute Everything\"]", "see button.nav::Muted", "click button.nav::Everything", "see .eq-notice::is muted", "shot muted", "click .eq-notice button::Unmute it", "gone .eq-notice .notice"],
   // The mic is live whether or not anything plays: "Stopped" alone read as "nobody hears me".
   "mic-alone": ["go /", "click button.nav::Mic", "click button.link::Add", "see section[aria-label=\"Mic test\"] button:disabled", "click input[aria-label=\"Mic on\"]", "see button.status::Mic live", "see button.status::Playback stopped", "shot mic-alone",

@@ -39,6 +39,8 @@ export interface EngineApi {
   setBypass(bypass: boolean): Promise<void>;
   /** Presets play without their headroom cut; a limiter keeps the peaks in. */
   setLoud(loud: boolean): Promise<void>;
+  /** The volume of everything EarShotMixer plays, linear, 0 to 1. Windows' own volume is left alone. */
+  setVolume(volume: number): Promise<void>;
   /** Turns the analyser tap on or off. It only costs anything while it's on. */
   setAnalysing(on: boolean): Promise<void>;
   /** dBFS per log-spaced band from 20 Hz to 20 kHz of what is playing, or null while the analyser is off. */
@@ -336,6 +338,7 @@ export async function tauriEngine(): Promise<EngineApi> {
     setPreset: (preset) => invoke("set_preset", { preset }),
     setBypass: (bypass) => invoke("set_bypass", { bypass }),
     setLoud: (loud) => invoke("set_loud", { loud }),
+    setVolume: (volume) => invoke("set_output_volume", { volume }),
     setAnalysing: (on) => invoke("set_analysing", { on }),
     spectrum: (bands) => invoke("spectrum", { bands }),
     channelSpectrum: (channel, afterEq, bands) => invoke("channel_spectrum", { channel, afterEq, bands }),
@@ -531,6 +534,7 @@ export function mockEngine(): EngineApi {
     setPreset: async () => {},
     setBypass: async (bypass) => void (state = { ...state, bypass }),
     setLoud: async () => {},
+    setVolume: async (volume) => void ((window as any).outputVolume = volume), // for the journeys
     setAnalysing: async () => {},
     // Something that moves like a game, a voice and the two together.
     levels: async (): Promise<Record<string, number>> => {
@@ -538,7 +542,7 @@ export function mockEngine(): EngineApi {
       const t = performance.now() / 1000;
       const main = 0.35 + 0.25 * Math.abs(Math.sin(t * 5.3)) * Math.abs(Math.sin(t * 0.9));
       const media = Math.sin(t * 0.6) > 0 ? 0.12 + 0.2 * Math.abs(Math.sin(t * 9)) : 0.002;
-      return { main, media, chat: 0, out: Math.min(1, main + media) };
+      return { main, media, chat: 0, out: Math.min(1, main + media) * ((window as any).outputVolume ?? 1) };
     },
     // Something that moves like music: a pink-ish slope, a bass pulse, a wandering presence bump.
     spectrum: async (bands) => {

@@ -53,10 +53,14 @@ export interface SavedMic {
   eq: Preset;
 }
 
-/** A channel: its mixer settings and its sound, the curve the editor edits. Volume is the slider position, 0 to 1. */
-export interface SavedChannel {
+/** A fader and its Mute. Volume is the slider position, 0 to 1. */
+export interface Fader {
   volume: number;
   muted: boolean;
+}
+
+/** A channel: its mixer settings and its sound, the curve the editor edits. */
+export interface SavedChannel extends Fader {
   presetName: string;
   preset: Preset;
   /** Missing: never touched, so off. Belongs to the channel: loading a preset leaves it alone. */
@@ -133,6 +137,8 @@ export interface Saved {
   channels: Record<string, SavedChannel>;
   /** Game and Media against Chat, -1 to 1: towards +1 Game and Media get quieter, towards -1 Chat (devices.ts). */
   balance: number;
+  /** The volume of everything EarShotMixer plays, on every output. */
+  outputFader: Fader;
   bypass: boolean;
   /** Play presets at full level, without their headroom cut; the limiter keeps the peaks in. */
   loud: boolean;
@@ -178,7 +184,7 @@ export interface SettingsStore {
   text(unreadable: Unreadable): string;
 }
 
-const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], lowTold: [], agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
+const EMPTY: Saved = { source: null, outputs: [], removed: [], running: false, autoSwitch: true, chosen: null, hotkeys: true, hotkeyKeys: {}, widget: { on: false, places: [] }, channels: {}, balance: 0, outputFader: { volume: 1, muted: false }, bypass: false, loud: false, library: [], assignments: {}, appPresets: {}, held: {}, dial: true, display: true, screen: DEFAULT_SCREEN, headsetSettings: {}, learned: [], checkHidden: [], lowTold: [], agent: false, agentToken: "", mic: { list: [], chosen: null, autoSwitch: true, on: false, denoise: true, strength: 1, volumeDb: 0, pitch: DEFAULT_PITCH, compressor: DEFAULT_COMPRESSOR, eq: FLAT }, updates: { auto: false, checked: 0, latest: null }, unreadable: null };
 
 /** 0.1.x stored a single route with one global preset. */
 function fromRoute(raw: Record<string, any>): Record<string, any> {

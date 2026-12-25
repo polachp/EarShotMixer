@@ -14,7 +14,7 @@ import type { EarAnswer, EarPoint } from "./eartest";
 import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, DEFAULT_PITCH, exportSettings, freeName, importSettings, reservedName, settingsSummary } from "./store";
 import { CLIP_DB, SOFTEN_DEFAULT, STEPS, correct, curve, outOfOrder, quietLevel, soften, softenAt, softenLabel, softenPercent, toDb, tune, voiceLevel } from "./micsetup";
 import type { Levels, Soften, Tuned } from "./micsetup";
-import type { Correction, NamedPreset, Saved, SavedChannel, SavedMic, SavedOutput } from "./store";
+import type { Correction, Fader, NamedPreset, Saved, SavedChannel, SavedMic, SavedOutput } from "./store";
 import type { ScreenMode, ScreenSettings } from "./screen";
 import { shortcutOf } from "./hotkeys";
 import type { Hotkey } from "./hotkeys";
@@ -167,6 +167,8 @@ export function EarTest(p: {
   device: string;
   /** False: audio isn't playing on this output, so nothing can be heard. */
   playing: boolean;
+  /** The Output is muted or all the way down in the Mixer. */
+  silent: boolean;
   correction: string | null;
   last: { date: string; correction: string | null; points: EarPoint[] } | null;
   onTone(tone: { hz: number; db: number; referenceDb: number } | null): void;
@@ -264,7 +266,7 @@ export function EarTest(p: {
                       Save as a preset
                     </button>
                   ))}
-                <button className="button" disabled={!p.playing} onClick={start}>
+                <button className="button" disabled={!p.playing || p.silent} onClick={start}>
                   Run again
                 </button>
                 <button className="button button-quiet" onClick={p.onBack}>
@@ -289,6 +291,8 @@ export function EarTest(p: {
           </p>
           {!p.playing ? (
             <p className="notice">Audio isn't playing on {p.device}. Start it in Devices, then come back.</p>
+          ) : p.silent ? (
+            <p className="notice">The Output is muted or turned all the way down in the Mixer. Turn it up, then come back.</p>
           ) : (
             <p className="hint">
               Everything else goes quiet while it runs. Set the volume where you usually listen; the reference is soft, so turn it up if you can
@@ -297,7 +301,7 @@ export function EarTest(p: {
           )}
           {!points && (
             <div className="actions">
-              <button className="button button-primary" disabled={!p.playing} onClick={start}>
+              <button className="button button-primary" disabled={!p.playing || p.silent} onClick={start}>
                 Start the test
               </button>
               <button className="button button-quiet" onClick={p.onBack}>
@@ -2381,6 +2385,9 @@ export function Mixer(p: {
   micMuted: boolean;
   /** Game and Media against Chat, -1 to 1 (devices.ts). */
   balance: number;
+  /** The volume of everything EarShotMixer plays. */
+  outputFader: Fader;
+  onOutputFader(next: Fader): void;
   /** The EQ is off everywhere. */
   bypass: boolean;
   onEqOn(): void;
@@ -2473,6 +2480,35 @@ export function Mixer(p: {
       <span className="meter" aria-hidden="true">
         <span className="meter-bar" ref={(el) => void (el ? meters.current.set(key, el) : meters.current.delete(key))} />
       </span>
+    </>
+  );
+  /** The lower half of a strip: meter and fader, then the level, a line under it and Mute. */
+  const fader = (key: string, label: string, f: Fader, onChange: (next: Fader) => void, line: string) => (
+    <>
+      <div className="strip-fader">
+        {meter(key)}
+        <input
+          type="range"
+          className="fader"
+          min={0}
+          max={1}
+          step={0.01}
+          value={f.volume}
+          onChange={(e) => onChange({ volume: e.target.valueAsNumber, muted: f.muted })}
+          onDoubleClick={() => onChange({ volume: 1, muted: f.muted })}
+          aria-label={`${label} volume`}
+          title="Double-click for full volume"
+        />
+      </div>
+      <div className="strip-foot">
+        <div className="strip-level">
+          <output>{f.muted ? "Muted" : faderDb(f.volume)}</output>
+          <small className="strip-balance">{line}</small>
+        </div>
+        <button className="mute" aria-pressed={f.muted} onClick={() => onChange({ volume: f.volume, muted: !f.muted })} aria-label={`Mute ${label}`}>
+          Mute
+        </button>
+      </div>
     </>
   );
 
@@ -2604,32 +2640,8 @@ export function Mixer(p: {
                 {mine.length === 0 && <li className="strip-apps-empty">{p.channels.length > 1 ? "Drop apps here" : "Apps playing sound show up here"}</li>}
               </ul>
 
-              <div className="strip-fader">
-                {meter(key)}
-                <input
-                  type="range"
-                  className="fader"
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  value={c.volume}
-                  onChange={(e) => p.onChannel(key, { ...c, volume: e.target.valueAsNumber })}
-                  onDoubleClick={() => p.onChannel(key, { ...c, volume: 1 })}
-                  aria-label={`${label} volume`}
-                  title="Double-click for full volume"
-                />
-              </div>
-
-              <div className="strip-foot">
-                <div className="strip-level">
-                  <output>{c.muted ? "Muted" : faderDb(c.volume)}</output>
-                  {/* Always there, so the foot doesn't jump while the balance moves. */}
-                  <small className="strip-balance">{balanceLine(c.muted ? 0 : balancePull(keys, p.balance, key))}</small>
-                </div>
-                <button className="mute" aria-pressed={c.muted} onClick={() => p.onChannel(key, { ...c, muted: !c.muted })} aria-label={`Mute ${label}`}>
-                  Mute
-                </button>
-              </div>
+              {/* Always there, so the foot doesn't jump while the balance moves. */}
+              {fader(key, label, c, (next) => p.onChannel(key, { ...c, ...next }), balanceLine(c.muted ? 0 : balancePull(keys, p.balance, key)))}
             </section>
           );
         })}
@@ -2651,7 +2663,7 @@ export function Mixer(p: {
         ))}
 
         {p.output && (
-          <section className="strip-col strip-out" style={{ order: 4 }} aria-label="Output">
+          <section className={`strip-col strip-out${p.outputFader.muted ? " is-muted" : ""}`} style={{ order: 4 }} aria-label="Output">
             <h2 className="strip-plate">
               {p.output.playing ? "Output" : "Stopped"}
               <small title={p.output.fullName}>{p.output.name}</small>
@@ -2669,10 +2681,7 @@ export function Mixer(p: {
               </button>
               <span className="strip-correction">{p.output.correction ? p.output.correction.name : "No correction"}</span>
             </div>
-            <div className="strip-fader">{meter("out")}</div>
-            <div className="strip-foot">
-              <span className="cap">Mix level</span>
-            </div>
+            {fader("out", "Output", p.outputFader, p.onOutputFader, "All channels")}
           </section>
         )}
       </div>

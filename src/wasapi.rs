@@ -383,6 +383,7 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
     let window = ms(1000);
     let mut played = 0usize;
     let mut master = Eq::new(&dsp.eq.get(), rate as f64, out_ch);
+    let mut heard = dsp.volume();
     let playback = to.build_output_stream(
         out_cfg.config(),
         move |data: &mut [f32], _: &_| {
@@ -407,8 +408,9 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
                 master.process(data);
                 limit(data);
             }
-            dsp.meter.feed(data);
             dsp.tap(data, out_ch, rate as f32);
+            dsp.apply_volume(data, out_ch, &mut heard);
+            dsp.meter.feed(data);
         },
         on_error("playback".into()),
         None,

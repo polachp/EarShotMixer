@@ -539,6 +539,12 @@ fn set_loud(app: State<App>, loud: bool) {
     app.engine.dsp.set_loud(loud);
 }
 
+/// The volume of the whole mix, linear, 0 (muted) to 1. Windows' own volume is left alone.
+#[tauri::command]
+fn set_output_volume(app: State<App>, volume: f32) {
+    app.engine.dsp.set_volume(volume);
+}
+
 #[tauri::command]
 fn set_mic_eq(mic: State<Mic>, preset: Preset) {
     mic.0.settings.eq.set(preset);
@@ -965,6 +971,7 @@ pub fn run() {
             set_mic_strength,
             set_mic_volume,
             set_loud,
+            set_output_volume,
             set_mic_eq,
             set_mic_pitch,
             set_mic_compressor,
