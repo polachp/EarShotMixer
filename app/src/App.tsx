@@ -10,6 +10,7 @@ import { adoptRenamed, balanceLeft, balancePull, deviceOnline, hasBalance as bal
 import { batteryBeside, batteryInFull, batteryOf, inDeviceName, isOff, lowBattery } from "./headset";
 import { BUILTIN } from "./builtin";
 import { createAgent } from "./agent";
+import { shareLevels } from "./headroom";
 import { HeadsetCheck } from "./HeadsetCheck";
 import { useScreen } from "./screen";
 import type { AgentHost } from "./agent";
@@ -449,6 +450,9 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   // Nothing is playing, so there is nothing to analyse: say so without asking the engine
   // 30 times a second. The graph clears itself when it is handed null.
   const spectrum = useCallback(() => (audioOn ? engine.spectrum(96) : Promise.resolve(null)), [engine, audioOn]);
+  // Each for the page that is open and for the agent, who may listen at the same time.
+  const [pageLevels, agentLevels] = useMemo(() => shareLevels(engine.levels, 2), [engine]);
+  const [pageVoice, agentVoice] = useMemo(() => shareLevels(async () => ({ peak: await p.mic.level() }), 2).map((read) => async () => (await read()).peak), [p.mic]);
   const setAnalysing = useCallback((on: boolean) => void engine.setAnalysing(on), [engine]);
   const micLive = mic.on && micStatus.running; // the status is not asked for while the mic is off, so it goes stale
   const micSpectrum = useCallback(() => (micLive ? p.mic.spectrum(96) : Promise.resolve(null)), [p.mic, micLive]);
@@ -464,6 +468,10 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
   const sound = (editingChannel && mixer[editingChannel.key]) ?? DEFAULT_CHANNEL;
   // The hotkeys and the tray work without a window, so they always mean the game's preset, whatever page was open last.
   const mainSound = (channels[0] && mixer[channels[0].key]) ?? DEFAULT_CHANNEL;
+
+  // A new object whenever something that shapes the mix changes: what was measured before it no longer counts.
+  const correction = editing?.correction?.preset;
+  const mixSettings = useMemo(() => ({}), [mixer, balance, correction, activeId, loud, bypass]);
 
   /** An edit to the curve on the page. */
   const applyPreset = (next: Preset) => {
@@ -672,6 +680,8 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
       analyserOff.current = window.setTimeout(() => viewRef.current !== "channel" && engine.setAnalysing(false), 1500);
       return channel ? engine.channelSpectrum(channel.key, channel.afterEq, bands) : engine.spectrum(bands);
     },
+    mixPeak: async () => (await agentLevels()).unlimited ?? 0,
+    micPeak: agentVoice,
     searchHeadphones: async (query) => {
       const words = query.toLowerCase().split(/\s+/).filter(Boolean);
       return (await p.autoEq.index()).filter((e) => words.every((w) => e.name.toLowerCase().includes(w))).slice(0, 20).map((e) => e.name);
@@ -1018,6 +1028,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
                 reduction: () => engine.channelReduction(editingChannel.key),
                 onChange: (compressor) => setMixer({ ...mixer, [editingChannel.key]: { ...sound, compressor } }),
               }}
+              mix={{ channel: editingChannel.key, playing: activeId !== undefined, levels: pageLevels, settings: mixSettings }}
               noiseRemoval={
                 editingChannel.key === "chat"
                   ? { strength: sound.noiseRemoval ?? 0, at48k: editingChannel.device.sampleRate === 48000, onChange: (noiseRemoval) => setMixer({ ...mixer, chat: { ...sound, noiseRemoval } }) }
@@ -1037,7 +1048,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
         {view === "mixer" && (
           <Mixer
             apps={p.apps}
-            levels={engine.levels}
+            levels={pageLevels}
             output={editing && { name: nameOf(activeId ?? editing.id), fullName: fullNameOf(activeId ?? editing.id), correction: editing.correction ?? null, playing: activeId !== undefined }}
             battery={battery}
             micMuted={!!headset?.online && !!headset.micMuted && battery?.device.id === (activeId ?? editing?.id)}
@@ -1156,7 +1167,7 @@ function Main(p: AppProps & { /** The file these settings were just imported fro
             headsets={headsets}
             headsetAway={headsetAway}
             status={micStatus}
-            level={p.mic.level}
+            level={pageVoice}
             inputLevel={p.mic.inputLevel}
             reduction={p.mic.reduction}
             onMic={(next) => {

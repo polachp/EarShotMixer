@@ -60,6 +60,9 @@ const offAndOn = [later(11), "see .check-now h3::Switch the headset off", ...did
 const charger = ["see .check-now h3::Plug the charger in", ...didIt("It is plugged in"), "see .check-now h3::Unplug the charger", ...didIt("It is unplugged"), "see .check-now h3::Plug it in again", ...didIt("It is plugged in"), "see .check-now h3::Unplug it again", ...didIt("It is unplugged")];
 const startCheck = ["click .hint button.link::Detect its features", "click button.button-primary::Start", "see .check-now h3::Leave it on"];
 
+/** Holds the mock mix over full scale: Game's level in it, and what it would be without its EQ. */
+const mixOver = ({ main, before }) => `call (() => { window.mockMix = { main: ${main}, "main:before-eq": ${before}, mixed: ${main}, unlimited: ${main} }; })()`;
+
 /** Asks the agent's get_state and leaves the answer on <body>. */
 const agentState = [`call window.agent(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_state" } })).then((reply) => {
   const state = JSON.parse(JSON.parse(reply).result.content[0].text);
@@ -273,9 +276,16 @@ export const journeys = {
   "eq-footer": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .eq-preamp::Preamp −4.7 dB",
     "hover button[aria-label=\"How to use the graph\"]", "see .info-tip::Right-click a point", "inview .info-tip", "shot eq-info", "key Escape", "gone .info-tip",
     "click .eq-advanced summary", "gone .eq-preamp", "see .bands-side button::Add band", "gone .bands-side button::Undo", "value input[aria-label=Preamp] >> −4.7 dB"],
-  // Issue #88: Loud lets the limiter catch the peaks, so the notice and its "Lower preamp" are for Headroom only.
-  "eq-loud-notice": [...playing, `call ${tenBands("P.preampDb = 6; s.channels.main = { ...s.channels.main, presetName: 'Hot', preset: P }")}`, "go /", "click button.nav::Everything", "see .eq-notice button::Lower preamp",
-    "click button[role=radio]::Loud", "gone .eq-notice .notice", "inview .eq-advanced", "shot eq-loud-notice", "click button[role=radio]::Headroom", "see .eq-notice button::Lower preamp", "inview .eq-notice button", "shot eq-headroom-notice"],
+  // Issues #88 and #90: the notice is measured on the mix right before the limiter. A hot curve alone says nothing; "Lower preamp" only when the EQ is why; not in Loud.
+  "eq-loud-notice": [...playing, `call ${tenBands("P.preampDb = 6; s.channels.main = { ...s.channels.main, presetName: 'Hot', preset: P }")}`, "go /", "click button.nav::Everything", "wait 700", "gone .eq-notice .notice", "inview .eq-advanced", "shot eq-hot-curve-quiet",
+    mixOver({ main: 1.8, before: 1 }), "see .eq-notice::The sound peaked +5.1 dB above full scale", "see .eq-notice button::Lower preamp to −0.1 dB", "inview .eq-notice button", "shot eq-headroom-notice",
+    "click button[role=radio]::Loud", "gone .eq-notice .notice", "wait 700", "gone .eq-notice .notice", "inview .eq-advanced", "shot eq-loud-notice", "click button[role=radio]::Headroom", "see .eq-notice button::Lower preamp",
+    "call (() => { window.mockMix = undefined; })()", "click .eq-notice button::Lower preamp", "gone .eq-notice .notice", "see .eq-preamp::Preamp −0.1 dB"],
+  // Issue #90: over full scale without the EQ being why points at the Boost (when it is on) or the channel volumes, also over the "Plays quieter" hint.
+  "eq-over-other": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .eq-notice::Plays 4.7 dB quieter",
+    mixOver({ main: 1.8, before: 1.8 }), "see .eq-notice::The EQ isn't the main reason: lower a channel's volume in the Mixer", "gone .eq-notice button", "inview .eq-notice .notice", "shot eq-over-volume",
+    "click .effect input[role=switch]", "see .eq-notice::lower Boost below or a channel's volume in the Mixer", "gone .eq-notice button", "inview .eq-notice .notice", "shot eq-over-boost",
+    "call (() => { window.mockMix = undefined; })()", "click .effect input[role=switch]", "see .eq-notice::Plays 4.7 dB quieter"],
   "mic-eq-footer": [...micEq, "wait 500", "gone .eq-notice .notice", "gone .eq-preamp", "shot mic-eq-boost-quiet",
     // The notice is about the voice, not the curve: only once it was over full scale, and gone when the volume is down.
     "call window.mockVoice(2)", "see .eq-notice::Your voice peaked +2.0 dB above full scale", "hover .eq-notice button", "shot mic-eq-loudest", "click .eq-notice button::Lower Mic volume to 3 dB quieter", "see section[aria-label=\"Mic volume\"] output::3 dB quieter", "gone .eq-notice .notice", "gone .bands-preamp", "see .eq-advanced:not([open])",

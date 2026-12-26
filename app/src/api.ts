@@ -51,7 +51,10 @@ export interface EngineApi {
   setProbe(tone: { hz: number; db: number; referenceDb: number } | null): Promise<void>;
   /** The most a channel's compressor turned it down by since the last call, in dB. */
   channelReduction(channel: string): Promise<number>;
-  /** Peak level per channel key, and "out" for the mix, since the last call. Linear: 1 is full scale. */
+  /**
+   * Peak levels since the last call, linear: 1 is full scale. Per channel key as it enters the mix, "<key>:before-eq" the same without its EQ,
+   * "mixed" their sum, "unlimited" that after the correction and before the limiter (so it can be over 1), "out" what leaves.
+   */
   levels(): Promise<Record<string, number>>;
   /** `skipped`: the type codes ("HP", "NO") of the filters in the text that couldn't be used. */
   parsePreset(text: string): Promise<{ preset: Preset; skipped: string[] }>;
@@ -542,12 +545,14 @@ export function mockEngine(): EngineApi {
     setVolume: async (volume) => void ((window as any).outputVolume = volume), // for the journeys
     setAnalysing: async () => {},
     // Something that moves like a game, a voice and the two together.
+    // `window.mockMix = { unlimited: 1.8, … }` sets any of them.
     levels: async (): Promise<Record<string, number>> => {
       if (state.status.state !== "running") return {};
       const t = performance.now() / 1000;
       const main = 0.35 + 0.25 * Math.abs(Math.sin(t * 5.3)) * Math.abs(Math.sin(t * 0.9));
       const media = Math.sin(t * 0.6) > 0 ? 0.12 + 0.2 * Math.abs(Math.sin(t * 9)) : 0.002;
-      return { main, media, chat: 0, out: Math.min(1, main + media) * ((window as any).outputVolume ?? 1) };
+      const mixed = main + media;
+      return { main, media, chat: 0, "main:before-eq": main, "media:before-eq": media, "chat:before-eq": 0, mixed, unlimited: mixed, out: Math.min(1, mixed) * ((window as any).outputVolume ?? 1), ...(window as any).mockMix };
     },
     // Something that moves like music: a pink-ish slope, a bass pulse, a wandering presence bump.
     spectrum: async (bands) => {

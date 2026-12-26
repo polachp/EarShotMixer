@@ -1,5 +1,6 @@
 // Runnable check that the drawn curve matches the engine's filters: `npm run check`.
-import { bandGainDb, combine, formatPreset, levelMatch, loudnessDb, skippedText, totalGainDb, parseValue } from "./eqmath.ts";
+import { eqIsWhy, holdLevels, shareLevels } from "./headroom.ts";
+import { bandGainDb, combine, formatPreset, levelMatch, loudnessDb, peakDb, skippedText, totalGainDb, parseValue } from "./eqmath.ts";
 import { FLAT, changeOutputs, dropRules, editedName, followApps, followOutput, openNow, pushUndo, freeName, keepPlace, keepUnsaved, migrate, nameCustomFlat, ownNames, reservedName } from "./store.ts";
 import { quickRow, trayPick } from "./tray.ts";
 import { hotkeysWith, shortcutOf } from "./hotkeys.ts";
@@ -17,6 +18,24 @@ near(bandGainDb({ kind: "highShelf", fc: 4000, gainDb: 5, q: 1 }, 18000), 5, "hi
 // Same band the engine measured on hardware: +6 dB peak at 1 kHz, Q 1.41 read +1.1 dB at 500 Hz.
 near(bandGainDb({ kind: "peak", fc: 1000, gainDb: 6, q: 1.41 }, 500), 1.1, "skirt matches the hardware measurement");
 near(totalGainDb({ preampDb: -3, bands: [{ kind: "peak", fc: 1000, gainDb: 6, q: 1 }] }, 1000), 3, "preamp adds in");
+// Issue #90: a narrow band between two of the 120 frequencies still counts in full, and a centre nobody hears doesn't.
+for (const fc of [103, 3050, 9700, 17900]) near(peakDb({ preampDb: -1, bands: [{ kind: "peak", fc, gainDb: 6, q: 10 }] }), 5, `narrow band at ${fc} Hz`);
+near(peakDb({ preampDb: 0, bands: [] }), 0, "flat peaks at 0");
+if (!Number.isFinite(peakDb({ preampDb: 0, bands: [{ kind: "peak", fc: 24000, gainDb: 6, q: 1 }] }))) throw new Error("an imported band above the range doesn't break the search");
+// Why the mix is over full scale: this channel's EQ, or something "Lower preamp" can't help with.
+const mixOf = (main: number, before: number, others = 0, correctionGain = 1) => ({ main, "main:before-eq": before, mixed: main + others, unlimited: (main + others) * correctionGain });
+if (!eqIsWhy(mixOf(1.8, 1), "main")) throw new Error("a bass boost without a preamp is the EQ");
+if (!eqIsWhy(mixOf(2.2, 1.1), "main")) throw new Error("content that is a little hot by itself doesn't hide the EQ");
+if (!eqIsWhy(mixOf(1, 1, 0, 1.5), "main")) throw new Error("the correction counts with the EQ");
+if (eqIsWhy(mixOf(1.8, 1.8), "main")) throw new Error("Flat with a Boost is not the EQ");
+if (eqIsWhy(mixOf(1.1, 2, 0.9), "main")) throw new Error("an EQ that turns down is not why");
+if (eqIsWhy(mixOf(1, 1, 1), "main")) throw new Error("two loud channels are not the EQ");
+if (eqIsWhy(mixOf(0, 0, 1.8), "main")) throw new Error("a silent channel is not why, whatever its curve");
+if (holdLevels({ a: 1 }, { a: 0.2 }).a !== 0.98 || holdLevels({ a: 0.5 }, { a: 0.9 }).a !== 0.9 || holdLevels({}, { a: 0.3 }).a !== 0.3) throw new Error("levels rise at once and fall slowly");
+// Two readers of one meter: neither takes a peak from the other.
+const readings = [{ a: 0.9 }, { a: 0.2 }, { a: 0.1 }];
+const [page, listener] = shareLevels(async () => readings.shift()!, 2);
+if ((await page()).a !== 0.9 || (await listener()).a !== 0.9 || (await page()).a !== 0.2) throw new Error("shareLevels gives every reader every peak");
 const correction = { preampDb: -5.8, bands: [{ kind: "peak" as const, fc: 4875, gainDb: 6.6, q: 1.76 }] };
 const sound = { preampDb: -4.7, bands: [{ kind: "lowShelf" as const, fc: 110, gainDb: -4, q: 0.71 }] };
 const both = combine(correction, sound);
@@ -202,8 +221,11 @@ const host = {
   mic: async () => ({ cable: true, on: true, running: true, error: null, device: "Arctis", devices: ["Arctis"], ...mic }),
   setMic: (change: Partial<typeof mic>) => void (mic = { ...mic, ...change }),
   spectrum: async (bands: number, channel?: { key: string; afterEq: boolean }) => (listened.push(channel), new Array(bands).fill(channel?.afterEq === false ? -30 : -20)),
+  mixPeak: async () => mixPeaks.shift() ?? 0.5,
+  micPeak: async () => 2,
   micSpectrum: async (bands: number) => Array.from({ length: bands }, (_, i) => (i === 10 || i === 11 ? -20 : -80)),
 } as unknown as AgentHost;
+const mixPeaks: number[] = [];
 const agent = createAgent(host, "0.0.0");
 const rpc = async (method: string, params?: unknown, notify = false) => JSON.parse((await agent(JSON.stringify({ jsonrpc: "2.0", ...(!notify && { id: 1 }), method, params }))) ?? "null");
 
@@ -270,6 +292,7 @@ if (mic.pitch.on || mic.pitch.cents !== -300) throw new Error("switching the pit
 for (const bad of [{ pitch: -3 }, { pitch: { semitones: -3 } }, { compressor: { ratio: "hard" } }, { compressor: { on: 1 } }]) if (!(await tool("set_mic", bad)).error) throw new Error(`set_mic should refuse ${JSON.stringify(bad)}`);
 const heard = await tool("listen_mic", { seconds: 1 });
 if (heard.error || heard.bands.length !== 30 || heard.bands[10].db !== -20) throw new Error(`listen_mic: ${JSON.stringify(heard)}`);
+near(heard.peak_before_limiter_db, 6, "listen_mic gives the peak before the limiter");
 near(heard.level_db, -17, "two -20 dB bands make a -17 dB level");
 // Curves an agent works out or stores never reach the live sound.
 const preview = await tool("preview_eq", { bands: [{ type: "peak", fc: 1000, gain_db: 6, q: 1 }] });
@@ -312,6 +335,10 @@ if (earRead.error || earRead.last_run.bands[0].vs_typical_db !== 4.5 || earOpene
 // listen: one channel before its EQ reaches the host as that channel; a stage without a channel is refused.
 const before = await tool("listen", { seconds: 1, channel: "Game", stage: "before_eq" });
 if (before.error || before.stage !== "before_eq" || before.bands[0].db !== -30 || JSON.stringify(listened[0]) !== '{"key":"main","afterEq":false}') throw new Error(`listen per channel: ${JSON.stringify(before)}`);
+if ("peak_before_limiter_db" in before) throw new Error("a channel alone has no peak before the limiter");
+mixPeaks.push(8, 0.5, 1.8, 0.7); // the first one is from before we listened
+near((await tool("listen", { seconds: 1 })).peak_before_limiter_db, 5.1, "listen gives the mix's highest peak before the limiter");
+for (const name of ["get_state", "set_eq", "preview_eq", "get_preset", "get_mic", "set_mic"]) if (!/loudest_point_db.*EQ curve/.test((await rpc("tools/list")).result.tools.find((t: { name: string }) => t.name === name).description)) throw new Error(`${name} says loudest_point_db is the curve only`);
 if (!(await tool("listen", { stage: "after_eq" })).error || !(await tool("listen", { channel: "main", stage: "raw" })).error) throw new Error("listen refuses a stage without a channel, and an unknown stage");
 console.log("agent ok");
 

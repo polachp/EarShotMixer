@@ -8,7 +8,7 @@
 #![allow(unsafe_op_in_unsafe_fn)] // whole functions are unsafe here, block by block would say nothing more
 
 use crate::denoise::{self, ChannelDenoise};
-use crate::engine::{ramp, AudioBackend, ChannelDsp, DeviceInfo, Dsp, Mix, CHAT};
+use crate::engine::{peak_of, ramp, AudioBackend, ChannelDsp, DeviceInfo, Dsp, Mix, CHAT};
 use crate::effects::Compressor;
 use crate::eq::{Eq, Limiter};
 use crate::wasapi::{join_pro_audio, Cushion, Feed, Tuning, CUSHION_MS, SETTLED_AFTER_MS, SILENT_AFTER_MS};
@@ -352,6 +352,7 @@ unsafe fn drain(c: &mut Capture, dsp: &Dsp, out_ch: usize, now_ms: u64, wake_gap
             d.process(&mut c.scratch, out_ch, c.dsp.noise_removal(), waking);
         }
         c.dsp.reduction.feed(&[c.compressor.process(&mut c.scratch)]); // before the EQ, so a bass boost doesn't set it off
+        let before_eq = peak_of(&c.scratch);
         if !dsp.bypassed() {
             if c.eq.is_loud() != dsp.loud() {
                 c.eq.set_loud(dsp.loud());
@@ -366,7 +367,7 @@ unsafe fn drain(c: &mut Capture, dsp: &Dsp, out_ch: usize, now_ms: u64, wake_gap
             ramp(&mut c.scratch, out_ch, c.heard * volume, windows * volume);
             c.heard = windows;
         }
-        c.dsp.meter.feed(&c.scratch);
+        c.dsp.feed_levels(before_eq, volume * windows, &c.scratch);
         {
             let mut q = c.feed.queue.lock().unwrap();
             q.extend(c.scratch.iter());
@@ -452,16 +453,7 @@ unsafe fn run(mut s: Running, dsp: &Arc<Dsp>, stop: &AtomicBool) -> Result<(), S
             late = (0, 0.0);
         }
         dsp.probe_into(data, s.out_ch, s.rate as f32);
-        if let Some(preset) = dsp.eq.take_changed() {
-            s.master.retune(&preset);
-        }
-        if !dsp.bypassed() {
-            if s.master.is_loud() != dsp.loud() {
-                s.master.set_loud(dsp.loud());
-            }
-            s.master.process(data);
-            s.limiter.process(data, s.out_ch);
-        }
+        dsp.finish(data, &mut s.master, |mix| s.limiter.process(mix, s.out_ch));
         dsp.tap(data, s.out_ch, s.rate as f32);
         dsp.apply_volume(data, s.out_ch, &mut heard);
         dsp.meter.feed(data);

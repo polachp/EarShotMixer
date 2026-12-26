@@ -662,3 +662,15 @@ Measured offline through the engine's own code (noise removal 0.8, pitch -60 cen
 The channels keep the calculated warning, because music does come close to full scale. With Level on Loud it is hidden: the engine skips negative preamps then (a +6 dB band reached the limiter at +6.0 dBFS with a preamp of 0 and of -6 dB alike), so its "Lower preamp" link changed nothing anyone heard, and Loud counts on the limiter anyway.
 
 Checked: `npm run check` and the `mic-eq-footer` and `eq-loud-notice` journeys on the mock backend. **Not checked:** a real voice on a real microphone, and the installed app.
+
+## The channels' warning listens to the mix (2026-12-26, issue #90)
+
+What #88 did for the mic, for the outputs. The notice on a channel's page was the curve's loudest point; now it shows when the mix itself went over full scale right before the limiter, says by how much, and goes 10 s after the last time or when something that shapes the mix changes. `Dsp::levels()` got three more meters for it: each channel without its EQ, the sum before the correction, and the mix before the limiter. The first two decide the advice. "Lower preamp" (by the overshoot and 1 dB more, to where the limiter starts) shows only when the mix without this channel's EQ and the correction would be over by less than half as many dB; otherwise the notice names the Boost, when it is on, or the channel volumes. That is an estimate from peaks that need not fall together. With Level on Loud there is still no notice.
+
+The limiter now runs with the EQ switched off, because the compressors and the sum of the channels go on. So the bypass is no longer untouched above -1 dBFS. Both backends share this step (`Dsp::finish`).
+
+The automatic preamp stays the curve's, because it has to be right before anything plays. The search for the loudest point (`peakDb`, now one function for the page, the agent and the ear test) looks at the bands' centres too: +6 dB at Q 10 read up to 2.2 dB low below 10 kHz before. A shelf's bump lies beside its centre: at Q 3 close to 20 kHz it can still read 0.8 to 1.1 dB low, more at Q 10.
+
+An agent gets `peak_before_limiter_db` from `listen` (the whole mix) and `listen_mic`, and every tool that returns `loudest_point_db` says it is the curve only. The page and the agent can read the meters at the same time (`shareLevels`): reading one starts it over.
+
+Checked: `check.ps1` and the journeys, `eq-loud-notice` and `eq-over-other` among them, on the mock backend. **Not checked:** real music or a game on a real device, the installed app, and a real agent over the endpoint. The overshoots that led here (+4.9 dB from a Boost on a Flat channel, +6.0 dB from two loud Flat channels, both without a warning; a warning of +6 dB at -0.9 dBFS) were measured offline before the change, not repeated after it.

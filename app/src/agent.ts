@@ -5,7 +5,8 @@
 import type { Band, Kind, Compressor, MicPitch, Preset } from "./api";
 import { isBroadcast } from "./devices.ts";
 import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, reservedName } from "./store.ts";
-import { DB_RANGE, F_MAX, F_MIN, clamp, combine, frequencies, totalGainDb } from "./eqmath.ts";
+import { toDb } from "./micsetup.ts";
+import { DB_RANGE, F_MAX, F_MIN, clamp, combine, frequencies, peakDb, totalGainDb } from "./eqmath.ts";
 
 /** What the tools need from the app. */
 export interface AgentHost {
@@ -66,6 +67,8 @@ export interface AgentHost {
   savePreset(channel: string, name: string): void;
   /** dBFS per log-spaced band (20 Hz to 20 kHz) of the mix right now, or of one channel before or after its own EQ. Null: silence. */
   spectrum(bands: number, channel?: { key: string; afterEq: boolean }): Promise<number[] | null>;
+  /** Peak of the whole mix right before the limiter since the last call, linear: over 1 is over full scale. */
+  mixPeak(): Promise<number>;
   searchHeadphones(query: string): Promise<string[]>;
   /** Null removes the correction. False: no measurement by that name. */
   useCorrection(name: string | null): Promise<boolean>;
@@ -74,18 +77,19 @@ export interface AgentHost {
   setMic(change: MicChange): void;
   /** dBFS per log-spaced band of the voice as it leaves (noise removed, effects and EQ applied). Null while the mic is off. */
   micSpectrum(bands: number): Promise<number[] | null>;
+  /** As `mixPeak`, of the voice. */
+  micPeak(): Promise<number>;
 }
 
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"]; // keep in step with agent.rs
 const KINDS: Record<string, Kind> = { peak: "peak", low_shelf: "lowShelf", high_shelf: "highShelf" };
 const KIND_NAMES = Object.fromEntries(Object.entries(KINDS).map(([name, kind]) => [kind, name]));
 const MAX_BANDS = 20;
-const PEAK_FREQS = frequencies(120);
 const LISTEN_BANDS = 30; // about third-octave
 
 const INSTRUCTIONS = `EarShotMixer is a system-wide equalizer for Windows. Audio is split into channels (Game, and optionally Media and Chat); each channel has its own sound: a parametric EQ that runs after Windows spatial sound (Dolby Atmos, DTS). The output device carries a separate headphone correction (AutoEq measurements).
 You cannot hear. Ask what the person listens on and what bothers them, call get_state first, and use listen while their game or music is playing to see where the energy actually is. If they name their headphones and no correction is set, offer search_headphones and use_headphone_correction before shaping the sound: a sound curve on uncorrected headphones is guesswork.
-Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and EarShotMixer keeps the loudest point at 0 dB so nothing clips (unless get_state says the level is loud: then preamp cuts are skipped and a limiter catches the peaks, so keep boosts small). Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is kept in the presets as "(before agent)" when you replace it. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes.
+Tune with few, broad bands (Q 0.7 to 2) and changes of 1 to 4 dB; cut before you boost. Leave preamp_db out and EarShotMixer keeps the curve's loudest point at 0 dB so the EQ adds no overshoot (unless get_state says the level is loud: then preamp cuts are skipped and a limiter catches the peaks, so keep boosts small). Every change is audible at once, so tell the person what you changed and ask what they hear. A curve the person tuned by hand and never saved is kept in the presets as "(before agent)" when you replace it. Your own unsaved curve is not kept when you replace it, so save_preset the ones worth coming back to. To work out or store curves without the person hearing them, use preview_eq, get_preset and save_preset with bands: none of them touch the live sound. loudest_point_db is always worked out from the EQ curve alone; peak_before_limiter_db, from listen and listen_mic, is measured on what really plays, and over 0 means the limiter has to turn it down. listen with a channel and stage shows that channel alone before or after its own EQ. To settle between two curves, use compare_presets: a blind, level-matched A/B the person runs, because louder nearly always sounds better. ear_test gives a rough response of the headset on this person's ears; read it before shaping a correction, and offer to open it if there is none. If they use more than one output (a headset and speakers), set_device_preset makes an output load its own preset whenever it starts playing. If a sound is meant for one game, save it as a preset and tie it to that game with set_app_preset: it loads when the game opens and the channel goes back when the game closes.
 The microphone is separate: a real mic, RNNoise noise removal (strength 0 to 1), a pitch shifter, a compressor, a mic EQ, then a virtual microphone ("EarShotMixer Mic") that Discord and games record from. get_mic shows it; listen_mic measures the voice as it leaves, so ask the person to speak normally while you listen, and to stay silent for a second measurement if you want to see what noise removal leaves. For a voice, cut below 80 Hz, tame 200 to 400 Hz if it is boomy, and add 2 to 3 dB around 3 kHz for clarity; never boost above 8 kHz on a cheap mic, that is hiss. For a deeper voice, shift the pitch by -50 to -200 cents before boosting bass, and put 2 to 3 dB back around 3 kHz if words get hard to make out. The compressor raises whatever noise is left by its makeup, so set the noise removal first.
 The Chat channel has its own noise removal, for the other people's voices coming in (set_chat_noise_removal, off by default). It is not the mic's: that one cleans the person's own voice on the way out (set_mic).`;
 
@@ -153,17 +157,19 @@ const effect = (now: MicPitch | Compressor, args: EffectArgs) => ({
 /** A fader position in dB, gains being its square. */
 const volumeDb = (f: { volume: number; muted: boolean }) => (f.muted || f.volume <= 0 ? "muted" : tidy(round(40 * Math.log10(f.volume))));
 
+const CURVE_ONLY = "loudest_point_db is the highest point of the EQ curve only, without the compressor, the volumes, the other channels or how loud the content is: listen measures what really reaches the limiter.";
+
 export const TOOLS = [
   {
     name: "get_state",
     title: "Read the current setup",
-    description: "Channels with their sound (bands, preamp, loudest point), compressor, Chat's noise removal and volume; the output device, the volume over everything EarShotMixer plays (volume_db; the Windows volume comes on top and is not shown), its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarShotMixer device; the connected headset and what EarShotMixer set on it; the battery of every headset it can follow, or that it is switched off; whether the level is Headroom or Loud; the names of all presets.",
+    description: `Channels with their sound (bands, preamp, loudest point of the curve), compressor, Chat's noise removal and volume; the output device, the volume over everything EarShotMixer plays (volume_db; the Windows volume comes on top and is not shown), its headphone correction and whether Windows spatial sound (Atmos, DTS, Sonic) is on for it and for the EarShotMixer device; the connected headset and what EarShotMixer set on it; the battery of every headset it can follow, or that it is switched off; whether the level is Headroom or Loud; the names of all presets. ${CURVE_ONLY}`,
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "listen",
     title: "Measure what is playing",
-    description: `Averages the spectrum of what is playing for a few seconds and returns dBFS in ${LISTEN_BANDS} bands from 20 Hz to 20 kHz. Without channel: the whole mix, after every EQ and the headphone correction. With channel: that channel alone, before or after its own EQ (stage), so you can see what the EQ did to it. It shows what the content is doing, not how the headphones sound. Returns an error when nothing is playing.`,
+    description: `Averages the spectrum of what is playing for a few seconds and returns dBFS in ${LISTEN_BANDS} bands from 20 Hz to 20 kHz. Without channel: the whole mix, after every EQ and the headphone correction. It then also returns peak_before_limiter_db, the highest peak of the mix right before the limiter, in dBFS: over 0 went over full scale and the limiter turned it down, because of the EQ, a compressor's makeup or several loud channels together. With channel: that channel alone, before or after its own EQ (stage), so you can see what the EQ did to it, without that peak. It shows what the content is doing, not how the headphones sound. Returns an error when nothing is playing.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -176,7 +182,7 @@ export const TOOLS = [
   {
     name: "set_eq",
     title: "Set a channel's sound",
-    description: `Replaces the channel's parametric EQ. Applies at once. At most ${MAX_BANDS} bands; values outside the limits are clamped. Returns the curve as applied and its loudest point.`,
+    description: `Replaces the channel's parametric EQ. Applies at once. At most ${MAX_BANDS} bands; values outside the limits are clamped. Returns the curve as applied and its loudest point. ${CURVE_ONLY}`,
     inputSchema: {
       type: "object",
       required: ["channel", "bands"],
@@ -191,13 +197,13 @@ export const TOOLS = [
   {
     name: "preview_eq",
     title: "Work out a curve without applying it",
-    description: `Takes bands like set_eq and returns the curve they make (dB at ${LISTEN_BANDS} frequencies, the same ones listen uses), the preamp EarShotMixer would pick and the loudest point. Changes nothing anyone hears. With channel, the loudest point includes the output's headphone correction.`,
+    description: `Takes bands like set_eq and returns the curve they make (dB at ${LISTEN_BANDS} frequencies, the same ones listen uses), the preamp EarShotMixer would pick and the loudest point. Changes nothing anyone hears. With channel, the loudest point includes the output's headphone correction and the Loud level. ${CURVE_ONLY}`,
     inputSchema: { type: "object", required: ["bands"], properties: { channel: channelArg, preamp_db: { type: "number" }, bands: bandsArg } },
   },
   {
     name: "get_preset",
     title: "Read a preset without loading it",
-    description: "The bands, preamp and curve of a built-in or saved preset (names in get_state). Changes nothing.",
+    description: `The bands, preamp and curve of a built-in or saved preset (names in get_state). Changes nothing. ${CURVE_ONLY}`,
     inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string" } } },
   },
   {
@@ -270,26 +276,26 @@ export const TOOLS = [
   {
     name: "get_mic",
     title: "Read the microphone setup",
-    description: "Whether the virtual microphone exists (VB-CABLE) and runs, which microphone feeds it, the noise removal strength, the mic volume, the pitch shifter, the compressor and the mic EQ. loudest_point_db is the EQ curve's highest point plus the mic volume, not the level of the voice: a voice sits well below full scale, so a value over 0 does not mean it clips. listen_mic measures it.",
+    description: "Whether the virtual microphone exists (VB-CABLE) and runs, which microphone feeds it, the noise removal strength, the mic volume, the pitch shifter, the compressor and the mic EQ. loudest_point_db is the EQ curve's highest point plus the mic volume, not the level of the voice: a voice sits well below full scale, so a value over 0 does not mean it clips. listen_mic measures that, as peak_before_limiter_db.",
     inputSchema: { type: "object", properties: {} },
   },
   {
     name: "listen_mic",
     title: "Measure the voice",
-    description: `Averages the spectrum of the voice as it leaves (noise removed, pitch, compressor and EQ applied) for a few seconds: dBFS in ${LISTEN_BANDS} bands from 20 Hz to 20 kHz and the overall level. Ask the person to speak while you listen. Returns an error when the mic is off.`,
+    description: `Averages the spectrum of the voice as it leaves (noise removed, pitch, compressor and EQ applied) for a few seconds: dBFS in ${LISTEN_BANDS} bands from 20 Hz to 20 kHz and the overall level, plus peak_before_limiter_db, the voice's highest peak right before the limiter in dBFS: over 0 went over full scale and will sound distorted, so lower volume_db in set_mic. Ask the person to speak while you listen. Returns an error when the mic is off.`,
     inputSchema: { type: "object", properties: { seconds: { type: "number", minimum: 1, maximum: 10, description: "How long to listen. Default 4." } } },
   },
   {
     name: "set_mic",
     title: "Set noise removal, volume, pitch, compressor and the mic EQ",
-    description: `Changes the person's own microphone: the noise removal strength on their voice (0 none, 1 all RNNoise can; for the others' voices on the Chat channel use set_chat_noise_removal), the mic volume, the pitch shifter and the compressor (\"Loudness equalization (compressor)\" in the app; give only the values to change; that switches it on, on: false switches it off), and/or replaces the mic EQ (at most ${MAX_BANDS} bands, clamped like set_eq; an empty list removes it). Applies at once. Leave out what should stay.`,
+    description: `Changes the person's own microphone: the noise removal strength on their voice (0 none, 1 all RNNoise can; for the others' voices on the Chat channel use set_chat_noise_removal), the mic volume, the pitch shifter and the compressor (\"Loudness equalization (compressor)\" in the app; give only the values to change; that switches it on, on: false switches it off), and/or replaces the mic EQ (at most ${MAX_BANDS} bands, clamped like set_eq; an empty list removes it). Applies at once. Leave out what should stay. The loudest_point_db it returns is the EQ curve's highest point plus the mic volume, not the voice: listen_mic measures that.`,
     inputSchema: {
       type: "object",
       properties: {
         strength: { type: "number", minimum: 0, maximum: 1 },
         pitch: effectArg(PITCH_ARGS),
         compressor: effectArg(COMPRESSOR_ARGS),
-        volume_db: { type: "number", minimum: -12, maximum: 12, description: "Mic volume in the app, 0 is normal. The mic EQ has no preamp: when boosts make the voice too loud (listen_mic), lower this." },
+        volume_db: { type: "number", minimum: -12, maximum: 12, description: "Mic volume in the app, 0 is normal. The mic EQ has no preamp: when listen_mic's peak_before_limiter_db is over 0, lower this." },
         bands: bandsArg,
       },
     },
@@ -300,10 +306,12 @@ class ToolError extends Error {}
 
 const seconds = (args: Record<string, unknown>) => clamp(typeof args.seconds === "number" && Number.isFinite(args.seconds) ? args.seconds : 4, 1, 10);
 
-/** Power-averages a spectrum for `seconds`. Null: it never had anything. */
-async function average(spectrum: (bands: number) => Promise<number[] | null>, seconds: number) {
+/** Power-averages a spectrum for `seconds`, and keeps the highest of `peak`. Null: it never had anything. */
+async function average(spectrum: (bands: number) => Promise<number[] | null>, seconds: number, peak?: () => Promise<number>) {
   const power = new Array<number>(LISTEN_BANDS).fill(0);
   let frames = 0;
+  let highest = 0;
+  await peak?.(); // the first reading reaches back to before we listened
   const until = Date.now() + seconds * 1000;
   while (Date.now() < until) {
     const now = await spectrum(LISTEN_BANDS);
@@ -312,17 +320,15 @@ async function average(spectrum: (bands: number) => Promise<number[] | null>, se
       frames++;
     }
     await new Promise((r) => setTimeout(r, 100));
+    if (peak) highest = Math.max(highest, await peak());
   }
   if (!frames) return null;
   const db = (p: number) => tidy(round(10 * Math.log10(p / frames)));
-  return { bands: frequencies(LISTEN_BANDS).map((hz, i) => ({ hz: Math.round(hz), db: db(power[i]) })), levelDb: db(power.reduce((a, b) => a + b, 0)) };
+  return { bands: frequencies(LISTEN_BANDS).map((hz, i) => ({ hz: Math.round(hz), db: db(power[i]) })), levelDb: db(power.reduce((a, b) => a + b, 0)), peakDb: tidy(round(toDb(highest))) };
 }
 
 const round = (v: number, step = 0.1) => Math.round(v / step) * step;
 const tidy = (v: number) => Number(v.toFixed(2));
-
-/** The loudest point of a curve, in dB. */
-const peakDb = (preset: Preset) => Math.max(...PEAK_FREQS.map((hz) => totalGainDb(preset, hz)));
 
 /** An agent's bands as a preset: checked, clamped, with a preamp that keeps the loudest point at 0 dB unless told otherwise. */
 export function toPreset(args: Record<string, unknown>): Preset {
@@ -427,12 +433,12 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
       if (args.stage !== undefined && args.stage !== "before_eq" && args.stage !== "after_eq") throw new ToolError('stage must be "before_eq" or "after_eq"');
       if (args.stage !== undefined && args.channel === undefined) throw new ToolError("stage needs a channel; without one, listen measures the whole mix");
       const one = args.channel === undefined ? undefined : { key: channel().key, label: channel().label, afterEq: args.stage !== "before_eq" };
-      const averaged = await average((bands) => host.spectrum(bands, one && { key: one.key, afterEq: one.afterEq }), seconds(args));
+      const averaged = await average((bands) => host.spectrum(bands, one && { key: one.key, afterEq: one.afterEq }), seconds(args), one ? undefined : host.mixPeak);
       if (!averaged) throw new ToolError(`nothing is playing${one ? ` on ${one.label}` : ""}. Ask the person to start their game or music, then listen again.`);
       const note = one
         ? `dBFS of ${one.label} alone, ${one.afterEq ? "after its EQ" : "before its EQ"}, before its volume, the headphone correction and the limiter.`
         : "dBFS of the whole mix after EQ, before the output volume. Shows the content, not the headphones.";
-      return { seconds: seconds(args), ...(one && { channel: one.key, stage: one.afterEq ? "after_eq" : "before_eq" }), note, bands: averaged.bands };
+      return { seconds: seconds(args), ...(one && { channel: one.key, stage: one.afterEq ? "after_eq" : "before_eq" }), note, ...(!one && { peak_before_limiter_db: averaged.peakDb }), bands: averaged.bands };
     }
     case "set_chat_noise_removal": {
       const chat = state.channels.find((c) => c.key === "chat");
@@ -467,9 +473,9 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
     case "listen_mic": {
       const mic = await host.mic();
       if (!mic.cable || !mic.on || !mic.running) throw new ToolError("the mic is off (see get_mic), there is nothing to measure");
-      const averaged = await average(host.micSpectrum, seconds(args));
+      const averaged = await average(host.micSpectrum, seconds(args), host.micPeak);
       if (!averaged) throw new ToolError("the mic went quiet or off while listening");
-      return { seconds: seconds(args), note: "dBFS of the voice as it leaves: noise removed, pitch, compressor and EQ applied.", level_db: averaged.levelDb, bands: averaged.bands };
+      return { seconds: seconds(args), note: "dBFS of the voice as it leaves: noise removed, pitch, compressor and EQ applied.", level_db: averaged.levelDb, peak_before_limiter_db: averaged.peakDb, bands: averaged.bands };
     }
     case "set_mic": {
       const mic = await host.mic();
@@ -498,7 +504,7 @@ async function call(host: AgentHost, name: string, args: Record<string, unknown>
       const preset = toPreset(args);
       host.setSound(channel().key, args.name === undefined ? "Agent" : ownName(), preset);
       const loudest = headroom(preset);
-      return { applied: describe(preset), loudest_point_db: loudest, ...(loudest > 0.5 && { warning: `the loudest point is ${loudest} dB over full scale${state.output?.correction ? " together with the headphone correction" : ""}: the limiter will catch it, but ${state.loud ? "use smaller boosts: the level is Loud, so preamp_db can't turn it down" : "lower preamp_db"}` }) };
+      return { applied: describe(preset), loudest_point_db: loudest, ...(loudest > 0.5 && { warning: `the curve's loudest point is ${loudest} dB over 0${state.output?.correction ? " together with the headphone correction" : ""}: content near full scale there reaches the limiter (listen measures it). To be safe, ${state.loud ? "use smaller boosts: the level is Loud, so preamp_db can't turn it down" : "lower preamp_db"}` }) };
     }
     case "ear_test": {
       if (!state.output) throw new ToolError("no output is set up yet");
