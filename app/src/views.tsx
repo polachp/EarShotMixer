@@ -12,8 +12,8 @@ import type { ExtraChannel } from "./devices";
 import { EAR_BANDS, REFERENCE_DB, answer, earPreset, startEar } from "./eartest";
 import type { EarAnswer, EarPoint } from "./eartest";
 import { COMPRESSOR_LIMITS, DEFAULT_COMPRESSOR, DEFAULT_PITCH, exportSettings, freeName, importSettings, reservedName, settingsSummary } from "./store";
-import { CLIP_DB, SOFTEN_DEFAULT, STEPS, correct, curve, outOfOrder, quietLevel, soften, softenAt, softenLabel, softenPercent, toDb, tune, voiceLevel } from "./micsetup";
-import type { Levels, Soften, Tuned } from "./micsetup";
+import { CLIP_DB, SOFTEN_DEFAULT, STEPS, correct, curve, outOfOrder, quietLevel, overNow, soften, softenAt, softenLabel, softenPercent, toDb, tune, voiceLevel, volumeBelow } from "./micsetup";
+import type { Levels, Over, Soften, Tuned } from "./micsetup";
 import type { Correction, Fader, NamedPreset, Saved, SavedChannel, SavedMic, SavedOutput } from "./store";
 import type { ScreenMode, ScreenSettings } from "./screen";
 import { shortcutOf } from "./hotkeys";
@@ -430,8 +430,8 @@ export function Equalizer(p: {
   loud?: boolean;
   onLoud?(): void;
   onEqOn?(): void;
-  /** The mic's: Mic volume is the gain right before the bands, so it stands in for the preamp, also in the notice about the loudest point. */
-  volume?: { db: number; onChange(db: number): void };
+  /** The mic's: Mic volume is the gain right before the bands, so it stands in for the preamp. `over`: how far the voice itself just went over full scale, in dB. */
+  volume?: { db: number; over: number; onChange(db: number): void };
   /** The channel's own, which runs before this EQ. The mic has its controls elsewhere on its page. */
   compressor?: Parameters<typeof CompressorStrip>[0];
   /** Chat's noise removal; left out on every other channel. */
@@ -476,7 +476,6 @@ export function Equalizer(p: {
     const all = combine(p.correction, preset);
     return Math.max(...PEAK_FREQS.map((hz) => totalGainDb(all, hz)));
   }, [preset, p.correction]);
-  const volumeForPeak = Math.max(-12, Math.round(-peak * 10) / 10);
 
   // With more bands than fit, the one picked on the graph comes into view. Sideways only: the page stays put.
   const columns = useRef<HTMLDivElement>(null);
@@ -656,13 +655,13 @@ export function Equalizer(p: {
             .
           </p>
         ) : p.volume ? (
-          // Only for the bands' boosts: a quiet mic turned up on its own is no reason to warn.
-          peak > 0.05 && peak + p.volume.db > 0.05 && (
+          // Measured, not read off the curve: a voice is far below full scale, and the compressor is before the bands.
+          p.volume.over > 0 && (
             <p className="notice">
-              Loudest point is {formatDb(peak + p.volume.db)} above full scale. The limiter catches it, but loud passages will sound squashed.
+              Your voice peaked {formatDb(p.volume.over)} above full scale. The limiter catches it, but loud passages will sound distorted.
               {p.volume.db > -12 && (
-                <button className="link" onClick={() => p.volume!.onChange(volumeForPeak)}>
-                  Lower Mic volume to {formatMicVolume(volumeForPeak)}
+                <button className="link" onClick={() => p.volume!.onChange(volumeBelow(p.volume!.db, p.volume!.over))}>
+                  Lower Mic volume to {formatMicVolume(volumeBelow(p.volume.db, p.volume.over))}
                 </button>
               )}
             </p>
@@ -3518,13 +3517,29 @@ export function Mic(p: {
   const outputTap = useRef<((peak: number) => void) | null>(null);
   useEffect(() => {
     if (!running) return void setPeak(0);
-    const poll = setInterval(() => p.level().then((v) => (outputTap.current?.(v), setPeak((held) => Math.max(v, held * 0.8))), () => {}), 50);
+    const poll = setInterval(
+      () =>
+        p.level().then((v) => {
+          outputTap.current?.(v);
+          setPeak((held) => Math.max(v, held * 0.8));
+          const now = performance.now();
+          if (now >= settled.current) setOver((held) => overNow(held, v, now));
+        }, () => {}),
+      50,
+    );
     return () => clearInterval(poll);
   }, [p.level, running]);
+  // A new setting or mic makes the old peak meaningless; readings from before it are still on their way for a moment.
+  const [over, setOver] = useState<Over | null>(null);
+  const settled = useRef(0);
+  useEffect(() => {
+    settled.current = performance.now() + 200;
+    setOver(null);
+  }, [p.mic.eq, p.mic.volumeDb, p.mic.compressor, p.mic.pitch, p.mic.denoise, p.mic.strength, p.inUse, running]);
   // The voice setup ends (and puts back what it changed) when the mic stops or another one takes over.
   const [settingUp, setSettingUp] = useState(false);
   useEffect(() => setSettingUp(false), [running, p.inUse]);
-  const db = Math.max(METER_FLOOR_DB, 20 * Math.log10(Math.max(peak, 1e-6)));
+  const db = Math.min(0, Math.max(METER_FLOOR_DB, toDb(peak))); // what leaves is never over 0: the limiter
   const { pitch, compressor } = p.mic;
   const setPitch = (change: Partial<MicPitch>) => p.onMic({ ...p.mic, pitch: { ...pitch, ...change } });
 
@@ -3647,7 +3662,7 @@ export function Mic(p: {
         )}
       </p>
 
-      <Equalizer volume={{ db: p.mic.volumeDb, onChange: (volumeDb) => p.onMic({ ...p.mic, volumeDb }) }} preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} morphKey="mic" spectrum={p.spectrum} onAnalysing={p.onAnalysing} onUndo={p.onUndoEq} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
+      <Equalizer volume={{ db: p.mic.volumeDb, over: over?.db ?? 0, onChange: (volumeDb) => p.onMic({ ...p.mic, volumeDb }) }} preset={p.mic.eq} correction={undefined} bypass={false} accent={channelColor("mic")} morphKey="mic" spectrum={p.spectrum} onAnalysing={p.onAnalysing} onUndo={p.onUndoEq} onPreset={(eq) => p.onMic({ ...p.mic, eq })} />
 
       <SliderStrip title="Mic volume" caption="Use this, not Windows' slider" value={p.mic.volumeDb} min={-12} max={12} step={0.5} reset={0} format={formatMicVolume} onChange={(volumeDb) => p.onMic({ ...p.mic, volumeDb })} />
       <SliderStrip

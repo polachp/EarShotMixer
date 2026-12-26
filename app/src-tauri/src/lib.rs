@@ -590,7 +590,7 @@ fn mic_snapshot(mic: State<Mic>) -> MicSnapshot {
     MicSnapshot { running: s.session.is_some() && mic.0.alive.load(std::sync::atomic::Ordering::Relaxed), error: s.error.clone() }
 }
 
-/// Peak of the cleaned-up voice since the last call, linear, 1.0 = full scale.
+/// Peak of the cleaned-up voice before the limiter since the last call, linear, 1.0 = full scale.
 #[tauri::command]
 fn mic_level(mic: State<Mic>) -> f32 {
     mic.0.settings.meter.take()

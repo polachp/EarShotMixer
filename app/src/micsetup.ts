@@ -67,6 +67,19 @@ export function percentile(values: number[], p: number): number {
 /** dB of a linear peak, with a floor so a silent sample isn't -Infinity. */
 export const toDb = (peak: number) => 20 * Math.log10(Math.max(peak, 1e-6));
 
+/** The most the voice went over full scale lately, and when it last did. */
+export interface Over { db: number; at: number }
+/** How long that is remembered, ms: long enough to read the notice and click its link after talking. */
+export const OVER_MS = 10_000;
+/** `held` after one more peak, linear and before the limiter. */
+export function overNow(held: Over | null, peak: number, now: number): Over | null {
+  const current = held && now - held.at < OVER_MS ? held : null;
+  const db = toDb(peak);
+  return db > 0.05 ? { db: Math.max(db, current?.db ?? 0), at: now } : current;
+}
+/** The Mic volume that keeps the same voice clear of the limiter, which starts at -1 dBFS. The volume and the EQ come after the compressor, so dB for dB. */
+export const volumeBelow = (volumeDb: number, overDb: number) => Math.max(MIN_VOLUME_DB, Math.floor((volumeDb - overDb - 1) * 2 + 0.01) / 2);
+
 /** The silence: its 90th percentile, so a single click doesn't count but the room's hum does. */
 export const quietLevel = (samples: number[]) => percentile(samples, 0.9);
 
