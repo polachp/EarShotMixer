@@ -652,3 +652,13 @@ Checked: `npm run check` and the journeys `detect-features`, `detect-plugin`, `d
 The README is short now. Its detail moved to `docs/guide.md`, the build steps to `docs/development.md`. Its pictures live in `docs/images/` and come from the `readme` journey, which replaces `tools/readme-shots.mjs`; `drive.mjs` got a `size` step and `SCALE` for it. The headphone correction in the pictures is a made-up curve, because the real one would be a download.
 
 Checked: `check.ps1`, the journeys, and the README's claims against the code. **Not checked:** the installer, the hardware claims, and the latency figures, which are carried over from the measurements above.
+
+## The mic's warning listens to the voice (2026-12-26, issue #88)
+
+"Loudest point is +10.4 dB above full scale" on the Mic page was the EQ curve's highest point plus Mic volume: true for a full-scale sine at that frequency, not for a voice, and blind to the compressor in front of the EQ. The notice now shows when the voice itself went over full scale, says by how much, and goes 10 s after the last time or when a mic setting changes. Its link lowers Mic volume by that much and 1 dB more, to the mic limiter's knee at -1 dBFS. For it `Settings::meter` is read before the limiter; the page's meter still ends at 0. An agent's `loudest_point_db` for the mic stays the curve's, and `get_mic` says so.
+
+Measured offline through the engine's own code (noise removal 0.8, pitch -60 cents, compressor -28 dB, 3.5:1, +3 dB, an EQ with +10.4 dB at 130 Hz, volume 0), with synthetic speech from two Windows voices scaled to a peak at the mic; the throwaway example is not in the repo. Peaks of -12, -6 and 0 dBFS at the mic reached the limiter at -14.1, -11.7 and -9.0 dBFS (David) and -12.5, -9.6 and -6.5 dBFS (Zira). With the compressor off: -10.2, -4.2 and +1.8, and -8.5, -2.5 and +3.5. So boosting by 10.4 dB raised the speech's peak by at most 5 dB.
+
+The channels keep the calculated warning, because music does come close to full scale. With Level on Loud it is hidden: the engine skips negative preamps then (a +6 dB band reached the limiter at +6.0 dBFS with a preamp of 0 and of -6 dB alike), so its "Lower preamp" link changed nothing anyone heard, and Loud counts on the limiter anyway.
+
+Checked: `npm run check` and the `mic-eq-footer` and `eq-loud-notice` journeys on the mock backend. **Not checked:** a real voice on a real microphone, and the installed app.

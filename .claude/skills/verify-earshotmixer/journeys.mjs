@@ -149,7 +149,7 @@ export const journeys = {
     "dblclick section[aria-label=\"Mic volume\"] input", "see section[aria-label=\"Mic volume\"] output::Normal", "dblclick section[aria-label=\"Remove background noise\"] input[type=range]", "see section[aria-label=\"Remove background noise\"] output::100 %", "dblclick section[aria-label=Pitch] input[type=range]", "see section[aria-label=Pitch] output::50 lower"],
   // Settings from before the switch and with a mic preamp: 0 is off, and the preamp is in Mic volume.
   "mic-migrate": [...micOn, `call (() => { const s = JSON.parse(localStorage.getItem("freeseries")); delete s.mic.denoise; s.mic.strength = 0; s.mic.volumeDb = 2; s.mic.eq = { preampDb: -3, bands: [{ kind: "peak", fc: 3000, gainDb: 10.4, q: 1.41 }] }; localStorage.setItem("freeseries", JSON.stringify(s)); })()`, "go /", "click button.nav::Mic", "see .mic-hint::Talk normally",
-    "see section[aria-label=\"Remove background noise\"] output::Off", "see section[aria-label=\"Mic volume\"] output::1 dB quieter", "see .eq-notice::+9.4 dB", "click .eq-notice button::Lower Mic volume to 10.4 dB quieter", "see section[aria-label=\"Mic volume\"] output::10.4 dB quieter", "gone .eq-notice .notice"],
+    "see section[aria-label=\"Remove background noise\"] output::Off", "see section[aria-label=\"Mic volume\"] output::1 dB quieter"],
   // One per channel: set on Game, it must not show up on Chat, and it survives a preset and a restart.
   compressor: ["go /?media&chat", ...playing.slice(1), "click button.nav::Game", "gone .effect-sliders", "shot compressor-off", "click .effect input[role=switch]", "see .effect-sliders output::50 %", "see .effect small::Now ",
     "click .effect > .effect-sliders label:nth-child(2) input", "key ArrowRight", "see .effect > .effect-sliders label:nth-child(2) output::+5.5 dB", "inview .effect", "shot compressor-on",
@@ -273,7 +273,12 @@ export const journeys = {
   "eq-footer": [...playing, "click button.nav::Everything", "click button.preset-trigger", "click button.preset-row::Footsteps", "see .eq-preamp::Preamp −4.7 dB",
     "hover button[aria-label=\"How to use the graph\"]", "see .info-tip::Right-click a point", "inview .info-tip", "shot eq-info", "key Escape", "gone .info-tip",
     "click .eq-advanced summary", "gone .eq-preamp", "see .bands-side button::Add band", "gone .bands-side button::Undo", "value input[aria-label=Preamp] >> −4.7 dB"],
-  "mic-eq-footer": [...micEq, "see .eq-notice::Loudest point", "gone .eq-preamp", "hover .eq-notice button", "shot mic-eq-loudest", "click .eq-notice button::Lower Mic volume to 3 dB quieter", "see section[aria-label=\"Mic volume\"] output::3 dB quieter", "gone .eq-notice .notice", "gone .bands-preamp", "see .eq-advanced:not([open])",
+  // Issue #88: Loud lets the limiter catch the peaks, so the notice and its "Lower preamp" are for Headroom only.
+  "eq-loud-notice": [...playing, `call ${tenBands("P.preampDb = 6; s.channels.main = { ...s.channels.main, presetName: 'Hot', preset: P }")}`, "go /", "click button.nav::Everything", "see .eq-notice button::Lower preamp",
+    "click button[role=radio]::Loud", "gone .eq-notice .notice", "inview .eq-advanced", "shot eq-loud-notice", "click button[role=radio]::Headroom", "see .eq-notice button::Lower preamp", "inview .eq-notice button", "shot eq-headroom-notice"],
+  "mic-eq-footer": [...micEq, "wait 500", "gone .eq-notice .notice", "gone .eq-preamp", "shot mic-eq-boost-quiet",
+    // The notice is about the voice, not the curve: only once it was over full scale, and gone when the volume is down.
+    "call window.mockVoice(2)", "see .eq-notice::Your voice peaked +2.0 dB above full scale", "hover .eq-notice button", "shot mic-eq-loudest", "click .eq-notice button::Lower Mic volume to 3 dB quieter", "see section[aria-label=\"Mic volume\"] output::3 dB quieter", "gone .eq-notice .notice", "gone .bands-preamp", "see .eq-advanced:not([open])",
     "click button[aria-label=\"How to use the graph\"]", "see .info-tip::Double-click a point", "inview .info-tip", "shot mic-eq-info", "key Escape", "gone .info-tip"],
   // Ten bands: the one picked on the graph before opening is the column in view after it.
   "eq-ten": [...playing, `call ${tenBands("s.channels.main = { ...s.channels.main, presetName: 'Ten', preset: P }")}`, "go /", "click button.nav::Everything", "see .handle[aria-label=\"Band 10\"]",

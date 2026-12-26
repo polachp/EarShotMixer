@@ -41,6 +41,7 @@ pub struct Settings {
     pub pitch: PresetCell<PitchSettings>,
     pub compressor: PresetCell<CompressorSettings>,
     pub eq: PresetCell,
+    /// The voice as it leaves, but before the limiter: over 1.0 is what the limiter has to bend.
     pub meter: PeakMeter,
     /// How many dB the compressor turned the voice down by, at most, since someone last looked.
     pub reduction: PeakMeter,
@@ -345,8 +346,8 @@ unsafe fn run(s: Running, settings: &Settings, stop: &AtomicBool) -> Result<(), 
                 clean.iter_mut().for_each(|x| *x *= gain);
             }
             eq.process(&mut clean);
+            settings.meter.feed(&clean); // before the limiter, or nothing could tell how far over the voice went
             eq::limit(&mut clean);
-            settings.meter.feed(&clean);
             settings.tap(&clean, s.rate);
             q.extend(clean.iter().flat_map(|&x| std::iter::repeat_n(x, s.out_ch)));
             if s.monitor.is_some() {

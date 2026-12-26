@@ -270,7 +270,7 @@ export const TOOLS = [
   {
     name: "get_mic",
     title: "Read the microphone setup",
-    description: "Whether the virtual microphone exists (VB-CABLE) and runs, which microphone feeds it, the noise removal strength, the mic volume, the pitch shifter, the compressor and the mic EQ.",
+    description: "Whether the virtual microphone exists (VB-CABLE) and runs, which microphone feeds it, the noise removal strength, the mic volume, the pitch shifter, the compressor and the mic EQ. loudest_point_db is the EQ curve's highest point plus the mic volume, not the level of the voice: a voice sits well below full scale, so a value over 0 does not mean it clips. listen_mic measures it.",
     inputSchema: { type: "object", properties: {} },
   },
   {

@@ -293,7 +293,7 @@ export interface MicApi {
   /** dBFS per log-spaced band (20 Hz to 20 kHz) of the voice as it leaves. Null while the analyser is off. */
   spectrum(bands: number): Promise<number[] | null>;
   snapshot(): Promise<MicSnapshot>;
-  /** Peak of the cleaned-up voice since the last call, linear: 1 is full scale. */
+  /** Peak of the cleaned-up voice since the last call, linear: 1 is full scale. Read before the limiter, so it can be over 1. */
   level(): Promise<number>;
   /** Peak of the voice at the compressor's input (above 80 Hz, before the EQ and the volume) since the last call, linear, whether or not the compressor is on. */
   inputLevel(): Promise<number>;

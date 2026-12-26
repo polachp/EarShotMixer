@@ -490,7 +490,7 @@ console.log("ear ok");
 
 // Setting the mic's compressor from the voice: the worked examples in issue #6, which replace issue #2's
 // now that makeup stops at 10 dB (0.5 dB), then levels out of order, both reasons a whisper stays quiet, and the limits.
-import { correct, curve as micCurve, outOfOrder, percentile, quietLevel, tune, voiceLevel } from "./micsetup.ts";
+import { OVER_MS, correct, curve as micCurve, outOfOrder, overNow, percentile, quietLevel, toDb, tune, voiceLevel, volumeBelow } from "./micsetup.ts";
 const close = (actual: number, expected: number, what: string) => {
   if (Math.abs(actual - expected) > 0.5) throw new Error(`${what}: got ${actual.toFixed(2)}, expected ${expected}`);
 };
@@ -516,6 +516,14 @@ for (const [quiet, whisper, talk, loud, ratio, threshold, makeup, volume, outW, 
   const why = quiet === -60 ? "noise" : row === "-80/-45/-25/-12" || row === "-85/-55/-42/-30" ? "range" : null;
   if (t.limited !== why) throw new Error(`${row}: limited by ${t.limited}, expected ${why}`);
 }
+// The notice on the Mic page: the loudest the voice went over full scale, kept for a while, and the volume that ends it.
+if (overNow(null, 0.99, 0)) throw new Error("a voice under full scale is not over it");
+const wentOver = overNow(overNow(null, 1.5, 0), 1.2, 100)!;
+near(wentOver.db, 3.5, "the loudest of two peaks counts");
+if (overNow(wentOver, 0.1, OVER_MS) !== wentOver || overNow(wentOver, 0.1, 100 + OVER_MS)) throw new Error("kept for OVER_MS after the last one, then forgotten");
+near(volumeBelow(0, 3.5), -4.5, "down to the limiter's -1 dBFS, on the slider's steps");
+near(volumeBelow(6, toDb(10 ** (2 / 20))), 3, "from where the volume is");
+near(volumeBelow(-10, 6), -12, "not past the slider's end");
 near(micCurve(-40, -24, 4), -40, "under the knee passes");
 near(micCurve(-8, -24, 4), -20, "16 dB over becomes 4");
 near(micCurve(-24, -24, 4), -24 - 0.75 * 9 / 12, "in the middle of the knee");
