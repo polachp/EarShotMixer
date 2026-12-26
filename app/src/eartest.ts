@@ -4,7 +4,7 @@
 // is weak or strong. Rough by nature: two runs differ by a few dB.
 
 import type { Preset } from "./api";
-import { frequencies, totalGainDb } from "./eqmath.ts";
+import { peakDb } from "./eqmath.ts";
 
 export const EAR_BANDS = [63, 125, 250, 500, 2000, 4000, 6300, 10000];
 /** The reference's level, RMS dBFS. Low, so the bass bands have room under the ceiling. */
@@ -104,6 +104,6 @@ export function earPreset(points: EarPoint[]): Preset {
   const bands = points
     .filter((p) => Math.abs(p.deviationDb) >= 1)
     .map((p) => ({ kind: "peak" as const, fc: p.hz, gainDb: Math.max(-6, Math.min(6, p.deviationDb)), q: 1 }));
-  const loudest = Math.max(0, ...frequencies(120).map((hz) => totalGainDb({ preampDb: 0, bands }, hz)));
+  const loudest = Math.max(0, peakDb({ preampDb: 0, bands }));
   return { preampDb: -Math.round(loudest * 10) / 10, bands };
 }

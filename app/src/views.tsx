@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState 
 import type { About, LearnedHeadset, HeadsetFeatures, HeadsetState, AppsApi, AudioApp, AutoEqApi, AutoEqEntry, Band, Device, HotkeyAction, Kind, LogEntry, Compressor, MicPitch, MicSnapshot, Preset, SetupApi, StartupApi, Status } from "./api";
 import { unchanged } from "./api";
 import EqGraph from "./EqGraph";
-import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, totalGainDb } from "./eqmath";
+import { DB_RANGE, F_MAX, F_MIN, clamp, combine, formatDb, formatHz, formatPreset, frequencies, parseValue, peakDb, totalGainDb } from "./eqmath";
 import { EXTRA_CHANNELS, balanceLeft, balancePull, balanceWords, deviceOnline, hasBalance, pullWords, isBroadcast, isCable, isCableInput, isOurName, isVirtualDevice, shortName, straysInto } from "./devices";
 import { DEVICE_ICONS, fitLabels, iconOf, iconPath, railItems } from "./deviceicons";
 import type { DeviceIcon, DeviceKind } from "./deviceicons";
@@ -16,6 +16,8 @@ import { CLIP_DB, SOFTEN_DEFAULT, STEPS, correct, curve, outOfOrder, quietLevel,
 import type { Levels, Over, Soften, Tuned } from "./micsetup";
 import type { Correction, Fader, NamedPreset, Saved, SavedChannel, SavedMic, SavedOutput } from "./store";
 import type { ScreenMode, ScreenSettings } from "./screen";
+import { eqIsWhy, holdLevels } from "./headroom";
+import type { LevelsNow } from "./headroom";
 import { shortcutOf } from "./hotkeys";
 import type { Hotkey } from "./hotkeys";
 
@@ -24,7 +26,6 @@ const KINDS: { kind: Kind; label: string }[] = [
   { kind: "peak", label: "Peak" },
   { kind: "highShelf", label: "High shelf" },
 ];
-const PEAK_FREQS = frequencies(120);
 
 /** A band-table cell: reads like the graph's readout ("+4.0 dB", "2.5 kHz"), edits as a plain number. */
 function NumberCell(p: { label: string; value: number; min: number; max: number; step: number; format(v: number): string; onFocus?(): void; onChange(v: number): void; title?: string }) {
@@ -434,6 +435,8 @@ export function Equalizer(p: {
   volume?: { db: number; over: number; onChange(db: number): void };
   /** The channel's own, which runs before this EQ. The mic has its controls elsewhere on its page. */
   compressor?: Parameters<typeof CompressorStrip>[0];
+  /** The channel's place in the mix, for the notice about full scale. `settings`: a new object whenever something that shapes the mix changes. */
+  mix?: { channel: string; playing: boolean; levels(): Promise<LevelsNow>; settings: unknown };
   /** Chat's noise removal; left out on every other channel. */
   noiseRemoval?: { strength: number; at48k: boolean; onChange(strength: number): void };
 }) {
@@ -470,12 +473,11 @@ export function Equalizer(p: {
     onPreset({ ...preset, bands: preset.bands.filter((_, j) => j !== i) });
     setSelected(null);
   };
-  // Boosts eat headroom. AutoEq presets ship a negative preamp for exactly this reason.
-  // Headroom is about everything that plays: the correction and the sound on top of it.
-  const peak = useMemo(() => {
-    const all = combine(p.correction, preset);
-    return Math.max(...PEAK_FREQS.map((hz) => totalGainDb(all, hz)));
-  }, [preset, p.correction]);
+  // Only for the hint that the preamp makes room for the boosts: whether the mix really goes over full scale is measured.
+  const peak = useMemo(() => peakDb(combine(p.correction, preset)), [preset, p.correction]);
+  // Not in Loud: it counts on the limiter, and the engine skips the preamp cut the link would make.
+  const over = useMixOver(p.mix, !p.loud && !p.bypass);
+  const lowerPreamp = over && Math.max(-DB_RANGE, Math.round((preset.preampDb - over.db - 1) * 10) / 10); // 1 dB more, to where the limiter starts
 
   // With more bands than fit, the one picked on the graph comes into view. Sideways only: the page stays put.
   const columns = useRef<HTMLDivElement>(null);
@@ -646,6 +648,17 @@ export function Equalizer(p: {
               Turn it on
             </button>
           </p>
+        ) : over ? (
+          <p className="notice">
+            The sound peaked {formatDb(over.db)} above full scale. The limiter catches it, but loud passages will sound squashed.
+            {!over.eq ? (
+              ` The EQ isn't the main reason: lower ${p.compressor?.settings.on && p.compressor.settings.makeupDb > 0 ? "Boost below or " : ""}a channel's volume in the Mixer.`
+            ) : lowerPreamp! < preset.preampDb && (
+              <button className="link" onClick={() => onPreset({ ...preset, preampDb: lowerPreamp! })}>
+                Lower preamp to {formatDb(lowerPreamp!)}
+              </button>
+            )}
+          </p>
         ) : p.onLoud && !p.loud && preset.preampDb <= -1 && peak <= 0.05 ? (
           <p className="hint eq-level">
             Plays {formatDb(-preset.preampDb).replace(/^\+/, "")} quieter so the boosts don't distort. Turn your volume up, or{" "}
@@ -666,14 +679,7 @@ export function Equalizer(p: {
               )}
             </p>
           )
-        ) : !p.loud && peak > 0.05 && ( // Loud counts on the limiter, and the engine skips the preamp cut the link would make
-          <p className="notice">
-            Loudest point is {formatDb(peak)} above full scale. The limiter catches it, but loud passages will sound squashed.
-            <button className="link" onClick={() => onPreset({ ...preset, preampDb: Math.round((preset.preampDb - peak) * 10) / 10 })}>
-              Lower preamp to {formatDb(preset.preampDb - peak)}
-            </button>
-          </p>
-        )}
+        ) : null}
       </div>
 
       {/* Chat's: RNNoise on the others' voices, before the compressor (issue #20). It runs at 48 kHz only; at another rate it reads Off and the saved strength waits. */}
@@ -3207,6 +3213,48 @@ function useReduction(read: () => Promise<number>, active: boolean) {
     return () => clearInterval(poll);
   }, [active]);
   return reduction;
+}
+
+/** How far the mix just went over full scale and whether this channel's EQ is why. Null: it didn't, or nobody asks. */
+function useMixOver(mix: Parameters<typeof Equalizer>[0]["mix"], wanted: boolean) {
+  const [over, setOver] = useState<(Over & { eq: boolean }) | null>(null);
+  const active = wanted && !!mix?.playing;
+  const { levels, channel, settings } = mix ?? {};
+  useEffect(() => {
+    // A new setting makes the old peak meaningless; readings from before it are still on their way for a moment.
+    setOver(null);
+    if (!active || !levels || !channel) return;
+    const settled = performance.now() + 200;
+    let held: LevelsNow = {};
+    let last = 0;
+    let waiting = false;
+    let live = true;
+    // Driven by animation frames like the Mixer's meters: it stops by itself while the window sits in the tray.
+    const loop = (now: number) => {
+      frame = requestAnimationFrame(loop);
+      if (waiting || now - last < 50) return;
+      last = now;
+      waiting = true;
+      levels()
+        .then((read) => {
+          const at = performance.now();
+          if (!live || at < settled || read.unlimited === undefined) return;
+          held = holdLevels(held, read);
+          const eq = eqIsWhy(held, channel);
+          setOver((old) => {
+            const next = overNow(old, read.unlimited, at);
+            return next === old ? old : next && { ...next, eq: old?.db === next.db ? old.eq : eq };
+          });
+        }, () => {})
+        .finally(() => (waiting = false));
+    };
+    let frame = requestAnimationFrame(loop);
+    return () => {
+      live = false;
+      cancelAnimationFrame(frame);
+    };
+  }, [active, levels, channel, settings]);
+  return over;
 }
 
 /** The compressor's numbers at their defaults (on or off doesn't count): no Reset. */

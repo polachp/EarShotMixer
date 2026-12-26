@@ -3,7 +3,7 @@
 //! the result on the target endpoint.
 
 use crate::denoise::{self, ChannelDenoise};
-use crate::engine::{AudioBackend, ChannelDsp, DeviceInfo, Dsp, Mix, CHAT};
+use crate::engine::{peak_of, AudioBackend, ChannelDsp, DeviceInfo, Dsp, Mix, CHAT};
 use crate::effects::Compressor;
 use crate::eq::{limit, Eq};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -354,6 +354,7 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
                     d.process(&mut scratch, out_ch, channel.noise_removal(), waking);
                 }
                 channel.reduction.feed(&[compressor.process(&mut scratch)]);
+                let before_eq = peak_of(&scratch);
                 if !shared.bypassed() {
                     eq.process(&mut scratch);
                 }
@@ -364,7 +365,7 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
                 if volume != 1.0 {
                     scratch.iter_mut().for_each(|s| *s *= volume);
                 }
-                channel.meter.feed(&scratch);
+                channel.feed_levels(before_eq, volume, &scratch);
                 let mut q = queue.lock().unwrap();
                 q.extend(scratch.iter());
                 let excess = q.len().saturating_sub(max_queued);
@@ -400,14 +401,7 @@ fn open(mix: &Mix, dsp: Arc<Dsp>, on_lost: Arc<dyn Fn() + Send + Sync>) -> Resul
             }
 
             dsp.probe_into(data, out_ch, rate as f32);
-            // The output's own EQ (headphone correction + sound) over the mix, then the limiter.
-            if let Some(preset) = dsp.eq.take_changed() {
-                master.retune(&preset);
-            }
-            if !dsp.bypassed() {
-                master.process(data);
-                limit(data);
-            }
+            dsp.finish(data, &mut master, limit);
             dsp.tap(data, out_ch, rate as f32);
             dsp.apply_volume(data, out_ch, &mut heard);
             dsp.meter.feed(data);

@@ -44,6 +44,17 @@ export function frequencies(count: number): number[] {
   return Array.from({ length: count }, (_, i) => F_MIN * (F_MAX / F_MIN) ** (i / (count - 1)));
 }
 
+const PEAK_FREQS = frequencies(120);
+
+/**
+ * The loudest point of a curve, in dB. The bands' centres are looked at too, or a narrow one falls between the frequencies.
+ * shortcut: a shelf steeper than Q 1.41 peaks beside its centre and near 20 kHz can read low (0.8 to 1.1 dB at Q 3), search finer if anyone uses one.
+ */
+export function peakDb(preset: Preset): number {
+  const centres = preset.bands.map((b) => b.fc).filter((hz) => hz >= F_MIN && hz <= F_MAX);
+  return Math.max(...[...PEAK_FREQS, ...centres].map((hz) => totalGainDb(preset, hz)));
+}
+
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** A typed value, in the shapes the fields show: "1200", "1.2k", "2.5 kHz", "−4.0 dB". Null: not a number (yet). */

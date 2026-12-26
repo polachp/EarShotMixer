@@ -7,7 +7,7 @@
 //! the session when the OS invalidates it (spatial sound toggled, format changed).
 
 use crate::effects::CompressorSettings;
-use crate::eq::Preset;
+use crate::eq::{Eq, Preset};
 use crate::probe::{Probe, Tone};
 use crate::spectrum::Tap;
 use std::collections::HashMap;
@@ -166,11 +166,15 @@ impl<T: Clone> PresetCell<T> {
 #[derive(Default)]
 pub struct PeakMeter(AtomicU32);
 
+/// The loudest sample, linear.
+pub(crate) fn peak_of(samples: &[f32]) -> f32 {
+    samples.iter().fold(0f32, |m, s| m.max(s.abs()))
+}
+
 impl PeakMeter {
     /// For the audio callback. Lock-free: for non-negative floats, the larger value has the larger bit pattern.
     pub fn feed(&self, samples: &[f32]) {
-        let peak = samples.iter().fold(0f32, |m, s| m.max(s.abs()));
-        self.0.fetch_max(peak.to_bits(), Relaxed);
+        self.0.fetch_max(peak_of(samples).to_bits(), Relaxed);
     }
 
     /// The peak since the last call, linear (1.0 is full scale), and starts over.
@@ -200,6 +204,8 @@ pub struct ChannelDsp {
     /// RNNoise strength, 0 to 1, as f32 bits.
     noise_removal: AtomicU32,
     pub meter: PeakMeter,
+    /// What `meter` would read without the channel's EQ: tells whether the EQ is why the mix goes over full scale.
+    before_eq: PeakMeter,
     /// How many dB the compressor turned the channel down by, at most, since someone last looked.
     pub reduction: PeakMeter,
     /// What the channel captured, before its compressor and EQ, and the same after it (before its volume).
@@ -215,6 +221,7 @@ impl Default for ChannelDsp {
             volume: AtomicU32::new(1f32.to_bits()),
             noise_removal: AtomicU32::new(0f32.to_bits()),
             meter: PeakMeter::default(),
+            before_eq: PeakMeter::default(),
             reduction: PeakMeter::default(),
             before: Mutex::default(),
             after: Mutex::default(),
@@ -239,6 +246,12 @@ impl ChannelDsp {
         f32::from_bits(self.noise_removal.load(Relaxed))
     }
 
+    /// For the audio callback: the channel's levels as they enter the mix. `before_eq` is the peak in front of the EQ, `gain` the volume `mixed` already has.
+    pub(crate) fn feed_levels(&self, before_eq: f32, gain: f32, mixed: &[f32]) {
+        self.before_eq.feed(&[before_eq * gain]);
+        self.meter.feed(mixed);
+    }
+
     /// For the audio callback, like `Dsp::tap`: `after_eq` picks which of the two taps.
     pub fn tap(&self, after_eq: bool, interleaved: &[f32], channels: usize, sample_rate: f32) {
         if let Ok(mut tap) = (if after_eq { &self.after } else { &self.before }).try_lock() {
@@ -260,6 +273,10 @@ pub struct Dsp {
     volume: AtomicU32,
     /// What goes to the device, after the output EQ, the limiter and the volume.
     pub meter: PeakMeter,
+    /// The sum of the channels, before the output EQ.
+    mixed: PeakMeter,
+    /// The mix right before the limiter: over 1.0 is what the limiter has to turn down.
+    unlimited: PeakMeter,
     channels: Mutex<HashMap<String, Arc<ChannelDsp>>>,
     /// The ear test's signal: what is wanted, and the generator the output is playing.
     probe: Mutex<(Option<Tone>, Option<Probe>)>,
@@ -275,6 +292,8 @@ impl Default for Dsp {
             tap: Mutex::default(),
             volume: AtomicU32::new(1f32.to_bits()),
             meter: PeakMeter::default(),
+            mixed: PeakMeter::default(),
+            unlimited: PeakMeter::default(),
             channels: Mutex::default(),
             probe: Mutex::default(),
         }
@@ -288,6 +307,23 @@ impl Dsp {
 
     pub fn volume(&self) -> f32 {
         f32::from_bits(self.volume.load(Relaxed))
+    }
+
+    /// For the output callback: the output's own EQ (headphone correction) over the mix, then the limiter.
+    /// The limiter runs with the EQ off too: the compressors and the sum of the channels still can go over full scale.
+    pub(crate) fn finish(&self, data: &mut [f32], master: &mut Eq, limit: impl FnOnce(&mut [f32])) {
+        self.mixed.feed(data);
+        if let Some(preset) = self.eq.take_changed() {
+            master.retune(&preset);
+        }
+        if !self.bypassed() {
+            if master.is_loud() != self.loud() {
+                master.set_loud(self.loud());
+            }
+            master.process(data);
+        }
+        self.unlimited.feed(data);
+        limit(data);
     }
 
     /// For the output callback, after the limiter and with the EQ off too. `heard` is the volume the last block ended on.
@@ -325,10 +361,12 @@ impl Dsp {
         self.channels.lock().unwrap().entry(id.to_string()).or_default().clone()
     }
 
-    /// Peak level per channel since the last call, for the mixer's meters. "out" is the finished mix.
+    /// Peak levels since the last call, linear. Per channel as it enters the mix, and "<channel>:before-eq" the same without its EQ.
+    /// "mixed" is their sum, "unlimited" that after the output EQ and before the limiter, "out" the finished mix.
     pub fn levels(&self) -> HashMap<String, f32> {
-        let mut levels: HashMap<String, f32> = self.channels.lock().unwrap().iter().map(|(id, c)| (id.clone(), c.meter.take())).collect();
-        levels.insert("out".into(), self.meter.take());
+        let mut levels: HashMap<String, f32> =
+            self.channels.lock().unwrap().iter().flat_map(|(id, c)| [(id.clone(), c.meter.take()), (format!("{id}:before-eq"), c.before_eq.take())]).collect();
+        levels.extend([("mixed".into(), self.mixed.take()), ("unlimited".into(), self.unlimited.take()), ("out".into(), self.meter.take())]);
         levels
     }
 
@@ -595,6 +633,28 @@ mod tests {
         let levels = dsp.levels();
         assert_eq!((levels["chat"], levels["out"]), (0.7, 0.25));
         assert_eq!(dsp.levels()["chat"], 0.0, "reading a meter starts it over");
+        dsp.channel("chat").feed_levels(0.8, 0.5, &[0.6]);
+        let levels = dsp.levels();
+        assert_eq!((levels["chat"], levels["chat:before-eq"]), (0.6, 0.4), "the volume counts in both");
+    }
+
+    #[test]
+    fn the_limiter_runs_with_the_eq_off_and_the_overshoot_is_read_before_it() {
+        let dsp = Dsp::default();
+        dsp.eq.set(Preset { preamp_db: 6.0, bands: vec![] });
+        let mut master = Eq::new(&Preset::default(), 48000.0, 2);
+        let mut play = |bypass: bool, level: f32| {
+            dsp.set_bypass(bypass);
+            let mut data = [level; 4];
+            dsp.finish(&mut data, &mut master, |d| crate::eq::Limiter::new(48000.0).process(d, 2));
+            let levels = dsp.levels();
+            (data[0], levels["mixed"], levels["unlimited"])
+        };
+        let (out, mixed, unlimited) = play(true, 1.8);
+        assert!((out - crate::eq::CEILING).abs() < 1e-4 && (mixed, unlimited) == (1.8, 1.8), "off: no EQ, still limited: {out} {mixed} {unlimited}");
+        let (out, mixed, unlimited) = play(false, 0.8);
+        assert!((out - crate::eq::CEILING).abs() < 1e-4 && mixed == 0.8 && (unlimited - 1.596).abs() < 0.01, "on: {out} {mixed} {unlimited}");
+        assert_eq!(play(true, 0.5).0, 0.5, "under the ceiling nothing is touched");
     }
     use std::collections::{HashSet, VecDeque};
     use std::time::Instant;
