@@ -659,6 +659,6 @@ Checked: `check.ps1`, the journeys, and the README's claims against the code. **
 
 Measured offline through the engine's own code (noise removal 0.8, pitch -60 cents, compressor -28 dB, 3.5:1, +3 dB, an EQ with +10.4 dB at 130 Hz, volume 0), with synthetic speech from two Windows voices scaled to a peak at the mic; the throwaway example is not in the repo. Peaks of -12, -6 and 0 dBFS at the mic reached the limiter at -14.1, -11.7 and -9.0 dBFS (David) and -12.5, -9.6 and -6.5 dBFS (Zira). With the compressor off: -10.2, -4.2 and +1.8, and -8.5, -2.5 and +3.5. So boosting by 10.4 dB raised the speech's peak by at most 5 dB.
 
-The channels keep the calculated warning, because music does come close to full scale. With Level on Loud its "Lower preamp" link changes nothing anyone hears: the engine skips negative preamps then. That is as it was.
+The channels keep the calculated warning, because music does come close to full scale. With Level on Loud it is hidden: the engine skips negative preamps then (a +6 dB band reached the limiter at +6.0 dBFS with a preamp of 0 and of -6 dB alike), so its "Lower preamp" link changed nothing anyone heard, and Loud counts on the limiter anyway.
 
-Checked: `npm run check` and the `mic-eq-footer` journey on the mock backend. **Not checked:** a real voice on a real microphone, and the installed app.
+Checked: `npm run check` and the `mic-eq-footer` and `eq-loud-notice` journeys on the mock backend. **Not checked:** a real voice on a real microphone, and the installed app.

@@ -666,7 +666,7 @@ export function Equalizer(p: {
               )}
             </p>
           )
-        ) : peak > 0.05 && (
+        ) : !p.loud && peak > 0.05 && ( // Loud counts on the limiter, and the engine skips the preamp cut the link would make
           <p className="notice">
             Loudest point is {formatDb(peak)} above full scale. The limiter catches it, but loud passages will sound squashed.
             <button className="link" onClick={() => onPreset({ ...preset, preampDb: Math.round((preset.preampDb - peak) * 10) / 10 })}>
